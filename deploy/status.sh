@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Show the timers, the latest pipeline runs and the latest digests. Run on the Pi.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+echo "== Timers"
+systemctl list-timers 'defense-news-*' --no-pager
+echo
+
+echo "== Last 10 runs"
+sqlite3 -header -column data/news.db "
+    SELECT id, job, status, started_at, finished_at, substr(coalesce(error, ''), 1, 60) AS error
+    FROM runs ORDER BY id DESC LIMIT 10;"
+echo
+
+echo "== Last 5 digests"
+sqlite3 -header -column data/news.db "
+    SELECT d.id, d.status, d.created_at, count(s.id) AS sent_to, substr(d.subject, 1, 60) AS subject
+    FROM digests d LEFT JOIN sends s ON s.digest_id = d.id AND s.status = 'sent'
+    GROUP BY d.id ORDER BY d.id DESC LIMIT 5;"
+echo
+
+echo "== Articles by status"
+sqlite3 -column data/news.db "SELECT status, count(*) FROM articles GROUP BY status;"
+echo
+echo "Logs: journalctl -u defense-news-collect -u defense-news-weekly --since today"

@@ -1,0 +1,234 @@
+"""Stage 5 (weekly): write the digest for the past week.
+
+Takes the highest-scoring articles of the past PERIOD_DAYS that haven't been in
+an earlier digest, and has Claude write the newsletter from their full text.
+
+Safeguards, since nobody approves the digest before it's sent:
+- Fewer than MIN_ARTICLES articles: a short "quiet week" digest without AI.
+- The output is validated: it must have a headline, a minimum length, and may
+  only link to input articles as (article:ID). Links are then replaced with the
+  real URLs, so the digest can't contain invented links.
+- Re-running in the same week replaces an unsent digest, but never one that
+  has (partly) been sent.
+"""
+
+import logging
+import re
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+import anthropic
+
+from app import llm, mailer
+from app.db import ROOT, to_iso
+
+log = logging.getLogger(__name__)
+
+MODEL = "claude-sonnet-5-5"
+PERIOD_DAYS = 7
+MAX_ARTICLES = 20
+MIN_ARTICLES = 3
+# A digest created less than this long ago counts as this week's digest.
+SAME_WEEK_DAYS = 6
+MIN_BODY_CHARS = 400
+ATTEMPTS = 2
+
+DUTCH_MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
+
+PREVIEW_DIR = ROOT / "data" / "digests"
+ARTICLE_LINK = re.compile(r"\]\(article:(\d+)\)")
+ANY_LINK = re.compile(r"\]\((?!article:\d+\))[^)]*\)")
+RAW_URL = re.compile(r"https?://")
+
+
+class DigestError(RuntimeError):
+    pass
+
+
+def run(conn: sqlite3.Connection) -> dict:
+    now = datetime.now(timezone.utc)
+    start = now - timedelta(days=PERIOD_DAYS)
+
+    if already_sent_this_week(conn, now):
+        log.info("this week's digest was already sent; nothing to do")
+        return {"skipped": "already sent this week"}
+
+    articles = candidates(conn, start, now)
+    period = format_period(start, now)
+
+    if len(articles) < MIN_ARTICLES:
+        headline, body_md, used = quiet_week(articles)
+        model_used, usage = None, None
+    else:
+        headline, body_md, used, usage = write_digest(articles, period)
+        model_used = MODEL
+
+    subject = f"Autonomous Systems Digest, week {now.isocalendar().week}: {headline}"
+    body_html = mailer.render_email(subject=subject, headline=headline, period=period, body_md=body_md)
+
+    with conn:
+        digest_id = conn.execute(
+            """
+            INSERT INTO digests (period_start, period_end, subject, body_md, body_html, model_used)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (to_iso(start), to_iso(now), subject, f"# {headline}\n\n{body_md}", body_html, model_used),
+        ).lastrowid
+        conn.executemany(
+            "INSERT INTO digest_articles (digest_id, article_id, position) VALUES (?, ?, ?)",
+            [(digest_id, article_id, position) for position, article_id in enumerate(used, 1)],
+        )
+
+    PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+    preview = PREVIEW_DIR / f"digest-{digest_id}.html"
+    preview.write_text(body_html, encoding="utf-8")
+    log.info("digest #%d: %r, preview at %s", digest_id, subject, preview)
+
+    stats = {"digest_id": digest_id, "candidates": len(articles), "articles_used": len(used), "preview": str(preview)}
+    if usage:
+        stats |= {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens}
+    return stats
+
+
+def already_sent_this_week(conn: sqlite3.Connection, now: datetime) -> bool:
+    """True if this week's digest went out. An unsent one is deleted, to be regenerated."""
+    recent = conn.execute(
+        "SELECT id, status FROM digests WHERE created_at >= ? ORDER BY id DESC LIMIT 1",
+        (to_iso(now - timedelta(days=SAME_WEEK_DAYS)),),
+    ).fetchone()
+    if recent is None:
+        return False
+
+    sent = recent["status"] == "sent" or conn.execute(
+        "SELECT 1 FROM sends WHERE digest_id = ? AND status = 'sent'", (recent["id"],)
+    ).fetchone()
+    if sent:
+        return True
+
+    log.info("replacing unsent digest #%d", recent["id"])
+    with conn:
+        conn.execute("DELETE FROM sends WHERE digest_id = ?", (recent["id"],))
+        conn.execute("DELETE FROM digests WHERE id = ?", (recent["id"],))  # cascades to digest_articles
+    return False
+
+
+def candidates(conn: sqlite3.Connection, start: datetime, end: datetime) -> list[sqlite3.Row]:
+    return conn.execute(
+        """
+        SELECT a.id, a.title, a.url, a.final_url, a.published_at, a.relevance_score, a.relevance_reason,
+               a.tags, a.full_text, a.rss_summary, a.status, s.name AS source
+        FROM articles a JOIN sources s ON s.id = a.source_id
+        WHERE a.status IN ('extracted', 'failed')
+          AND COALESCE(a.published_at, a.fetched_at) >= ? AND COALESCE(a.published_at, a.fetched_at) < ?
+          AND a.id NOT IN (SELECT article_id FROM digest_articles)
+        ORDER BY a.relevance_score DESC, a.published_at DESC
+        LIMIT ?
+        """,
+        (to_iso(start), to_iso(end), MAX_ARTICLES),
+    ).fetchall()
+
+
+def write_digest(articles, period: str):
+    system = llm.render_prompt("digest", context=llm.load_context(), period=period)
+    request = format_request(articles)
+    by_id = {a["id"]: a for a in articles}
+    client = llm.client()
+
+    last_error = None
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with client.beta.messages.stream(
+                model=MODEL,
+                max_tokens=32000,
+                betas=["server-side-fallback-2026-07-01"],
+                fallbacks="default",
+                output_config={"effort": "high"},
+                system=system,
+                messages=[{"role": "user", "content": request}],
+            ) as stream:
+                response = stream.get_final_message()
+        except anthropic.APIError as e:
+            if not llm.is_temporary(e):
+                raise
+            last_error = e
+            log.warning("digest attempt %d failed: %s", attempt, e)
+            continue
+
+        try:
+            if response.stop_reason != "end_turn":
+                raise DigestError(f"stop_reason {response.stop_reason}")
+            headline, body_md, used = validate(llm.response_text(response), by_id)
+        except DigestError as e:
+            last_error = e
+            log.warning("digest attempt %d rejected: %s", attempt, e)
+            continue
+
+        return headline, body_md, used, response.usage
+
+    raise DigestError(f"no valid digest after {ATTEMPTS} attempts: {last_error}")
+
+
+def format_request(articles) -> str:
+    parts = [f"# This week's articles ({len(articles)})\n"]
+    for a in articles:
+        if a["status"] == "extracted":
+            content = f"full text:\n{a['full_text']}"
+        else:
+            content = f"snippet only (full text unavailable):\n{a['rss_summary'] or a['title']}"
+        parts.append(
+            f'<article id="{a["id"]}">\n'
+            f"title: {a['title']}\n"
+            f"source: {a['source']}\n"
+            f"published: {(a['published_at'] or 'unknown')[:10]}\n"
+            f"score: {a['relevance_score']}\n"
+            f"screening note: {a['relevance_reason']}\n"
+            f"tags: {a['tags']}\n"
+            f"{content}\n"
+            f"</article>"
+        )
+    return "\n\n".join(parts)
+
+
+def validate(text: str, by_id: dict) -> tuple[str, str, list[int]]:
+    """Check the model output and replace (article:ID) links with real URLs."""
+    first_line, _, body = text.partition("\n")
+    if not first_line.startswith("# "):
+        raise DigestError("output doesn't start with a '# ' headline")
+    headline, body = first_line[2:].strip(), body.strip()
+
+    if len(body) < MIN_BODY_CHARS:
+        raise DigestError(f"body too short ({len(body)} chars)")
+    if ANY_LINK.search(body) or RAW_URL.search(body):
+        raise DigestError("output contains links that aren't article:ID references")
+
+    used: list[int] = []
+    for match in ARTICLE_LINK.finditer(body):
+        article_id = int(match.group(1))
+        if article_id not in by_id:
+            raise DigestError(f"link to unknown article {article_id}")
+        if article_id not in used:
+            used.append(article_id)
+    if not used:
+        raise DigestError("digest doesn't link to any article")
+
+    def real_link(match):
+        article = by_id[int(match.group(1))]
+        return f"]({article['final_url'] or article['url']})"
+
+    return headline, ARTICLE_LINK.sub(real_link, body), used
+
+
+def quiet_week(articles) -> tuple[str, str, list[int]]:
+    lines = ["Deze week waren er weinig relevante artikelen, daarom geen volledige digest."]
+    if articles:
+        lines.append("\nDe artikelen die wel door de selectie kwamen:\n")
+        lines += [f"- [{a['title']}]({a['final_url'] or a['url']}) *({a['source']})*" for a in articles]
+    return "Rustige week", "\n".join(lines), [a["id"] for a in articles]
+
+
+def format_period(start: datetime, end: datetime) -> str:
+    """Dutch date range, e.g. '26 okt – 1 nov 2026'."""
+    def day(d: datetime, year: bool) -> str:
+        return f"{d.day} {DUTCH_MONTHS[d.month - 1]}" + (f" {d.year}" if year else "")
+
+    return f"{day(start, start.year != end.year)} – {day(end, True)}"

@@ -1,0 +1,20 @@
+[Unit]
+Description=Defense news: collect, score, download and summarise articles
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DIR@
+# flock: never run two pipeline jobs at the same time (e.g. both timers catching up after boot).
+ExecStart=/usr/bin/flock @DIR@/data/.pipeline.lock @DIR@/.venv/bin/python run_pipeline.py daily
+TimeoutStartSec=1h
+Nice=10
+
+# Sandboxing: the job may only write to the data directory.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@DIR@/data

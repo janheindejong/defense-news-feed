@@ -1,0 +1,113 @@
+# Deploying to the Raspberry Pi
+
+The pipeline runs on the Pi as three systemd timers:
+
+| Timer | When (Amsterdam time) | Runs |
+|---|---|---|
+| `defense-news-collect` | 00:15, 06:15, 12:15, 18:15 | `run_pipeline.py daily`: fetch → triage → extract → summarize |
+| `defense-news-weekly` | Monday 07:00 | `run_pipeline.py weekly`: summarize → digest → email |
+| `defense-news-backup` | Sunday 03:30 | `deploy/backup.sh`: database backup, keeps the newest 8 |
+
+All timers catch up on missed runs after the Pi was off. Pipeline jobs never
+run at the same time (they share a lock file). Failed runs email `ADMIN_EMAIL`.
+
+## Requirements
+
+- Raspberry Pi OS (Bookworm or newer), 64-bit recommended, with network access.
+- SSH access from your PC, e.g. `ssh pi@raspberrypi.local`.
+- A good SD card, or better, boot from a USB SSD: the database is written to
+  every 6 hours.
+- The Pi's clock synchronised (it is by default).
+
+## First installation
+
+On your PC, from the project directory:
+
+```bash
+# 1. Copy the code (not the database, .venv or .env)
+deploy/sync.sh pi@raspberrypi.local
+
+# 2. Copy the secrets once
+scp .env pi@raspberrypi.local:defense-news/.env
+
+# 3. Optional: take the current database along, so history and recipients are kept.
+#    Skip this to start with an empty database on the Pi.
+scp data/news.db pi@raspberrypi.local:defense-news/data/news.db
+```
+
+Then on the Pi:
+
+```bash
+ssh pi@raspberrypi.local
+cd defense-news
+deploy/install.sh
+```
+
+`install.sh` installs `python3-venv` and `sqlite3`, creates the virtualenv with
+the exact package versions from `requirements.lock`, creates or migrates the
+database with `db/migrate.sh`, and installs and starts the timers.
+
+Test it once by hand:
+
+```bash
+sudo systemctl start defense-news-collect.service   # takes a few minutes
+deploy/status.sh
+.venv/bin/python run_pipeline.py weekly --dry-run   # writes data/digests/digest-N.html
+.venv/bin/python run_pipeline.py --stage email --to you@example.com
+```
+
+## Updating
+
+On your PC:
+
+```bash
+deploy/sync.sh pi@raspberrypi.local
+ssh pi@raspberrypi.local 'cd defense-news && deploy/install.sh'
+```
+
+`install.sh` is safe to re-run: it updates packages, applies new `db/*.sql`
+files (after a backup) and reloads the units. Prompt, feed and context changes
+in `config/` take effect at the next run; no restart needed.
+
+## Day to day
+
+```bash
+deploy/status.sh                                   # timers, recent runs, digests
+journalctl -u defense-news-collect --since today   # logs of the collection runs
+journalctl -u defense-news-weekly -n 100           # logs of the last weekly run
+sudo systemctl start defense-news-weekly.service   # send the digest now
+sudo systemctl disable --now defense-news-weekly.timer   # pause the weekly email
+```
+
+Adding recipients (until the front-end exists):
+
+```bash
+sqlite3 data/news.db "INSERT INTO recipients (email, name) VALUES ('name@tno.nl', 'Name');"
+sqlite3 data/news.db "UPDATE recipients SET active = 0 WHERE email = 'name@tno.nl';"
+```
+
+## Backups
+
+Backups are in `data/backups/` on the Pi itself, so they don't survive a dead
+SD card. Copy them to your PC now and then:
+
+```bash
+rsync -av pi@raspberrypi.local:defense-news/data/backups/ ~/defense-news-backups/
+```
+
+To restore: stop the timers, unpack a backup over `data/news.db`, start them again.
+
+```bash
+sudo systemctl stop defense-news-collect.timer defense-news-weekly.timer
+gunzip -c data/backups/news-YYYYMMDD-HHMMSS.db.gz > data/news.db
+rm -f data/news.db-wal data/news.db-shm
+sudo systemctl start defense-news-collect.timer defense-news-weekly.timer
+```
+
+## Removing
+
+```bash
+sudo systemctl disable --now defense-news-collect.timer defense-news-weekly.timer defense-news-backup.timer
+sudo rm /etc/systemd/system/defense-news-*
+sudo systemctl daemon-reload
+```

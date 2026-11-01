@@ -1,0 +1,18 @@
+[Unit]
+Description=Defense news: write and email the weekly digest
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@DIR@
+ExecStart=/usr/bin/flock @DIR@/data/.pipeline.lock @DIR@/.venv/bin/python run_pipeline.py weekly
+TimeoutStartSec=1h
+Nice=10
+
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@DIR@/data

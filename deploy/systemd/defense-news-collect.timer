@@ -1,0 +1,11 @@
+[Unit]
+Description=Defense news: collect articles every 6 hours
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:15:00 Europe/Amsterdam
+# Run a missed collection after the Pi was off.
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target
