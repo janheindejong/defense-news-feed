@@ -61,7 +61,7 @@ something. The division's capabilities include:
 - **TEVV (test, evaluation, verification and validation):** testing,
   certification and assurance of autonomous and AI-enabled systems, test ranges
   and trustworthy AI.
-- <!-- Add the division's other capabilities here, one per line. -->
+- **Human-Machine Teaming** - Interaction between machines and humans (e.g., UI, operational concepts)
 
 ## What is relevant
 
