@@ -42,7 +42,7 @@ def load_context() -> str:
     return read_markdown(CONFIG_DIR / "context.md")
 
 
-def render_prompt(name: str, **values: str) -> str:
+def render_prompt(name: str, /, **values: str) -> str:
     """Load config/prompts/<name>.md and fill in its {{placeholders}}."""
     template = read_markdown(PROMPTS_DIR / f"{name}.md")
 
