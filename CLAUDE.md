@@ -31,6 +31,54 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 
 Install dev dependencies with `.venv/bin/pip install -r requirements-dev.txt`.
 
+## Services and timers (Raspberry Pi)
+
+Production runs as systemd units defined in `deploy/systemd/`. They are
+templates: `deploy/install.sh` replaces `@USER@` and `@DIR@` with the installing
+user and the project directory (normally `~/defense-news`), copies them to
+`/etc/systemd/system/` and enables the timers.
+
+| Timer | Schedule (`Europe/Amsterdam`) | Starts service | Runs |
+|---|---|---|---|
+| `defense-news-collect.timer` | 00:15, 06:15, 12:15, 18:15 (± 5 min random delay) | `defense-news-collect.service` | `run_pipeline.py daily` |
+| `defense-news-weekly.timer` | Monday 07:00 | `defense-news-weekly.service` | `run_pipeline.py weekly` (sends to all recipients) |
+| `defense-news-backup.timer` | Sunday 03:30 | `defense-news-backup.service` | `deploy/backup.sh` (gzipped copies in `data/backups/`, newest 8 kept) |
+
+How the services are set up:
+
+- `Type=oneshot` services that run as the installing user, with the project
+  directory as working directory and the virtualenv's Python. They only run
+  when their timer (or `systemctl start`) triggers them; nothing runs
+  permanently.
+- All timers have `Persistent=true`: a run missed while the Pi was off happens
+  at the next boot. The weekly digest is still sent only once per week, because
+  the digest stage skips a week that was already sent.
+- The two pipeline services wrap the command in
+  `flock data/.pipeline.lock`, so collect and weekly never run at the same time
+  (for example when both catch up after a boot); the second one waits.
+- The pipeline services wait for `network-online.target` and have a 1-hour
+  timeout (`TimeoutStartSec`).
+- Sandboxing: `ProtectSystem=strict`, `ProtectHome=read-only`,
+  `ReadWritePaths=<project>/data`, `NoNewPrivileges`, `PrivateTmp`. The jobs
+  can only write to `data/`. Anything else that needs writing must go in
+  `data/`, or the unit must be changed.
+- Output goes to the journal; a failed pipeline run also emails `ADMIN_EMAIL`.
+
+Useful commands on the Pi:
+
+```bash
+systemctl list-timers 'defense-news-*'                 # next and last runs
+sudo systemctl start defense-news-collect.service      # run a collection now
+journalctl -u defense-news-collect --since today       # logs
+deploy/status.sh                                       # timers, recent runs, digests, article counts
+sudo systemctl disable --now defense-news-weekly.timer # pause the weekly email
+```
+
+After changing a unit file in `deploy/systemd/`, the user re-runs
+`deploy/install.sh` on the Pi to install it and run `daemon-reload`. Check unit
+syntax locally with `systemd-analyze verify` after filling in the placeholders.
+Never start `defense-news-weekly.service` yourself: it emails everyone.
+
 ## Rules
 
 - **Never send email to the recipient list.** Only use `--dry-run` or
