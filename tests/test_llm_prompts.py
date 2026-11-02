@@ -19,7 +19,7 @@ def test_render_prompt_fails_on_missing_value(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     "name, values",
     [
-        ("triage", {"context": "CONTEXT"}),
+        ("triage", {"context": "CONTEXT", "today": "2 November 2026"}),
         ("article_summary", {}),
         ("digest", {"context": "CONTEXT", "period": "26 okt – 1 nov 2026"}),
     ],
@@ -35,6 +35,6 @@ def test_real_context_has_no_leftover_comments():
 
 
 def test_triage_tags_come_from_prompt():
-    tags = triage.parse_tags(llm.render_prompt("triage", context="x"))
+    tags = triage.parse_tags(llm.render_prompt("triage", context="x", today="2 November 2026"))
     assert {"tevv", "netherlands", "ukraine", "counter-uas"} <= set(tags)
     assert len(tags) == len(set(tags))

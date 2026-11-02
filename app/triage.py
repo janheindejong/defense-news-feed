@@ -36,7 +36,8 @@ class TriageError(RuntimeError):
 
 
 def run(conn: sqlite3.Connection) -> dict:
-    system = llm.render_prompt("triage", context=llm.load_context())
+    today = datetime.now(timezone.utc)
+    system = llm.render_prompt("triage", context=llm.load_context(), today=f"{today.day} {today:%B %Y}")
     result_model = build_result_model(parse_tags(system))
     client = llm.client()
 

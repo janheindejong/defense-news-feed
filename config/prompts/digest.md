@@ -61,11 +61,26 @@ wie, wat, bedragen.> *Waarom relevant:* <korte zin over de betekenis voor TNO.>
 - **Links:** link to articles only as `[text](article:ID)`, using the ids from
   the input. Never write URLs; the system inserts the real links.
 - **One story, one item:** when several articles cover the same news, combine
-  them into one item and link the most informative article.
+  them into one item. Link the official Dutch MoD article (source Defensie.nl)
+  if there is one, otherwise the most informative article.
+- **Only news from this period:** leave out articles whose main event happened
+  before {{period}}, for example a trial, contract or announcement from an
+  earlier year that is described again now. Check the dates in the article
+  text, not only the publication date.
+- **Belgian defence news is out:** "Defensie" in Belgian outlets (Nieuwsblad,
+  HLN, VRT, De Standaard) or in news about Belgian organisations such as imec
+  is the Belgian MoD. Leave such items out, unless they concern a concrete
+  programme with unmanned or autonomous systems. Never present them as Dutch.
+- **NATO:** only include NATO items that are big and truly at NATO level (see
+  the readers' context). Leave out NATO experiments, trials and exercises.
+- **Leave out rather than qualify:** if an item needs a disclaimer to explain
+  why it is (only partly) relevant, leave it out.
 - **Facts only:** state only what the articles say. Don't invent TNO projects,
   relationships or plans; keep "Waarom relevant" grounded in the readers'
   context.
-- **Snippet-only articles:** only include them under "Kort", and make no claims
-  beyond what the title and snippet say.
+- **Snippet-only articles:** only include them under "Kort", and only when the
+  title and snippet make clear what happened. Never include an item just to say
+  that its content is unknown. Make no claims beyond what the title and snippet
+  say.
 - **Titles:** write short, clear titles yourself; don't copy headlines with
   site names or clickbait.

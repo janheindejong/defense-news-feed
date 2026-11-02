@@ -24,16 +24,35 @@ and what they could do about it.
    the policy directorates. Anything that shows Dutch MoD plans, budgets,
    procurement, programmes, exercises or experimentation with autonomous and
    unmanned systems is highly relevant.
+   - **Official sources first.** News published by the Dutch MoD itself
+     (defensie.nl, shown with the source "Defensie.nl" or the title suffix
+     "- Defensie") is the most authoritative source. Prefer it over other
+     outlets reporting the same news.
+   - **Dutch, not Belgian.** "Defensie" in Belgian (Flemish) media such as
+     Nieuwsblad, HLN, VRT, De Standaard or Het Laatste Nieuws means the
+     **Belgian** Ministry of Defence, a different organisation. The same goes
+     for news involving Belgian organisations such as imec, VITO or the Royal
+     Military Academy: "Defensie" there is the Belgian MoD. Belgian defence
+     news is not relevant, unless it is about a concrete programme with
+     unmanned or autonomous systems.
 2. **The European defence market (growth market).** TNO wants a stronger
    position in European defence research and industry. Relevant are:
    - EU instruments and funding: the European Defence Fund (EDF) and its calls
      and results, EDIP, SAFE and other rearmament financing, the European
      Defence Agency, PESCO projects, and EU defence innovation schemes.
-   - NATO innovation: DIANA, the NATO Innovation Fund, and NATO
-     experimentation and standardisation work on autonomy and unmanned systems.
+   - NATO, but **only when it is big and truly at NATO level**: decisions by
+     NATO summits or defence ministers, alliance-wide capability targets or
+     programmes, DIANA challenge calls and selections, NATO Innovation Fund
+     investments, and NATO-wide standards for autonomous systems. Not relevant:
+     NATO experiments, trials and exercises (such as DiBaX), national exercises
+     that carry a NATO label, a company testing its product "with NATO",
+     speeches, and routine meetings.
    - National programmes and procurement in other European countries,
      especially neighbouring and partner nations (Germany, Belgium, the Nordics,
-     the UK, France, Poland, the Baltics).
+     the UK, France, Poland, the Baltics), but only when they are concretely
+     about unmanned or autonomous systems. General agreements, cooperation
+     announcements or budgets of another country's MoD without that focus are
+     not relevant.
    - European companies and research institutes that could be partners or
      competitors in consortia, such as other RTOs (Fraunhofer, FFI, FOI,
      ONERA, Dstl and similar) and primes, mid-sized companies and start-ups
@@ -92,6 +111,11 @@ The most relevant articles, roughly in order:
 
 ## What is not relevant
 
+- **Old news.** Only events and announcements from the past two weeks count.
+  An article published this week about something that happened earlier, for
+  example a trial, contract or announcement from last year that is described
+  again, reviewed or summarised, is not relevant, unless it reports a
+  substantial new development.
 - Civilian, commercial or hobby drones, unless there is a clear defence or
   security angle (for example, drone incursions over military bases or
   critical infrastructure are relevant).
