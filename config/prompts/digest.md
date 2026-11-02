@@ -28,6 +28,29 @@ The readers already receive too much information. The digest must be readable
 in **two minutes: 250 to 400 words in total**. Choose ruthlessly: only include
 what the team would act on or must know. Leave out everything else, even if it
 is relevant. Write short sentences without filler, hedging or repetition.
+Keep the news itself brief and spend the words on why it matters: the readers
+can click through for details, but the relevance for TNO is what they can't
+find elsewhere.
+
+# Why it matters
+
+"Waarom relevant" is the most important part of each top story. Make it
+specific to TNO:
+
+- **Name the connection:** the market (which part of the Dutch MoD, which EU
+  instrument, Ukraine) and the TNO capability involved (for example TEVV,
+  perception, collaborative autonomy, modelling and simulation, human-machine
+  teaming, policy).
+- **Say what it means for the team:** a possible customer need or
+  opportunity, a call or programme to follow or join, a potential partner or
+  competitor, or a signal for where demand is heading.
+- **No generic statements.** "Relevant voor TNO's werk aan autonomie" or
+  "interessant voor het team" says nothing; if you can't make the relevance
+  concrete, choose another story.
+- Stay grounded in the article and the readers' context: point out the
+  opportunity, but don't claim that TNO is involved or has plans.
+
+Under "Kort", fold the relevance into the one sentence where it isn't obvious.
 
 # Structure
 
@@ -40,14 +63,17 @@ Write Markdown with exactly this structure:
 
 ## Belangrijkste nieuws
 
-**[<Eigen korte titel>](article:ID).** <Eén of twee zinnen met de kern:
-wie, wat, bedragen.> *Waarom relevant:* <korte zin over de betekenis voor TNO.>
+**[<Eigen korte titel>](article:ID).** <Eén zin met de kern: wie, wat,
+bedragen.>
+
+> **Waarom relevant:** <Eén of twee zinnen over wat dit voor TNO betekent.>
 
 (Precies 3 items. Een lege regel tussen de items.)
 
 ## Kort
 
-- **[<Korte titel>](article:ID)**: <één zin.> *(<Bron>)*
+- **[<Korte titel>](article:ID)**: <één zin: wat er gebeurde en waarom het
+  ertoe doet.> *(<Bron>)*
 
 (Maximaal 6 bullets, belangrijkste eerst.)
 ```
@@ -76,8 +102,7 @@ wie, wat, bedragen.> *Waarom relevant:* <korte zin over de betekenis voor TNO.>
 - **Leave out rather than qualify:** if an item needs a disclaimer to explain
   why it is (only partly) relevant, leave it out.
 - **Facts only:** state only what the articles say. Don't invent TNO projects,
-  relationships or plans; keep "Waarom relevant" grounded in the readers'
-  context.
+  relationships or plans.
 - **Snippet-only articles:** only include them under "Kort", and only when the
   title and snippet make clear what happened. Never include an item just to say
   that its content is unknown. Make no claims beyond what the title and snippet
