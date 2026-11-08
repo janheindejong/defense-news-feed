@@ -10,16 +10,20 @@ Safeguards, since nobody approves the digest before it's sent:
   real URLs, so the digest can't contain invented links.
 - Re-running in the same week replaces an unsent digest, but never one that
   has (partly) been sent.
+- Articles whose URL contains a date before the period are left out: Google
+  News sometimes reports an old article with a recent publication date.
 """
 
+import calendar
 import logging
 import re
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlsplit
 
 import anthropic
 
-from app import llm, mailer
+from app import gnews, llm, mailer
 from app.db import ROOT, to_iso
 
 log = logging.getLogger(__name__)
@@ -39,6 +43,12 @@ PREVIEW_DIR = ROOT / "data" / "digests"
 ARTICLE_LINK = re.compile(r"\]\(article:(\d+)\)")
 ANY_LINK = re.compile(r"\]\((?!article:\d+\))[^)]*\)")
 RAW_URL = re.compile(r"https?://")
+# Dates in URL paths: 2026/10/29, 2026-10-29, 20261029.
+URL_DATE_YMD = re.compile(r"(?<!\d)(20\d{2})([-/._]?)(\d{2})\2(\d{2})(?!\d)")
+# 01.06.2026, 01-06-2026.
+URL_DATE_DMY = re.compile(r"(?<!\d)(\d{2})([-.])(\d{2})\2(20\d{2})(?!\d)")
+# 2026/10/some-title (no day).
+URL_DATE_YM = re.compile(r"(?<!\d)(20\d{2})/(\d{2})(?=/)")
 
 
 class DigestError(RuntimeError):
@@ -113,7 +123,7 @@ def already_sent_this_week(conn: sqlite3.Connection, now: datetime) -> bool:
 
 
 def candidates(conn: sqlite3.Connection, start: datetime, end: datetime) -> list[sqlite3.Row]:
-    return conn.execute(
+    rows = conn.execute(
         """
         SELECT a.id, a.title, a.url, a.final_url, a.published_at, a.relevance_score, a.relevance_reason,
                a.tags, a.full_text, a.rss_summary, a.status, s.name AS source
@@ -122,10 +132,37 @@ def candidates(conn: sqlite3.Connection, start: datetime, end: datetime) -> list
           AND COALESCE(a.published_at, a.fetched_at) >= ? AND COALESCE(a.published_at, a.fetched_at) < ?
           AND a.id NOT IN (SELECT article_id FROM digest_articles)
         ORDER BY a.relevance_score DESC, a.published_at DESC
-        LIMIT ?
         """,
-        (to_iso(start), to_iso(end), MAX_ARTICLES),
+        (to_iso(start), to_iso(end)),
     ).fetchall()
+
+    fresh = []
+    for row in rows:
+        published = url_date(row["final_url"] or row["url"])
+        if published and published < start.date():
+            log.info("leaving out #%d: URL is dated %s (%s)", row["id"], published, row["title"])
+        else:
+            fresh.append(row)
+    return fresh[:MAX_ARTICLES]
+
+
+def url_date(url: str) -> date | None:
+    """The date in an article URL, if any; for year/month URLs the last day of that month."""
+    if gnews.is_google_news(url):
+        return None  # the path is an encoded id, any digits in it are meaningless
+    path = urlsplit(url).path
+
+    def valid(year: str, month: str, day: str | None) -> date | None:
+        try:
+            last = calendar.monthrange(int(year), int(month))[1]
+            return date(int(year), int(month), int(day) if day else last)
+        except ValueError:
+            return None
+
+    candidates = [valid(m[1], m[3], m[4]) for m in URL_DATE_YMD.finditer(path)]
+    candidates += [valid(m[4], m[3], m[1]) for m in URL_DATE_DMY.finditer(path)]
+    candidates += [valid(m[1], m[2], None) for m in URL_DATE_YM.finditer(path)]
+    return next((d for d in candidates if d), None)
 
 
 def write_digest(articles, period: str):

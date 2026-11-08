@@ -50,7 +50,10 @@ specific to TNO:
 - Stay grounded in the article and the readers' context: point out the
   opportunity, but don't claim that TNO is involved or has plans.
 
-Under "Kort", fold the relevance into the one sentence where it isn't obvious.
+Under "Kort", write exactly one sentence per item with the concrete content of
+the article: who did what, with which system, amount or date. Say nothing about
+relevance: no "mogelijke partner", "om te volgen", "relevant voor" or what it
+means for TNO.
 
 # Structure
 
@@ -72,8 +75,8 @@ bedragen.>
 
 ## Kort
 
-- **[<Korte titel>](article:ID)**: <één zin: wat er gebeurde en waarom het
-  ertoe doet.> *(<Bron>)*
+- **[<Korte titel>](article:ID)**: <één zin met de concrete inhoud van het
+  artikel.> *(<Bron>)*
 
 (Maximaal 6 bullets, belangrijkste eerst.)
 ```

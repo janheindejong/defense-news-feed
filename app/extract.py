@@ -3,7 +3,9 @@
 Google News links are first resolved to the publisher's URL. The article text is
 extracted from the HTML with trafilatura.
 
-- Success: status 'extracted', full_text and final_url set.
+- Success: status 'extracted', full_text and final_url set. If the page's own
+  date is clearly earlier than the feed's, it replaces published_at: Google News
+  sometimes reports old articles as new.
 - Permanent failure (404, paywall, consent page, no article text): status
   'failed' with extract_error. The digest can still list it as a headline.
 - Temporary failure (timeout, 429, 5xx): stays 'selected' and is retried on the
@@ -13,7 +15,7 @@ extracted from the HTML with trafilatura.
 import logging
 import sqlite3
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 import httpx
@@ -35,6 +37,8 @@ HOST_DELAY = 2.0
 # Shorter "articles" are usually a paywall teaser, cookie wall or error page.
 MIN_TEXT_CHARS = 500
 GIVE_UP_AFTER_DAYS = 2
+# A page date this many days before the feed date replaces the feed date.
+DATE_TOLERANCE_DAYS = 2
 
 
 class ExtractError(RuntimeError):
@@ -54,7 +58,7 @@ class TemporaryError(ExtractError):
 
 def run(conn: sqlite3.Connection) -> dict:
     rows = conn.execute(
-        "SELECT id, url, title, fetched_at FROM articles WHERE status = 'selected' ORDER BY id"
+        "SELECT id, url, title, fetched_at, published_at FROM articles WHERE status = 'selected' ORDER BY id"
     ).fetchall()
     stats = {"articles": len(rows), "extracted": 0, "failed": 0, "retry_later": 0}
     give_up_before = to_iso(datetime.now(timezone.utc) - timedelta(days=GIVE_UP_AFTER_DAYS))
@@ -67,7 +71,7 @@ def run(conn: sqlite3.Connection) -> dict:
     ):
         for row in rows:
             try:
-                final_url, text = extract_article(client, google, throttle, row["url"])
+                final_url, text, page = extract_article(client, google, throttle, row["url"])
             except PermanentError as e:
                 mark_failed(conn, row["id"], str(e), e.final_url)
                 stats["failed"] += 1
@@ -82,14 +86,18 @@ def run(conn: sqlite3.Connection) -> dict:
                 log.info("#%d temporary failure: %s", row["id"], e)
                 continue
 
+            published = corrected_date(row["published_at"], page)
+            if published != row["published_at"]:
+                log.info("#%d: page is dated %s, feed said %s", row["id"], published, row["published_at"])
             with conn:
                 conn.execute(
                     """
                     UPDATE articles
-                    SET status = 'extracted', full_text = ?, final_url = ?, extracted_at = ?, extract_error = NULL
+                    SET status = 'extracted', full_text = ?, final_url = ?, published_at = ?, extracted_at = ?,
+                        extract_error = NULL
                     WHERE id = ?
                     """,
-                    (text, final_url, utc_now(), row["id"]),
+                    (text, final_url, published, utc_now(), row["id"]),
                 )
             stats["extracted"] += 1
             log.info("#%d extracted %d chars from %s", row["id"], len(text), urlsplit(final_url).netloc)
@@ -97,8 +105,10 @@ def run(conn: sqlite3.Connection) -> dict:
     return stats
 
 
-def extract_article(client: httpx.Client, google: httpx.Client, throttle: "HostThrottle", url: str) -> tuple[str, str]:
-    """Return (final URL, article text), or raise PermanentError / TemporaryError."""
+def extract_article(
+    client: httpx.Client, google: httpx.Client, throttle: "HostThrottle", url: str
+) -> tuple[str, str, date | None]:
+    """Return (final URL, article text, page date), or raise PermanentError / TemporaryError."""
     resolved = None
     try:
         if gnews.is_google_news(url):
@@ -133,7 +143,27 @@ def extract_article(client: httpx.Client, google: httpx.Client, throttle: "HostT
             f"({len(text or '')} chars; paywall or consent page?)",
             resolved,
         )
-    return final_url, text
+    return final_url, text, page_date(response.text, final_url)
+
+
+def page_date(html: str, url: str) -> date | None:
+    """The publication date in the page's markup; no guessing from the visible text."""
+    metadata = trafilatura.extract_metadata(html, default_url=url, extensive=False)
+    if metadata is None or not metadata.date:
+        return None
+    try:
+        return date.fromisoformat(metadata.date[:10])
+    except ValueError:
+        return None
+
+
+def corrected_date(published_at: str | None, page: date | None) -> str | None:
+    """Use the page date if the feed has none, or if the feed date is clearly later."""
+    if page is None:
+        return published_at
+    if published_at and (date.fromisoformat(published_at[:10]) - page).days <= DATE_TOLERANCE_DAYS:
+        return published_at
+    return f"{page.isoformat()}T00:00:00Z"
 
 
 def classify_status(status: int, url, resolved: str | None) -> ExtractError:

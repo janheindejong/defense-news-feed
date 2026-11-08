@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pytest
 
@@ -99,3 +99,33 @@ def test_sent_digest_is_kept(conn):
 
 def test_no_recent_digest(conn):
     assert digest.already_sent_this_week(conn, NOW) is False
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        ("https://eng.lsm.lv/article/society/defence/01.06.2026-nato-diana-2027-applications-open.a649626/", date(2026, 6, 1)),
+        ("https://www.nato.int/en/news/articles/2026/10/29/diana-ukraine", date(2026, 10, 29)),
+        ("https://www.defensie.nl/nieuws/20261029-innovatiehubs", date(2026, 10, 29)),
+        ("https://example.com/news/2026-10-29-drones", date(2026, 10, 29)),
+        ("https://thedefender.media/en/2026/10/germany-bars-procurement/", date(2026, 10, 31)),
+        ("https://www.armyrecognition.com/news/army-news/2026/nato-picks-alta-ares", None),
+        ("https://www.defensie.nl/magazines/defensiekrant/2026/editie-29/02_usv", None),
+        ("https://example.com/news/12345678-drones", None),
+        ("https://example.com/2026/13/99/invalid", None),
+        ("https://news.google.com/rss/articles/CBMi20240101abc", None),
+    ],
+)
+def test_url_date(url, expected):
+    assert digest.url_date(url) == expected
+
+
+def test_candidates_leave_out_urls_dated_before_the_period(conn):
+    add_article(conn, 1, status="failed", final_url="https://example.com/01.06.2026-old-news")
+    add_article(conn, 2, status="extracted", final_url="https://example.com/2026/11/05/new-news")
+    add_article(conn, 3, status="extracted", url="https://example.com/undated")
+    conn.execute("UPDATE articles SET published_at = '2026-11-05T10:00:00Z'")
+
+    start = datetime(2026, 11, 1, 7, tzinfo=timezone.utc)
+    end = datetime(2026, 11, 9, 7, tzinfo=timezone.utc)
+    assert {a["id"] for a in digest.candidates(conn, start, end)} == {2, 3}
