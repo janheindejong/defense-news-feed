@@ -1,0 +1,25 @@
+[Unit]
+Description=Defense news: reader site (TNO AI Nieuws Analist) on port 8000
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=exec
+User=@USER@
+WorkingDirectory=@DIR@
+# 0.0.0.0: reachable from the home network, not only from the Pi itself.
+ExecStart=@DIR@/.venv/bin/uvicorn web.reader.app:app --host 0.0.0.0 --port 8000 --no-server-header
+Restart=on-failure
+RestartSec=5
+
+# Sandboxing. The site opens the database read-only (mode=ro); it still needs
+# write access to the data directory because SQLite in WAL mode keeps its
+# shared-memory file (news.db-shm) next to the database.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=@DIR@/data
+
+[Install]
+WantedBy=multi-user.target

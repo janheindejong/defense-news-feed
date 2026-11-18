@@ -1,12 +1,21 @@
 # Deploying to the Raspberry Pi
 
-The pipeline runs on the Pi as three systemd timers:
+The pipeline runs on the Pi as three systemd timers, and the two web sites as
+services:
 
 | Timer | When (Amsterdam time) | Runs |
 |---|---|---|
 | `defense-news-collect` | 00:15, 06:15, 12:15, 18:15 | `run_pipeline.py daily`: fetch → triage → extract → summarize |
 | `defense-news-weekly` | Monday 07:00 | `run_pipeline.py weekly`: summarize → digest → email |
 | `defense-news-backup` | Sunday 03:30 | `deploy/backup.sh`: database backup, keeps the newest 8 |
+
+| Service | Port | Site |
+|---|---|---|
+| `defense-news-reader` | 8000 | Reader site, `http://<pi>.local:8000` (no login) |
+| `defense-news-admin` | 8010 | Admin site, `http://<pi>.local:8010` (login: `ADMIN_USER` / `ADMIN_PASSWORD` in `.env`) |
+
+Both listen on the home network over plain HTTP. Don't forward these ports on
+your router; the admin password is sent unencrypted.
 
 All timers catch up on missed runs after the Pi was off. Pipeline jobs never
 run at the same time (they share a lock file). Failed runs email `ADMIN_EMAIL`.
@@ -70,6 +79,11 @@ files (after a backup) and reloads the units. Prompt, feed and context changes
 in `config/` take effect at the next run; no restart needed.
 
 ## Day to day
+
+```bash
+sudo systemctl restart defense-news-reader defense-news-admin   # restart the web sites
+journalctl -u defense-news-reader -u defense-news-admin -n 50   # their logs
+```
 
 ```bash
 deploy/status.sh                                   # timers, recent runs, digests

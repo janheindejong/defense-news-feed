@@ -64,7 +64,9 @@ Install dev dependencies with `.venv/bin/pip install -r requirements-dev.txt`.
 ## Front-ends
 
 Two separate FastAPI + Jinja + HTMX apps (no JS build step; htmx is vendored
-in `web/static/`). Not deployed to the Pi yet; access/exposure is still open.
+in `web/static/`). On the Pi they run as the services `defense-news-reader`
+(port 8000) and `defense-news-admin` (port 8010), on the home network only
+(plain HTTP, no internet exposure yet).
 
 ```bash
 .venv/bin/uvicorn web.reader.app:app --host 127.0.0.1 --port 8000   # Dutch reader site, no login
@@ -98,9 +100,21 @@ user and the project directory (normally `~/defense-news`), copies them to
 | `defense-news-weekly.timer` | Monday 07:00 | `defense-news-weekly.service` | `run_pipeline.py weekly` (sends every topic to its subscribers) |
 | `defense-news-backup.timer` | Sunday 03:30 | `defense-news-backup.service` | `deploy/backup.sh` (gzipped copies in `data/backups/`, newest 8 kept) |
 
+Two long-running services (no timer) serve the front-ends:
+
+| Service | Runs | Port |
+|---|---|---|
+| `defense-news-reader.service` | `uvicorn web.reader.app:app` | 8000 |
+| `defense-news-admin.service` | `uvicorn web.admin.app:app` | 8010 |
+
+They listen on `0.0.0.0`, restart on failure, have the same sandbox as the
+pipeline services, and are restarted by every `deploy/install.sh` run.
+Pipeline jobs started from the admin site run inside the admin service, so
+restarting it stops such a job.
+
 How the services are set up:
 
-- `Type=oneshot` services that run as the installing user, with the project
+- The pipeline and backup services are `Type=oneshot` services that run as the installing user, with the project
   directory as working directory and the virtualenv's Python. They only run
   when their timer (or `systemctl start`) triggers them; nothing runs
   permanently.
@@ -124,7 +138,9 @@ Useful commands on the Pi:
 systemctl list-timers 'defense-news-*'                 # next and last runs
 sudo systemctl start defense-news-collect.service      # run a collection now
 journalctl -u defense-news-collect --since today       # logs
-deploy/status.sh                                       # timers, recent runs, digests, article counts
+deploy/status.sh                                       # timers, web sites, recent runs, digests, article counts
+sudo systemctl restart defense-news-reader defense-news-admin   # restart the web sites
+journalctl -u defense-news-admin -n 50                 # web site logs
 sudo systemctl disable --now defense-news-weekly.timer # pause the weekly email
 ```
 

@@ -7,6 +7,12 @@ echo "== Timers"
 systemctl list-timers 'defense-news-*' --no-pager
 echo
 
+echo "== Web sites"
+for unit in defense-news-reader defense-news-admin; do
+    printf '%-22s %s\n' "$unit" "$(systemctl is-active "$unit" 2>/dev/null || true)"
+done
+echo
+
 echo "== Last 10 runs"
 sqlite3 -header -column data/news.db "
     SELECT id, job, status, started_at, finished_at, substr(coalesce(error, ''), 1, 60) AS error
