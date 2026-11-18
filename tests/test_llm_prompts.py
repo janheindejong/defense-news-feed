@@ -1,6 +1,6 @@
 import pytest
 
-from app import llm, triage
+from app import llm, topics, triage
 
 
 def test_render_prompt_fills_placeholders_and_strips_comments(tmp_path, monkeypatch):
@@ -16,25 +16,33 @@ def test_render_prompt_fails_on_missing_value(tmp_path, monkeypatch):
         llm.render_prompt("demo", context="x")
 
 
-@pytest.mark.parametrize(
-    "name, values",
-    [
-        ("triage", {"context": "CONTEXT", "today": "2 November 2026"}),
-        ("article_summary", {}),
-        ("digest", {"context": "CONTEXT", "period": "26 okt – 1 nov 2026"}),
-    ],
-)
-def test_real_prompts_render(name, values):
-    """Catches a placeholder added to a prompt file without updating the code."""
-    prompt = llm.render_prompt(name, **values)
+def test_shared_summary_prompt_renders():
+    prompt = llm.render_prompt("article_summary")
     assert "{{" not in prompt and "<!--" not in prompt
 
 
-def test_real_context_has_no_leftover_comments():
-    assert "<!--" not in llm.load_context()
+ACTIVE = [t for t in topics.load_topics() if t.active]
 
 
-def test_triage_tags_come_from_prompt():
-    tags = triage.parse_tags(llm.render_prompt("triage", context="x", today="2 November 2026"))
+@pytest.mark.parametrize("topic", ACTIVE, ids=lambda t: t.slug)
+@pytest.mark.parametrize(
+    "name, values",
+    [("triage", {"today": "2 November 2026"}), ("digest", {"period": "26 okt – 1 nov 2026"})],
+)
+def test_real_topic_prompts_render(topic, name, values):
+    """Catches a placeholder added to a prompt file without updating the code."""
+    prompt = topic.render(name, **values)
+    assert "{{" not in prompt and "<!--" not in prompt
+    assert topic.context() in prompt
+
+
+@pytest.mark.parametrize("topic", ACTIVE, ids=lambda t: t.slug)
+def test_real_topic_tags_come_from_prompt(topic):
+    tags = triage.parse_tags(topic.render("triage", today="2 November 2026"))
+    assert tags and len(tags) == len(set(tags))
+
+
+def test_autonomous_systems_tags():
+    topic = next(t for t in ACTIVE if t.slug == "autonomous-systems")
+    tags = triage.parse_tags(topic.render("triage", today="2 November 2026"))
     assert {"tevv", "netherlands", "ukraine", "counter-uas"} <= set(tags)
-    assert len(tags) == len(set(tags))

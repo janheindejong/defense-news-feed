@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Digest #{{ d.id }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/digests">‹ Digests</a></p>
+<h1>{{ d.subject }}</h1>
+<p class="meta">#{{ d.id }} · {{ d.topic }} · created {{ d.created_at | local_time }} · period {{ d.period_start | date_en }} – {{ d.period_end | date_en }}
+  · {{ d.model_used or "no model (quiet week)" }} · <span class="badge {{ 'ok' if d.status == 'sent' else 'warn' }}">{{ d.status }}</span></p>
+
+<iframe class="email" src="/digests/{{ d.id }}/email" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Email as sent"></iframe>
+
+<h2>Articles used</h2>
+<ol>{% for a in used %}<li><a href="/articles/{{ a.id }}">{{ a.title }}</a> <span class="meta">{{ a.source }}{% if a.score is not none %} · score {{ a.score }}{% endif %}</span></li>{% else %}<li class="muted">None.</li>{% endfor %}</ol>
+
+<h2>Sends</h2>
+{% if sends %}
+<div class="table-wrap"><table>
+  <tr><th>Recipient</th><th>Status</th><th>When</th><th>Error</th></tr>
+  {% for s in sends %}
+  <tr><td>{{ s.email }}</td><td><span class="badge {{ 'ok' if s.status == 'sent' else 'bad' }}">{{ s.status }}</span></td>
+      <td class="small">{{ s.sent_at | local_time }}</td><td class="small">{{ s.error or "" }}</td></tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted">Not sent to anyone yet. Test sends aren't recorded.</p>{% endif %}
+{% endblock %}

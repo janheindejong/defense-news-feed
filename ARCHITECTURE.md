@@ -20,7 +20,7 @@ Requirements:
 
 ```
             ┌──────────── config/ (Markdown) ─────────────┐
-            │ feeds.md  context.md  prompts/*.md          │
+            │ feeds.md  topics.md  topics/*/  prompts/    │
             └───────────────┬─────────────────────────────┘
                             │ read at runtime
   cron ──► run_pipeline ──► [1 Fetch] → [2 Triage] → [3 Extract] → [4 Summarize] → [5 Email]
@@ -63,7 +63,7 @@ If a run crashes, the next run resumes where it stopped.
 
 2. **Triage**
    - Send titles and RSS snippets of `new` items to Haiku in batches of about 20,
-     together with `context.md` and `prompts/triage.md`.
+     together with the topic's `context.md` and `triage.md` (once per topic).
    - Haiku returns JSON per item: relevance score (0–10), reason, and tags
      (e.g. UAS, UUV, C-UAS, swarming, policy, contracts).
    - Items above a threshold → `selected`; the rest → `rejected`.
@@ -98,21 +98,47 @@ run_pipeline.py --stage <name>        # run a single stage
 Running one stage at a time makes tuning the prompts much easier. `--to` sends
 the digest to a single address for testing.
 
+## Topics
+
+The pipeline writes several digests, one per **topic** (e.g. autonomous
+systems, and neighbouring defence topics). Collection is shared, judgement is
+per topic:
+
+| Shared | Per topic |
+|---|---|
+| feeds, fetch, extract, per-article summary | context, triage prompt and tags, scores, duplicate detection, digest prompt, digests, subscribers |
+
+Every active topic scores every fetched article in its own Haiku call, so the
+prompts stay independent and can be tuned per topic. An article is downloaded
+once if any topic selected it, and may appear in the digests of several topics.
+
 ## Data model (SQLite)
 
+**topics**
+- `id`, `slug` (unique), `name`, `subject`, `active`
+- Synced from `config/topics.md`, keyed by slug.
+
 **sources**
-- `id`, `name`, `url`, `type` (rss / scrape), `active`, `last_fetched_at`
-- Synced from `feeds.md`, which stays the source of truth.
+- `id`, `name`, `url`, `type` (rss / scrape), `active`, `last_fetched_at`, `last_error`
+- `topic_id`: set for feeds from a topic's own `feeds.md` (display only)
+- Synced from the feed files, which stay the source of truth.
 
 **articles**
-- `id`, `source_id`, `url`, `url_hash` (unique), `title`, `published_at`
-- `rss_summary`, `full_text`
-- `status` (`new` / `selected` / `rejected` / `extracted` / `failed`)
-- `relevance_score`, `relevance_reason`, `tags` (JSON)
+- `id`, `source_id`, `url`, `final_url`, `url_hash` (unique), `title`, `published_at`
+- `rss_summary`, `full_text`, `extract_error`, `extracted_at`
+- `status`, the shared lifecycle: `new` (not scored by every topic yet) /
+  `selected` (wanted by at least one topic) / `rejected` (by none) /
+  `extracted` / `failed`
 - `summary`, `fetched_at`
 
+**article_topics**
+- `article_id`, `topic_id`, `score` (0–10), `reason`, `tags` (JSON),
+  `status` (`selected` / `rejected`), `duplicate_of`, `scored_at`
+- `override` (`include` / `exclude`): manual decision from the admin site,
+  wins over `status`.
+
 **digests**
-- `id`, `created_at`, `period_start`, `period_end`
+- `id`, `topic_id`, `created_at`, `period_start`, `period_end`
 - `subject`, `body_md`, `body_html`, `model_used`
 - `status` (`draft` / `sent`)
 
@@ -123,47 +149,75 @@ the digest to a single address for testing.
 **recipients**
 - `id`, `email`, `name`, `active`, `created_at`
 
+**subscriptions**
+- `recipient_id`, `topic_id`: which recipients get which topic's digest.
+
 **sends**
 - `digest_id`, `recipient_id`, `sent_at`, `status`, `error`
 
-**runs** (optional, but useful)
-- `id`, `started_at`, `finished_at`, per-stage counts, errors
-- Shown in the UI as a "pipeline health" panel.
+**runs**
+- `id`, `job`, `started_at`, `finished_at`, `status`, per-stage stats (JSON), `error`
+- Shown in the admin site as "pipeline health".
 
 ## Configuration files (Markdown)
 
 ```
 config/
-  feeds.md              # one entry per feed: name, URL, optional notes/weight
-  context.md            # who the readers are, what "relevant" means, topics to favor or exclude
+  feeds.md                  # shared feeds: name, URL, notes
+  topics.md                 # one row per topic: slug, name, email subject, active
+  topics/<slug>/
+    context.md              # who the readers are, what "relevant" means
+    triage.md               # scoring instructions + the topic's tag list
+    digest.md               # tone, structure, language and length of the newsletter
+    feeds.md                # optional extra feeds (join the shared pool)
   prompts/
-    triage.md           # scoring instructions + required JSON output format
-    article_summary.md  # per-article summary instructions
-    digest.md           # tone, structure and length of the newsletter
+    article_summary.md      # per-article summary instructions (shared)
 ```
 
-- Prompts use simple `{{placeholders}}` (`{{context}}`, `{{articles}}`,
-  `{{date_range}}`) that are filled at runtime.
-- `context.md` is injected into every prompt, so "what we care about" is
-  defined in one place.
-- `feeds.md` uses a strict, parseable format (a Markdown list or table, one feed
-  per row), so non-developers can edit it safely.
+- Prompts use simple `{{placeholders}}` (`{{context}}`, `{{today}}`,
+  `{{period}}`) that are filled at runtime.
+- A topic's `context.md` is injected into its prompts, so "what we care
+  about" is defined in one place per topic.
+- The feed and topic files use a strict, parseable Markdown table, one row
+  per entry, so non-developers can edit them safely.
 - Secrets (API key, SMTP credentials) live in `.env`, never in Markdown files.
 
-## Front-end pages
+## Front-ends
 
-1. **Dashboard:** latest digest rendered, plus stats from the last run
-   (fetched / selected / failed).
-2. **Articles:** filterable table by date, source, score, tag and status. A
-   detail view shows full text, the AI's reason and the summary, with a manual
-   include / exclude override.
-3. **Digests:** history of past digests; open any one to see what was sent.
-4. **Mailing list:** add, remove and deactivate recipients.
-5. *(Optional)* **Run now / Send test email** button that starts the pipeline as
-   a subprocess.
+Two separate FastAPI + Jinja + HTMX apps in `web/`, so access to each can be
+managed separately. They share `web/common.py` (database access, filters,
+templates, `web/static/`). Neither calls the AI or sends email itself.
 
-Protect the front-end with basic auth even if it's internal only, because it
-holds an email list.
+**Reader site** (`web/reader`, Dutch, no login, database opened read-only):
+
+1. **Overview:** the latest sent digest per topic, plus this week's
+   highest-scoring articles.
+2. **Digests:** archive of sent digests per topic (drafts are never shown).
+3. **Articles:** articles chosen by at least one topic, filterable by topic,
+   tag, source, period, minimum score and title. Shows title, source, date,
+   our summary, topic scores and tags, and links to the publisher. Never the
+   full text (copyright).
+
+**Admin site** (`web/admin`, English, HTTP basic auth from `ADMIN_USER` /
+`ADMIN_PASSWORD` in `.env`):
+
+1. **Dashboard:** per topic the last digest and its sends, scored and
+   selected counts, subscribers; extraction failure rate; feeds with errors;
+   recent runs. Buttons: run a collection now, dry-run a topic's digest, send
+   the latest draft as a test to `ADMIN_EMAIL`. Jobs run `run_pipeline.py` in
+   the background under the same `flock` as the timers. There is no button
+   that emails the recipient list.
+2. **Articles:** all articles incl. rejected; the detail page shows the full
+   text and per topic score, reason and tags, with include / exclude
+   overrides.
+3. **Topics:** the topic's context, prompts, tags and extra feeds, read-only
+   (edit the files in `config/`).
+4. **Feeds**, **Digests** (with the email as sent and per-recipient sends) and
+   **Recipients** (add, rename, (de)activate, subscriptions per topic).
+
+Every write in the admin site is an HTMX request, and the app rejects writes
+without the `HX-Request` header, so other sites can't use the browser's saved
+login (CSRF).
 
 ## Project layout
 
@@ -180,8 +234,11 @@ defense-news/
     llm.py             # Claude client, prompt loading/templating, JSON parsing + retries
     pipeline.py        # orchestrates the stages — the "simple script"
   web/
-    main.py            # FastAPI routes
-    templates/         # Jinja templates
+    common.py          # shared: DB access, article filters, Jinja setup
+    reader/app.py      # reader site (Dutch, read-only) + templates/
+    admin/app.py       # admin site (basic auth) + jobs.py + templates/
+    templates/         # shared base layout and macros
+    static/            # style.css, htmx.min.js (vendored)
   db/
     001_init.sql ...   # numbered schema files
     migrate.sh         # applies pending schema files with the sqlite3 tool

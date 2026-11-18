@@ -1,7 +1,7 @@
 <!--
 Weekly digest prompt (system prompt for the digest stage).
 
-- {{context}} is replaced with config/context.md.
+- {{context}} is replaced with this topic's context.md.
 - {{period}} is replaced with the date range, e.g. "26 okt – 1 nov 2026".
 - The code checks the output: it must start with a "# " headline and may only
   link to articles as (article:ID). Other links make the digest fail, so a bad

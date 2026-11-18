@@ -15,12 +15,26 @@ echo
 
 echo "== Last 5 digests"
 sqlite3 -header -column data/news.db "
-    SELECT d.id, d.status, d.created_at, count(s.id) AS sent_to, substr(d.subject, 1, 60) AS subject
-    FROM digests d LEFT JOIN sends s ON s.digest_id = d.id AND s.status = 'sent'
+    SELECT d.id, t.slug AS topic, d.status, d.created_at, count(s.id) AS sent_to,
+           substr(d.subject, 1, 60) AS subject
+    FROM digests d JOIN topics t ON t.id = d.topic_id
+    LEFT JOIN sends s ON s.digest_id = d.id AND s.status = 'sent'
     GROUP BY d.id ORDER BY d.id DESC LIMIT 5;"
 echo
 
 echo "== Articles by status"
 sqlite3 -column data/news.db "SELECT status, count(*) FROM articles GROUP BY status;"
+echo
+
+echo "== Last 7 days per topic"
+sqlite3 -header -column data/news.db "
+    SELECT tp.slug AS topic, count(at.article_id) AS scored,
+           sum(coalesce(at.override, at.status) IN ('selected', 'include')) AS selected,
+           (SELECT count(*) FROM subscriptions sub JOIN recipients r ON r.id = sub.recipient_id
+            WHERE sub.topic_id = tp.id AND r.active = 1) AS subscribers
+    FROM topics tp
+    LEFT JOIN article_topics at ON at.topic_id = tp.id
+         AND at.scored_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')
+    WHERE tp.active = 1 GROUP BY tp.id;"
 echo
 echo "Logs: journalctl -u defense-news-collect -u defense-news-weekly --since today"

@@ -1,0 +1,17 @@
+<tr id="verdict-{{ v.topic_id }}">
+  <td><a href="/topics/{{ v.slug }}">{{ v.name }}</a></td>
+  <td class="num score">{{ v.score }}</td>
+  <td>
+    <span class="badge {{ 'ok' if v.status == 'selected' else '' }}">{{ v.status }}</span>
+    {% if v.override %}<span class="badge {{ 'info' if v.override == 'include' else 'bad' }}">{{ v.override }}d by hand</span>{% endif %}
+    {% if v.duplicate_of %}<div class="small">duplicate of <a href="/articles/{{ v.duplicate_of }}">#{{ v.duplicate_of }}</a></div>{% endif %}
+  </td>
+  <td class="small">{{ v.reason }}<div>{% for t in v.tags %}<span class="chip">{{ t }}</span>{% endfor %}</div></td>
+  <td style="white-space:nowrap">
+    {% for value, label in [("include", "Include"), ("exclude", "Exclude"), ("clear", "Clear")] %}
+    <button class="small" hx-post="/articles/{{ a.id }}/override" hx-vals='{"topic_id": "{{ v.topic_id }}", "value": "{{ value }}"}'
+            hx-target="closest tr" hx-swap="outerHTML"
+            aria-pressed="{{ 'true' if v.override == value or (value == 'clear' and not v.override) else 'false' }}">{{ label }}</button>
+    {% endfor %}
+  </td>
+</tr>

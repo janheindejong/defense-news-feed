@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Log{% endblock %}
+{% block content %}
+<p class="small"><a href="/">‹ Dashboard</a></p>
+<h1>{{ name }}</h1>
+<p class="small muted">Last part of the log. Reload for progress.</p>
+<pre>{{ text }}</pre>
+{% endblock %}

@@ -1,0 +1,417 @@
+"""Admin site: pipeline status, articles with triage overrides, topic prompts,
+feeds, digests, recipients and subscriptions, and buttons to start jobs.
+
+Run locally:
+    .venv/bin/uvicorn web.admin.app:app --host 127.0.0.1 --port 8001
+
+Every route needs HTTP basic auth with ADMIN_USER / ADMIN_PASSWORD from .env;
+without them the site answers 503. Every write is an HTMX request: requests
+that change something must carry the HX-Request header, which a page on
+another site can't add, so the browser's saved login can't be abused from
+elsewhere (CSRF).
+"""
+
+import json
+import logging
+import os
+import re
+import secrets
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from dotenv import load_dotenv
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+from fastapi.staticfiles import StaticFiles
+
+from app import db, llm, triage
+from app.topics import TOPICS_DIR, Topic
+from web import common
+from web.admin import jobs
+
+log = logging.getLogger(__name__)
+load_dotenv(db.ROOT / ".env")
+
+HERE = Path(__file__).resolve().parent
+templates = common.templates(HERE)
+security = HTTPBasic(realm="defense-news admin")
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+NAV = [("/", "Dashboard"), ("/articles", "Articles"), ("/topics", "Topics"), ("/feeds", "Feeds"),
+       ("/digests", "Digests"), ("/recipients", "Recipients")]
+
+
+def require_admin(credentials: HTTPBasicCredentials = Depends(security)) -> None:
+    user, password = os.environ.get("ADMIN_USER"), os.environ.get("ADMIN_PASSWORD")
+    if not user or not password:
+        raise HTTPException(503, "Set ADMIN_USER and ADMIN_PASSWORD in .env to use the admin site.")
+    ok = secrets.compare_digest(credentials.username.encode(), user.encode()) & \
+        secrets.compare_digest(credentials.password.encode(), password.encode())
+    if not ok:
+        raise HTTPException(401, "Wrong user name or password", headers={"WWW-Authenticate": "Basic"})
+
+
+app = FastAPI(title="defense-news admin", dependencies=[Depends(require_admin)], docs_url=None, redoc_url=None,
+              openapi_url=None)
+app.mount("/static", StaticFiles(directory=common.STATIC_DIR), name="static")
+get_db = common.connection(readonly=False)
+
+
+@app.middleware("http")
+async def writes_need_htmx(request: Request, call_next):
+    if request.method not in ("GET", "HEAD") and request.headers.get("HX-Request") != "true":
+        return PlainTextResponse("Writes must come from the admin pages (HX-Request header missing).", 403)
+    return await call_next(request)
+
+
+def page(request: Request, name: str, active: str, **context) -> HTMLResponse:
+    return templates.TemplateResponse(request, name, {
+        "site_name": "Defense news", "site_tag": "admin", "nav": NAV, "active": active, "lang": "en", **context})
+
+
+def fragment(request: Request, name: str, **context) -> HTMLResponse:
+    return templates.TemplateResponse(request, name, context)
+
+
+def iso_days_ago(days: int) -> str:
+    return db.to_iso(datetime.now(timezone.utc) - timedelta(days=days))
+
+
+# --- dashboard ------------------------------------------------------------------
+
+@app.get("/", response_class=HTMLResponse)
+def dashboard(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    week = iso_days_ago(7)
+    runs = [dict(r) for r in conn.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 15")]
+    for r in runs:
+        r["stats"] = json.loads(r["stats"]) if r["stats"] else {}
+        start, end = common.parse_iso(r["started_at"]), common.parse_iso(r["finished_at"])
+        r["duration"] = str(end - start).split(".")[0] if start and end else ""
+
+    topic_rows = []
+    for t in common.topics(conn):
+        last = conn.execute(
+            """
+            SELECT d.id, d.status, d.created_at, d.subject,
+                   (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS sent,
+                   (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'failed') AS failed
+            FROM digests d WHERE d.topic_id = ? ORDER BY d.id DESC LIMIT 1
+            """,
+            (t["id"],),
+        ).fetchone()
+        counts = conn.execute(
+            f"""
+            SELECT count(*) AS scored, coalesce(sum({common.WANTED}), 0) AS selected
+            FROM article_topics t WHERE t.topic_id = ? AND t.scored_at >= ?
+            """,
+            (t["id"], week),
+        ).fetchone()
+        subscribers = conn.execute(
+            "SELECT count(*) FROM subscriptions s JOIN recipients r ON r.id = s.recipient_id "
+            "WHERE s.topic_id = ? AND r.active = 1",
+            (t["id"],),
+        ).fetchone()[0]
+        topic_rows.append({"topic": t, "last": last, "scored": counts["scored"], "selected": counts["selected"],
+                           "subscribers": subscribers})
+
+    extraction = conn.execute(
+        "SELECT sum(status = 'extracted') AS ok, sum(status = 'failed') AS failed FROM articles WHERE extracted_at >= ?",
+        (week,),
+    ).fetchone()
+    failed_reasons = conn.execute(
+        """
+        SELECT substr(extract_error, 1, 80) AS error, count(*) AS n FROM articles
+        WHERE status = 'failed' AND extracted_at >= ? GROUP BY 1 ORDER BY n DESC LIMIT 5
+        """,
+        (week,),
+    ).fetchall()
+
+    return page(
+        request, "dashboard.html", "/",
+        runs=runs,
+        running=[r for r in runs if r["status"] == "running"],
+        statuses=conn.execute("SELECT status, count(*) AS n FROM articles GROUP BY status ORDER BY n DESC").fetchall(),
+        topic_rows=topic_rows,
+        extraction=extraction,
+        failed_reasons=failed_reasons,
+        feed_errors=conn.execute(
+            "SELECT id, name, last_error, last_fetched_at FROM sources WHERE active = 1 AND last_error IS NOT NULL "
+            "ORDER BY name").fetchall(),
+        logs=jobs.recent_logs(),
+        admin_email=jobs.admin_email(),
+    )
+
+
+@app.post("/actions/{job}", response_class=HTMLResponse)
+def start_job(request: Request, job: str, topic: str | None = Form(None), conn: sqlite3.Connection = Depends(get_db)):
+    if topic is not None and not any(t["slug"] == topic for t in common.topics(conn)):
+        return fragment(request, "_flash.html", ok=False, message=f"Unknown topic {topic}")
+    try:
+        started = jobs.start(job, topic)
+    except jobs.JobError as e:
+        return fragment(request, "_flash.html", ok=False, message=str(e))
+    return fragment(request, "_flash.html", ok=True, message=f"Started {job}{' for ' + topic if topic else ''}.",
+                    log_name=started.name)
+
+
+@app.get("/logs/{name}", response_class=HTMLResponse)
+def view_log(request: Request, name: str):
+    try:
+        text = jobs.read_log(name)
+    except FileNotFoundError:
+        raise HTTPException(404)
+    return page(request, "log.html", "/", name=name, text=text)
+
+
+# --- articles -------------------------------------------------------------------
+
+ARTICLE_STATUSES = ["new", "selected", "rejected", "extracted", "failed"]
+VERDICTS = [("selected", "Selected"), ("rejected", "Rejected"), ("include", "Included by hand"),
+            ("exclude", "Excluded by hand"), ("unscored", "Not scored")]
+
+
+@app.get("/articles", response_class=HTMLResponse)
+def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    f = common.ArticleFilter.from_query(request.query_params)
+    result = common.find_articles(conn, f, public=False)
+    context = {"f": f, "params": f.as_params(), "result": result}
+    if request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target") == "results":
+        return fragment(request, "_article_results.html", **context)
+    options = common.filter_options(conn, f, lambda d: f"Last {d} days", "All time")
+    options |= {"status": [(s, s) for s in ARTICLE_STATUSES], "verdict": VERDICTS}
+    return page(request, "articles.html", "/articles", options=options, **context)
+
+
+def article_or_404(conn, article_id: int) -> dict:
+    row = conn.execute(
+        "SELECT a.*, s.name AS source FROM articles a JOIN sources s ON s.id = a.source_id WHERE a.id = ?",
+        (article_id,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "No such article")
+    article = dict(row)
+    common.attach_verdicts(conn, [article], public=False)
+    return article
+
+
+@app.get("/articles/{article_id}", response_class=HTMLResponse)
+def article_detail(request: Request, article_id: int, conn: sqlite3.Connection = Depends(get_db)):
+    article = article_or_404(conn, article_id)
+    scored = {v["topic_id"] for v in article["topics"]}
+    return page(
+        request, "article.html", "/articles", a=article,
+        unscored=[t for t in common.topics(conn) if t["id"] not in scored],
+        digests=conn.execute(
+            """
+            SELECT d.id, d.subject, d.status, tp.name AS topic FROM digest_articles da
+            JOIN digests d ON d.id = da.digest_id JOIN topics tp ON tp.id = d.topic_id
+            WHERE da.article_id = ? ORDER BY d.id DESC
+            """,
+            (article_id,),
+        ).fetchall(),
+    )
+
+
+@app.post("/articles/{article_id}/override", response_class=HTMLResponse)
+def set_override(request: Request, article_id: int, topic_id: int = Form(...), value: str = Form(...),
+                 conn: sqlite3.Connection = Depends(get_db)):
+    if value not in ("include", "exclude", "clear"):
+        raise HTTPException(400, "value must be include, exclude or clear")
+    with conn:
+        changed = conn.execute(
+            "UPDATE article_topics SET override = ? WHERE article_id = ? AND topic_id = ?",
+            (None if value == "clear" else value, article_id, topic_id),
+        ).rowcount
+    if not changed:
+        raise HTTPException(404, "This topic hasn't scored the article")
+    # An included article that no topic wanted yet must still be downloaded.
+    triage.update_article_status(conn)
+    article = article_or_404(conn, article_id)
+    verdict = next(v for v in article["topics"] if v["topic_id"] == topic_id)
+    return fragment(request, "_verdict.html", a=article, v=verdict)
+
+
+# --- topics and feeds ----------------------------------------------------------------
+
+@app.get("/topics", response_class=HTMLResponse)
+def topic_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    return page(request, "topics.html", "/topics", topics=common.topics(conn, include_inactive=True))
+
+
+@app.get("/topics/{slug}", response_class=HTMLResponse)
+def topic_detail(request: Request, slug: str, conn: sqlite3.Connection = Depends(get_db)):
+    row = conn.execute("SELECT * FROM topics WHERE slug = ?", (slug,)).fetchone()
+    if row is None:
+        raise HTTPException(404, "No such topic")
+    topic = Topic(row["slug"], row["name"], row["subject"], bool(row["active"]), row["id"])
+
+    files = {}
+    for name in ("context", "triage", "digest", "feeds"):
+        path = TOPICS_DIR / slug / f"{name}.md"
+        files[name] = llm.read_markdown(path) if path.exists() else None
+
+    full_triage, error = None, None
+    try:
+        today = datetime.now(timezone.utc)
+        full_triage = topic.render("triage", today=f"{today.day} {today:%B %Y}")
+    except (OSError, ValueError) as e:
+        error = str(e)
+
+    return page(
+        request, "topic.html", "/topics", topic=row, files=files, full_triage=full_triage, error=error,
+        tags=common.topic_tags(slug), threshold=triage.SELECT_THRESHOLD, path=f"config/topics/{slug}/",
+        feeds=conn.execute("SELECT * FROM sources WHERE topic_id = ? ORDER BY name", (row["id"],)).fetchall(),
+    )
+
+
+@app.get("/feeds", response_class=HTMLResponse)
+def feeds(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    week = iso_days_ago(7)
+    rows = conn.execute(
+        """
+        SELECT s.*, tp.slug AS topic,
+               (SELECT count(*) FROM articles a WHERE a.source_id = s.id) AS total,
+               (SELECT count(*) FROM articles a WHERE a.source_id = s.id AND a.fetched_at >= ?) AS week,
+               (SELECT count(*) FROM articles a WHERE a.source_id = s.id
+                  AND a.status IN ('selected', 'extracted', 'failed')) AS chosen
+        FROM sources s LEFT JOIN topics tp ON tp.id = s.topic_id
+        ORDER BY s.active DESC, s.name COLLATE NOCASE
+        """,
+        (week,),
+    ).fetchall()
+    return page(request, "feeds.html", "/feeds", feeds=rows)
+
+
+# --- digests --------------------------------------------------------------------------
+
+@app.get("/digests", response_class=HTMLResponse)
+def digests(request: Request, topic: str = "", conn: sqlite3.Connection = Depends(get_db)):
+    rows = conn.execute(
+        """
+        SELECT d.id, d.created_at, d.status, d.subject, d.model_used, tp.slug, tp.name AS topic,
+               (SELECT count(*) FROM digest_articles da WHERE da.digest_id = d.id) AS articles,
+               (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS sent,
+               (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'failed') AS failed
+        FROM digests d JOIN topics tp ON tp.id = d.topic_id
+        WHERE ? = '' OR tp.slug = ?
+        ORDER BY d.id DESC LIMIT 200
+        """,
+        (topic, topic),
+    ).fetchall()
+    return page(request, "digests.html", "/digests", digests=rows, topic=topic,
+                topics=common.topics(conn, include_inactive=True))
+
+
+def digest_or_404(conn, digest_id: int):
+    row = conn.execute(
+        "SELECT d.*, tp.name AS topic, tp.slug FROM digests d JOIN topics tp ON tp.id = d.topic_id WHERE d.id = ?",
+        (digest_id,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "No such digest")
+    return row
+
+
+@app.get("/digests/{digest_id}", response_class=HTMLResponse)
+def digest_detail(request: Request, digest_id: int, conn: sqlite3.Connection = Depends(get_db)):
+    d = digest_or_404(conn, digest_id)
+    used = conn.execute(
+        """
+        SELECT a.id, a.title, s.name AS source, t.score FROM digest_articles da
+        JOIN articles a ON a.id = da.article_id JOIN sources s ON s.id = a.source_id
+        LEFT JOIN article_topics t ON t.article_id = a.id AND t.topic_id = ?
+        WHERE da.digest_id = ? ORDER BY da.position
+        """,
+        (d["topic_id"], digest_id),
+    ).fetchall()
+    sends = conn.execute(
+        "SELECT r.email, s.status, s.sent_at, s.error FROM sends s JOIN recipients r ON r.id = s.recipient_id "
+        "WHERE s.digest_id = ? ORDER BY r.email",
+        (digest_id,),
+    ).fetchall()
+    return page(request, "digest.html", "/digests", d=d, used=used, sends=sends)
+
+
+@app.get("/digests/{digest_id}/email", response_class=HTMLResponse)
+def digest_email(digest_id: int, conn: sqlite3.Connection = Depends(get_db)):
+    # Shown in a sandboxed iframe on the digest page: the email exactly as sent.
+    return HTMLResponse(digest_or_404(conn, digest_id)["body_html"],
+                        headers={"Content-Security-Policy": "script-src 'none'"})
+
+
+# --- recipients -----------------------------------------------------------------------
+
+def recipients_context(conn) -> dict:
+    topic_list = common.topics(conn)
+    subscribed = {(r["recipient_id"], r["topic_id"]) for r in conn.execute("SELECT * FROM subscriptions")}
+    rows = conn.execute(
+        """
+        SELECT r.*, (SELECT max(sent_at) FROM sends s WHERE s.recipient_id = r.id AND s.status = 'sent') AS last_sent
+        FROM recipients r ORDER BY r.active DESC, r.email
+        """
+    ).fetchall()
+    return {"recipients": rows, "topics": topic_list, "subscribed": subscribed}
+
+
+@app.get("/recipients", response_class=HTMLResponse)
+def recipients(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    return page(request, "recipients.html", "/recipients", **recipients_context(conn))
+
+
+@app.post("/recipients", response_class=HTMLResponse)
+async def add_recipient(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    form = await request.form()
+    email = str(form.get("email") or "").strip()
+    name = str(form.get("name") or "").strip() or None
+    topic_ids = {int(t) for t in form.getlist("topic") if str(t).isdigit()}
+    message, ok = None, True
+
+    if not EMAIL.match(email):
+        message, ok = f"Not a valid email address: {email!r}", False
+    else:
+        try:
+            with conn:
+                recipient_id = conn.execute("INSERT INTO recipients (email, name) VALUES (?, ?)",
+                                            (email, name)).lastrowid
+                conn.executemany(
+                    "INSERT INTO subscriptions (recipient_id, topic_id) SELECT ?, id FROM topics WHERE id = ?",
+                    [(recipient_id, t) for t in topic_ids],
+                )
+            message = f"Added {email}."
+        except sqlite3.IntegrityError:
+            message, ok = f"{email} is already on the list.", False
+
+    return fragment(request, "_recipients.html", message=message, ok=ok, **recipients_context(conn))
+
+
+@app.post("/recipients/{recipient_id}", response_class=HTMLResponse)
+def update_recipient(request: Request, recipient_id: int, field: str = Form(...), value: str = Form(""),
+                     conn: sqlite3.Connection = Depends(get_db)):
+    with conn:
+        if field == "active":
+            changed = conn.execute("UPDATE recipients SET active = ? WHERE id = ?",
+                                   (1 if value == "1" else 0, recipient_id)).rowcount
+        elif field == "name":
+            changed = conn.execute("UPDATE recipients SET name = ? WHERE id = ?",
+                                   (value.strip() or None, recipient_id)).rowcount
+        elif field.startswith("topic-") and field[6:].isdigit():
+            topic_id = int(field[6:])
+            if value == "1":
+                conn.execute("INSERT OR IGNORE INTO subscriptions (recipient_id, topic_id) "
+                             "SELECT r.id, t.id FROM recipients r, topics t WHERE r.id = ? AND t.id = ?",
+                             (recipient_id, topic_id))
+            else:
+                conn.execute("DELETE FROM subscriptions WHERE recipient_id = ? AND topic_id = ?",
+                             (recipient_id, topic_id))
+            changed = 1
+        else:
+            raise HTTPException(400, "Unknown field")
+    if not changed:
+        raise HTTPException(404, "No such recipient")
+    return fragment(request, "_recipients.html", message=None, ok=True, **recipients_context(conn))
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(status_code=204)

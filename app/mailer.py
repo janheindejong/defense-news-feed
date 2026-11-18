@@ -1,4 +1,5 @@
-"""Stage 6 (weekly): email the latest unsent digest, and send failure alerts.
+"""Stage 6 (weekly): email each topic's latest unsent digest to its subscribers,
+and send failure alerts.
 
 SMTP settings come from the environment (.env):
     SMTP_HOST, SMTP_PORT (587 = STARTTLS, 465 = SSL), SMTP_USER, SMTP_PASSWORD,
@@ -20,7 +21,9 @@ from string import Template
 
 import markdown
 
+from app import topics
 from app.db import ROOT, utc_now
+from app.topics import Topic
 
 log = logging.getLogger(__name__)
 
@@ -31,38 +34,55 @@ class MailConfigError(RuntimeError):
     pass
 
 
-def run(conn: sqlite3.Connection, to: str | None = None, dry_run: bool = False) -> dict:
+def run(conn: sqlite3.Connection, topic: str | None = None, to: str | None = None, dry_run: bool = False) -> dict:
+    stats, failed = {}, 0
+    for t in topics.active_topics(conn, only=topic):
+        stats[t.slug] = send_topic(conn, t, to=to, dry_run=dry_run)
+        failed += stats[t.slug].get("failed", 0)
+    if failed:
+        raise RuntimeError(f"{failed} emails failed; re-run to retry ({stats})")
+    return stats
+
+
+def send_topic(conn: sqlite3.Connection, topic: Topic, to: str | None, dry_run: bool) -> dict:
     digest = conn.execute(
-        "SELECT id, subject, body_md, body_html FROM digests WHERE status = 'draft' ORDER BY id DESC LIMIT 1"
+        """
+        SELECT id, subject, body_md, body_html FROM digests
+        WHERE topic_id = ? AND status = 'draft' ORDER BY id DESC LIMIT 1
+        """,
+        (topic.id,),
     ).fetchone()
     if digest is None:
-        log.info("no unsent digest")
+        log.info("%s: no unsent digest", topic.slug)
         return {"sent": 0}
 
     if dry_run:
-        log.info("dry run: not sending digest #%d", digest["id"])
+        log.info("%s: dry run: not sending digest #%d", topic.slug, digest["id"])
         return {"digest_id": digest["id"], "sent": 0, "dry_run": True}
 
     if to:
         # Test send: no sends rows, the digest stays a draft.
         with smtp_connection() as smtp:
             smtp.send_message(build_message(digest, to))
-        log.info("test email for digest #%d sent to %s", digest["id"], to)
+        log.info("%s: test email for digest #%d sent to %s", topic.slug, digest["id"], to)
         return {"digest_id": digest["id"], "sent": 1, "test_to": to}
 
+    subscribers = """
+        SELECT r.id, r.email FROM recipients r JOIN subscriptions sub ON sub.recipient_id = r.id
+        WHERE r.active = 1 AND sub.topic_id = ?
+    """
+    if conn.execute(f"SELECT count(*) FROM ({subscribers})", (topic.id,)).fetchone()[0] == 0:
+        log.warning("%s: no active subscribers; digest #%d stays unsent", topic.slug, digest["id"])
+        return {"digest_id": digest["id"], "sent": 0, "note": "no active subscribers"}
+
     recipients = conn.execute(
-        """
-        SELECT r.id, r.email FROM recipients r
-        WHERE r.active = 1 AND r.id NOT IN (
-            SELECT recipient_id FROM sends WHERE digest_id = ? AND status = 'sent')
+        f"""
+        {subscribers}
+          AND r.id NOT IN (SELECT recipient_id FROM sends WHERE digest_id = ? AND status = 'sent')
         ORDER BY r.id
         """,
-        (digest["id"],),
+        (topic.id, digest["id"]),
     ).fetchall()
-    active = conn.execute("SELECT count(*) FROM recipients WHERE active = 1").fetchone()[0]
-    if active == 0:
-        log.warning("no active recipients; digest #%d stays unsent", digest["id"])
-        return {"digest_id": digest["id"], "sent": 0, "note": "no active recipients"}
 
     stats = {"digest_id": digest["id"], "sent": 0, "failed": 0}
     with smtp_connection() as smtp:
@@ -88,15 +108,15 @@ def run(conn: sqlite3.Connection, to: str | None = None, dry_run: bool = False) 
     if stats["failed"] == 0:
         with conn:
             conn.execute("UPDATE digests SET status = 'sent' WHERE id = ?", (digest["id"],))
-    else:
-        raise RuntimeError(f"{stats['failed']} of {len(recipients)} emails failed; re-run to retry")
     return stats
 
 
-def render_email(*, subject: str, headline: str, period: str, body_md: str) -> str:
+def render_email(*, subject: str, title: str, headline: str, period: str, body_md: str) -> str:
+    """title: the digest's name in the email header, e.g. 'Autonomous Systems Digest'."""
     body = markdown.markdown(body_md, extensions=["extra", "sane_lists"])
     template = Template(TEMPLATE_PATH.read_text(encoding="utf-8"))
-    return template.substitute(subject=escape(subject), headline=escape(headline), period=escape(period), body=body)
+    return template.substitute(subject=escape(subject), title=escape(title), headline=escape(headline),
+                               period=escape(period), body=body)
 
 
 def build_message(digest: sqlite3.Row, to: str) -> EmailMessage:

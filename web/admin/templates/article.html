@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}{{ a.title }}{% endblock %}
+{% block content %}
+<p class="small"><a href="/articles">‹ Articles</a></p>
+<h1>{{ a.title }}</h1>
+<p class="meta">
+  #{{ a.id }} · {{ a.source }} · published {{ a.published_at | local_time or "unknown" }} · fetched {{ a.fetched_at | local_time }}
+  · <span class="badge">{{ a.status }}</span>
+</p>
+<p class="small"><a href="{{ a.link }}" rel="noopener noreferrer" target="_blank">{{ a.link }}</a>
+  {% if a.final_url and a.final_url != a.url %}<br><span class="muted">feed link: {{ a.url }}</span>{% endif %}</p>
+{% if a.extract_error %}<div class="flash bad">Extraction: {{ a.extract_error }}</div>{% endif %}
+
+<h2>Per topic</h2>
+<div class="table-wrap"><table>
+  <tr><th>Topic</th><th class="num">Score</th><th>Verdict</th><th>Reason and tags</th><th>Override</th></tr>
+  {% for v in a.topics %}{% include "_verdict.html" %}{% endfor %}
+  {% for t in unscored %}
+  <tr><td>{{ t.name }}</td><td colspan="4" class="muted small">Not scored by this topic (articles older than 14 days aren't scored by a new topic).</td></tr>
+  {% endfor %}
+</table></div>
+
+{% if digests %}
+<h2>In digests</h2>
+<ul>{% for d in digests %}<li><a href="/digests/{{ d.id }}">#{{ d.id }}</a> {{ d.topic }}: {{ d.subject }} <span class="badge">{{ d.status }}</span></li>{% endfor %}</ul>
+{% endif %}
+
+<h2>Summary</h2>
+<p class="prose">{{ a.summary or "No summary yet." }}</p>
+<h2>RSS snippet</h2>
+<p class="prose small">{{ a.rss_summary or "None." }}</p>
+<h2>Full text</h2>
+{% if a.full_text %}<pre>{{ a.full_text }}</pre>{% else %}<p class="muted">Not downloaded.</p>{% endif %}
+{% endblock %}

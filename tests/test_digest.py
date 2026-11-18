@@ -3,7 +3,7 @@ from datetime import date, datetime, timezone
 import pytest
 
 from app import digest
-from tests.conftest import add_article
+from tests.conftest import add_article, add_digest, add_score
 
 FILLER = "Dit is een zin met inhoud over drones en defensie. " * 12
 
@@ -59,16 +59,6 @@ def test_quiet_week_lists_articles():
     assert "[Titel](https://x.example/1) *(Bron)*" in body
 
 
-def add_digest(conn, status="draft"):
-    digest_id = conn.execute(
-        "INSERT INTO digests (period_start, period_end, subject, body_md, body_html, status) "
-        "VALUES ('2026-10-26T00:00:00Z', '2026-11-01T00:00:00Z', 's', 'm', 'h', ?)",
-        (status,),
-    ).lastrowid
-    conn.commit()
-    return digest_id
-
-
 NOW = datetime.now(timezone.utc)
 
 
@@ -78,7 +68,7 @@ def test_unsent_draft_is_replaced(conn):
     conn.execute("INSERT INTO digest_articles VALUES (?, 1, 1)", (digest_id,))
     conn.commit()
 
-    assert digest.already_sent_this_week(conn, NOW) is False
+    assert digest.already_sent_this_week(conn, 1, NOW) is False
     assert conn.execute("SELECT count(*) FROM digests").fetchone()[0] == 0
     assert conn.execute("SELECT count(*) FROM digest_articles").fetchone()[0] == 0  # cascade
 
@@ -88,17 +78,17 @@ def test_partly_sent_digest_is_kept(conn):
     conn.execute("INSERT INTO recipients (id, email) VALUES (1, 'a@example.com')")
     conn.execute("INSERT INTO sends (digest_id, recipient_id, status) VALUES (?, 1, 'sent')", (digest_id,))
     conn.commit()
-    assert digest.already_sent_this_week(conn, NOW) is True
+    assert digest.already_sent_this_week(conn, 1, NOW) is True
     assert conn.execute("SELECT count(*) FROM digests").fetchone()[0] == 1
 
 
 def test_sent_digest_is_kept(conn):
     add_digest(conn, status="sent")
-    assert digest.already_sent_this_week(conn, NOW) is True
+    assert digest.already_sent_this_week(conn, 1, NOW) is True
 
 
 def test_no_recent_digest(conn):
-    assert digest.already_sent_this_week(conn, NOW) is False
+    assert digest.already_sent_this_week(conn, 1, NOW) is False
 
 
 @pytest.mark.parametrize(
@@ -120,12 +110,53 @@ def test_url_date(url, expected):
     assert digest.url_date(url) == expected
 
 
+def test_already_sent_is_per_topic(conn):
+    add_digest(conn, topic_id=2, status="sent")
+    assert digest.already_sent_this_week(conn, 1, NOW) is False
+    assert digest.already_sent_this_week(conn, 2, NOW) is True
+
+
+START = datetime(2026, 11, 1, 7, tzinfo=timezone.utc)
+END = datetime(2026, 11, 9, 7, tzinfo=timezone.utc)
+
+
+def in_period(conn):
+    conn.execute("UPDATE articles SET published_at = '2026-11-05T10:00:00Z'")
+    conn.commit()
+
+
 def test_candidates_leave_out_urls_dated_before_the_period(conn):
     add_article(conn, 1, status="failed", final_url="https://example.com/01.06.2026-old-news")
     add_article(conn, 2, status="extracted", final_url="https://example.com/2026/11/05/new-news")
     add_article(conn, 3, status="extracted", url="https://example.com/undated")
-    conn.execute("UPDATE articles SET published_at = '2026-11-05T10:00:00Z'")
+    for i in (1, 2, 3):
+        add_score(conn, i)
+    in_period(conn)
+    assert {a["id"] for a in digest.candidates(conn, 1, START, END)} == {2, 3}
 
-    start = datetime(2026, 11, 1, 7, tzinfo=timezone.utc)
-    end = datetime(2026, 11, 9, 7, tzinfo=timezone.utc)
-    assert {a["id"] for a in digest.candidates(conn, start, end)} == {2, 3}
+
+def test_candidates_follow_the_topic_verdict_and_overrides(conn):
+    for i in range(1, 6):
+        add_article(conn, i, status="extracted")
+    in_period(conn)
+    add_score(conn, 1, score=7)                                       # selected
+    add_score(conn, 2, score=3, status="rejected")                    # rejected
+    add_score(conn, 3, score=2, status="rejected", override="include")
+    add_score(conn, 4, score=9, override="exclude")
+    add_score(conn, 5, topic_id=2, score=9)                           # other topic only
+
+    rows = digest.candidates(conn, 1, START, END)
+    assert [a["id"] for a in rows] == [3, 1]  # included by hand first, then by score
+    assert rows[1]["relevance_score"] == 7
+
+
+def test_article_can_be_in_digests_of_two_topics(conn):
+    add_article(conn, 1, status="extracted")
+    in_period(conn)
+    add_score(conn, 1, topic_id=1)
+    add_score(conn, 1, topic_id=2)
+    digest_id = add_digest(conn, topic_id=1, status="sent")
+    conn.execute("INSERT INTO digest_articles VALUES (?, 1, 1)", (digest_id,))
+
+    assert digest.candidates(conn, 1, START, END) == []
+    assert [a["id"] for a in digest.candidates(conn, 2, START, END)] == [1]

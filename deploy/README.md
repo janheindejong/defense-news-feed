@@ -79,10 +79,12 @@ sudo systemctl start defense-news-weekly.service   # send the digest now
 sudo systemctl disable --now defense-news-weekly.timer   # pause the weekly email
 ```
 
-Adding recipients (until the front-end exists):
+Recipients and their topics are managed in the admin site (`web/admin`).
+Without it, with sqlite3 (topic ids: `SELECT id, slug FROM topics;`):
 
 ```bash
 sqlite3 data/news.db "INSERT INTO recipients (email, name) VALUES ('name@tno.nl', 'Name');"
+sqlite3 data/news.db "INSERT INTO subscriptions (recipient_id, topic_id) SELECT id, 1 FROM recipients WHERE email = 'name@tno.nl';"
 sqlite3 data/news.db "UPDATE recipients SET active = 0 WHERE email = 'name@tno.nl';"
 ```
 

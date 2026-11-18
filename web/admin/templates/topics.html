@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Topics{% endblock %}
+{% block content %}
+<h1>Topics</h1>
+<p class="small muted">Topics are defined in <code>config/topics.md</code> and <code>config/topics/&lt;slug&gt;/</code>; edit them there. Changes apply from the next pipeline run.</p>
+<div class="table-wrap"><table>
+  <tr><th>Topic</th><th>Slug</th><th>Email subject</th><th>Active</th></tr>
+  {% for t in topics %}
+  <tr><td><a href="/topics/{{ t.slug }}">{{ t.name }}</a></td><td><code>{{ t.slug }}</code></td><td>{{ t.subject }}</td>
+      <td>{% if t.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %}</td></tr>
+  {% endfor %}
+</table></div>
+{% endblock %}

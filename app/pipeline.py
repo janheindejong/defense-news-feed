@@ -4,6 +4,10 @@
     python run_pipeline.py weekly             # summarize → digest → email
     python run_pipeline.py --stage fetch      # a single stage
 
+Options:
+    --topic SLUG    only this topic (triage, digest, email); default: all active topics
+                    in config/topics.md
+
 Email options (weekly job or --stage email):
     --dry-run       build everything but don't send
     --to ADDRESS    send the digest to one address only (for testing)
@@ -35,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("job", nargs="?", choices=JOBS, help="run a scheduled job")
     group.add_argument("--stage", choices=STAGE_NAMES, help="run a single stage")
+    parser.add_argument("--topic", metavar="SLUG", help="only this topic (default: all active topics)")
     parser.add_argument("--dry-run", action="store_true", help="don't send email")
     parser.add_argument("--to", metavar="ADDRESS", help="send the digest to this address only")
     parser.add_argument("--no-email", action="store_true", help="skip the email stage")
@@ -47,14 +52,16 @@ def main(argv: list[str] | None = None) -> int:
 
     stage_functions = {
         "fetch": fetch.run,
-        "triage": triage.run,
+        "triage": functools.partial(triage.run, topic=args.topic),
         "extract": extract.run,
         "summarize": summarize.run,
-        "digest": digest.run,
-        "email": functools.partial(mailer.run, to=args.to, dry_run=args.dry_run),
+        "digest": functools.partial(digest.run, topic=args.topic),
+        "email": functools.partial(mailer.run, topic=args.topic, to=args.to, dry_run=args.dry_run),
     }
 
     job = args.job or f"stage:{args.stage}"
+    if args.topic:
+        job += f" --topic {args.topic}"
     stages = [args.stage] if args.stage else JOBS[args.job]
     if args.no_email:
         stages = [s for s in stages if s != "email"]

@@ -1,4 +1,7 @@
-"""Stage 1: sync feeds from config/feeds.md and store new articles."""
+"""Stage 1: sync topics and feeds from config/ and store new articles.
+
+The feeds are the shared config/feeds.md plus the feeds.md of each active topic.
+"""
 
 import calendar
 import hashlib
@@ -12,8 +15,9 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import feedparser
 import httpx
 
+from app import topics
 from app.db import to_iso, utc_now
-from app.feeds import Feed, load_feeds
+from app.feeds import Feed, load_all_feeds
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +30,9 @@ TRACKING_PARAMS = re.compile(r"^(utm_.*|fbclid|gclid|mc_cid|mc_eid|ref|cmpid)$",
 
 
 def run(conn: sqlite3.Connection) -> dict:
-    sync_sources(conn, load_feeds())
+    configured = topics.load_topics()
+    topics.sync_topics(conn, configured)
+    sync_sources(conn, load_all_feeds([t for t in configured if t.active]))
 
     sources = conn.execute("SELECT id, name, url FROM sources WHERE active = 1 ORDER BY id").fetchall()
     stats = {"feeds": len(sources), "feeds_failed": 0, "entries": 0, "new_articles": 0}
@@ -50,15 +56,17 @@ def run(conn: sqlite3.Connection) -> dict:
 
 
 def sync_sources(conn: sqlite3.Connection, feeds: list[Feed]) -> None:
-    """Make the sources table match feeds.md. Removed feeds are deactivated, not deleted."""
+    """Make the sources table match the feed files. Removed feeds are deactivated, not deleted."""
+    topic_ids = {r["slug"]: r["id"] for r in conn.execute("SELECT id, slug FROM topics")}
     with conn:
         for feed in feeds:
             conn.execute(
                 """
-                INSERT INTO sources (name, url, notes) VALUES (?, ?, ?)
-                ON CONFLICT (url) DO UPDATE SET name = excluded.name, notes = excluded.notes, active = 1
+                INSERT INTO sources (name, url, notes, topic_id) VALUES (?, ?, ?, ?)
+                ON CONFLICT (url) DO UPDATE SET name = excluded.name, notes = excluded.notes,
+                                                topic_id = excluded.topic_id, active = 1
                 """,
-                (feed.name, feed.url, feed.notes),
+                (feed.name, feed.url, feed.notes, topic_ids.get(feed.topic)),
             )
         urls = [f.url for f in feeds]
         conn.execute(

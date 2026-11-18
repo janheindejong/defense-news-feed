@@ -1,0 +1,20 @@
+{% from "macros.html" import pager, score_badge %}
+<p class="small muted">{{ result.total }} article{{ '' if result.total == 1 else 's' }}</p>
+<div class="table-wrap"><table>
+  <tr><th>Date</th><th>Article</th><th>Status</th><th>Topics (score)</th></tr>
+  {% for a in result.rows %}
+  <tr>
+    <td class="date">{{ (a.published_at or a.fetched_at) | date_en }}</td>
+    <td><a href="/articles/{{ a.id }}">{{ a.title }}</a><div class="meta">{{ a.source }} · #{{ a.id }}</div></td>
+    <td><span class="badge {{ {'extracted': 'ok', 'failed': 'bad', 'selected': 'info', 'new': 'warn'}.get(a.status, '') }}">{{ a.status }}</span></td>
+    <td>
+      {% for v in a.topics %}
+      <span class="chip {{ 'ok' if v.wanted else '' }}" title="{{ v.reason }}">{{ v.name }} {{ v.score }}/10{% if v.override %} · {{ v.override }}{% endif %}{% if v.duplicate_of %} · dup{% endif %}</span>
+      {% endfor %}
+    </td>
+  </tr>
+  {% else %}
+  <tr><td colspan="4" class="muted">No articles match.</td></tr>
+  {% endfor %}
+</table></div>
+{{ pager(result, params, "/articles") }}

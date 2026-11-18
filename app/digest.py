@@ -1,7 +1,10 @@
-"""Stage 5 (weekly): write the digest for the past week.
+"""Stage 5 (weekly): write each topic's digest for the past week.
 
-Takes the highest-scoring articles of the past PERIOD_DAYS that haven't been in
-an earlier digest, and has Claude write the newsletter from their full text.
+Per active topic: takes the articles of the past PERIOD_DAYS that the topic
+selected (or that were included by hand), highest score first, that haven't
+been in an earlier digest of that topic, and has Claude write the newsletter
+from their full text with the topic's digest prompt. The same article can
+appear in the digests of several topics.
 
 Safeguards, since nobody approves the digest before it's sent:
 - Fewer than MIN_ARTICLES articles: a short "quiet week" digest without AI.
@@ -23,8 +26,9 @@ from urllib.parse import urlsplit
 
 import anthropic
 
-from app import gnews, llm, mailer
+from app import gnews, llm, mailer, topics
 from app.db import ROOT, to_iso
+from app.topics import Topic
 
 log = logging.getLogger(__name__)
 
@@ -55,34 +59,51 @@ class DigestError(RuntimeError):
     pass
 
 
-def run(conn: sqlite3.Connection) -> dict:
+def run(conn: sqlite3.Connection, topic: str | None = None) -> dict:
+    """Write a digest per topic. One topic failing doesn't stop the others; the stage
+    then raises at the end, so the run is marked failed and the admin is alerted."""
+    stats, errors = {}, []
+    for t in topics.active_topics(conn, only=topic):
+        try:
+            stats[t.slug] = digest_topic(conn, t)
+        except Exception as e:
+            log.exception("%s: digest failed", t.slug)
+            stats[t.slug] = {"error": f"{type(e).__name__}: {e}"}
+            errors.append(f"{t.slug}: {type(e).__name__}: {e}")
+    if errors:
+        raise DigestError("; ".join(errors))
+    return stats
+
+
+def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
     now = datetime.now(timezone.utc)
     start = now - timedelta(days=PERIOD_DAYS)
 
-    if already_sent_this_week(conn, now):
-        log.info("this week's digest was already sent; nothing to do")
+    if already_sent_this_week(conn, topic.id, now):
+        log.info("%s: this week's digest was already sent; nothing to do", topic.slug)
         return {"skipped": "already sent this week"}
 
-    articles = candidates(conn, start, now)
+    articles = candidates(conn, topic.id, start, now)
     period = format_period(start, now)
 
     if len(articles) < MIN_ARTICLES:
         headline, body_md, used = quiet_week(articles)
         model_used, usage = None, None
     else:
-        headline, body_md, used, usage = write_digest(articles, period)
+        headline, body_md, used, usage = write_digest(topic, articles, period)
         model_used = MODEL
 
-    subject = f"Autonomous Systems Digest, week {now.isocalendar().week}: {headline}"
-    body_html = mailer.render_email(subject=subject, headline=headline, period=period, body_md=body_md)
+    subject = f"{topic.subject}, week {now.isocalendar().week}: {headline}"
+    body_html = mailer.render_email(subject=subject, title=topic.subject, headline=headline,
+                                    period=period, body_md=body_md)
 
     with conn:
         digest_id = conn.execute(
             """
-            INSERT INTO digests (period_start, period_end, subject, body_md, body_html, model_used)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO digests (topic_id, period_start, period_end, subject, body_md, body_html, model_used)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (to_iso(start), to_iso(now), subject, f"# {headline}\n\n{body_md}", body_html, model_used),
+            (topic.id, to_iso(start), to_iso(now), subject, f"# {headline}\n\n{body_md}", body_html, model_used),
         ).lastrowid
         conn.executemany(
             "INSERT INTO digest_articles (digest_id, article_id, position) VALUES (?, ?, ?)",
@@ -92,7 +113,7 @@ def run(conn: sqlite3.Connection) -> dict:
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
     preview = PREVIEW_DIR / f"digest-{digest_id}.html"
     preview.write_text(body_html, encoding="utf-8")
-    log.info("digest #%d: %r, preview at %s", digest_id, subject, preview)
+    log.info("%s: digest #%d: %r, preview at %s", topic.slug, digest_id, subject, preview)
 
     stats = {"digest_id": digest_id, "candidates": len(articles), "articles_used": len(used), "preview": str(preview)}
     if usage:
@@ -100,11 +121,11 @@ def run(conn: sqlite3.Connection) -> dict:
     return stats
 
 
-def already_sent_this_week(conn: sqlite3.Connection, now: datetime) -> bool:
-    """True if this week's digest went out. An unsent one is deleted, to be regenerated."""
+def already_sent_this_week(conn: sqlite3.Connection, topic_id: int, now: datetime) -> bool:
+    """True if this week's digest of the topic went out. An unsent one is deleted, to be regenerated."""
     recent = conn.execute(
-        "SELECT id, status FROM digests WHERE created_at >= ? ORDER BY id DESC LIMIT 1",
-        (to_iso(now - timedelta(days=SAME_WEEK_DAYS)),),
+        "SELECT id, status FROM digests WHERE topic_id = ? AND created_at >= ? ORDER BY id DESC LIMIT 1",
+        (topic_id, to_iso(now - timedelta(days=SAME_WEEK_DAYS))),
     ).fetchone()
     if recent is None:
         return False
@@ -122,18 +143,22 @@ def already_sent_this_week(conn: sqlite3.Connection, now: datetime) -> bool:
     return False
 
 
-def candidates(conn: sqlite3.Connection, start: datetime, end: datetime) -> list[sqlite3.Row]:
+def candidates(conn: sqlite3.Connection, topic_id: int, start: datetime, end: datetime) -> list[sqlite3.Row]:
     rows = conn.execute(
         """
-        SELECT a.id, a.title, a.url, a.final_url, a.published_at, a.relevance_score, a.relevance_reason,
-               a.tags, a.full_text, a.rss_summary, a.status, s.name AS source
-        FROM articles a JOIN sources s ON s.id = a.source_id
+        SELECT a.id, a.title, a.url, a.final_url, a.published_at, t.score AS relevance_score,
+               t.reason AS relevance_reason, t.tags, a.full_text, a.rss_summary, a.status, s.name AS source
+        FROM articles a
+        JOIN sources s ON s.id = a.source_id
+        JOIN article_topics t ON t.article_id = a.id AND t.topic_id = ?
         WHERE a.status IN ('extracted', 'failed')
+          AND COALESCE(t.override, t.status) IN ('selected', 'include')
           AND COALESCE(a.published_at, a.fetched_at) >= ? AND COALESCE(a.published_at, a.fetched_at) < ?
-          AND a.id NOT IN (SELECT article_id FROM digest_articles)
-        ORDER BY a.relevance_score DESC, a.published_at DESC
+          AND a.id NOT IN (SELECT da.article_id FROM digest_articles da
+                           JOIN digests d ON d.id = da.digest_id WHERE d.topic_id = ?)
+        ORDER BY t.override IS NOT 'include', t.score DESC, a.published_at DESC
         """,
-        (to_iso(start), to_iso(end)),
+        (topic_id, to_iso(start), to_iso(end), topic_id),
     ).fetchall()
 
     fresh = []
@@ -165,8 +190,8 @@ def url_date(url: str) -> date | None:
     return next((d for d in candidates if d), None)
 
 
-def write_digest(articles, period: str):
-    system = llm.render_prompt("digest", context=llm.load_context(), period=period)
+def write_digest(topic: Topic, articles, period: str):
+    system = topic.render("digest", period=period)
     request = format_request(articles)
     by_id = {a["id"]: a for a in articles}
     client = llm.client()

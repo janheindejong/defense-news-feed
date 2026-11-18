@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Overzicht{% endblock %}
+{% block content %}
+<h1>Defensienieuws, wekelijks geselecteerd</h1>
+<p class="muted prose">Elke maandag een korte digest per onderwerp, samengesteld uit openbare nieuwsbronnen.
+  Artikelen zijn met AI geselecteerd en samengevat; controleer details altijd in het originele artikel.</p>
+
+<div class="grid">
+  {% for item in latest %}
+  <section class="card">
+    <p class="meta">{{ item.topic.name }}</p>
+    {% if item.digest %}
+    <h3 style="margin-top:.2rem"><a href="/digests/{{ item.digest.id }}">{{ item.digest.headline or item.digest.subject }}</a></h3>
+    <p class="meta">{{ item.digest.period_start | date_nl }} – {{ item.digest.period_end | date_nl }}</p>
+    <p class="small"><a href="/digests?topic={{ item.topic.slug }}">Alle digests van {{ item.topic.name }} ›</a></p>
+    {% else %}
+    <p class="muted small">Nog geen digest verschenen.</p>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+
+<h2>Belangrijkste artikelen van de afgelopen week</h2>
+{% if recent %}
+{% with rows = recent %}{% include "_article_table.html" %}{% endwith %}
+<p><a href="/artikelen">Alle artikelen ›</a></p>
+{% else %}
+<p class="muted">Geen artikelen met een score van 8 of hoger deze week. <a href="/artikelen">Bekijk alle artikelen ›</a></p>
+{% endif %}
+{% endblock %}

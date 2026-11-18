@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import select %}
+{% block title %}Artikelen{% endblock %}
+{% block content %}
+<h1>Artikelen</h1>
+<p class="muted small prose">Artikelen die voor minstens één onderwerp zijn geselecteerd, nieuwste eerst. De score (0–10)
+  geeft aan hoe relevant het artikel voor dat onderwerp is; beweeg over een titel voor de samenvatting.</p>
+<form class="filters" action="/artikelen" hx-get="/artikelen" hx-target="#results" hx-push-url="true"
+      hx-trigger="change, input changed delay:400ms from:input[name=q], submit">
+  <label>Zoek in titel <input type="search" name="q" value="{{ f.q }}"></label>
+  <label>Onderwerp {{ select("topic", f.topic, options.topic, "Alle onderwerpen") }}</label>
+  <label>Tag {{ select("tag", f.tag, options.tag, "Alle tags") }}</label>
+  <label>Minimale score {{ select("min_score", f.min_score or "", options.score, "Alle") }}</label>
+  <label>Bron {{ select("source", f.source or "", options.source, "Alle bronnen") }}</label>
+  <label>Periode {{ select("days", f.days or "all", options.days, None) }}</label>
+  <noscript><button>Filter</button></noscript>
+</form>
+<div id="results" class="results">{% include "_article_results.html" %}</div>
+{% endblock %}

@@ -1,7 +1,9 @@
 # Defense news digest
 
-Weekly Dutch-language email digest on defence autonomous and unmanned systems
-for the business development team of TNO's Autonomous Systems division. Runs on
+Weekly Dutch-language email digests for TNO, one per **topic** (the first is
+defence autonomous and unmanned systems for the business development team of
+the Autonomous Systems division). Topics share feed collection and text
+extraction; triage, digest and subscribers are per topic. Runs on
 a Raspberry Pi with systemd timers. Design and decisions: `ARCHITECTURE.md`.
 Deployment: `deploy/README.md`.
 
@@ -9,12 +11,12 @@ Pipeline (`app/pipeline.py`), state lives in SQLite `data/news.db`:
 
 | Stage | Module | Does |
 |---|---|---|
-| fetch | `app/fetch.py` | Syncs `sources` from `config/feeds.md`, stores new feed items (`status = new`) |
-| triage | `app/triage.py` | Haiku scores title + snippet in batches → `selected` / `rejected`, tags, duplicates |
+| fetch | `app/fetch.py` | Syncs `topics` from `config/topics.md` and `sources` from the feed files, stores new feed items (`status = new`) |
+| triage | `app/triage.py` | Per topic, Haiku scores title + snippet in batches → `article_topics` (score, reason, tags, duplicate, `selected` / `rejected`); then sets the shared `articles.status` |
 | extract | `app/extract.py`, `app/gnews.py` | Resolves Google News links, downloads text with trafilatura → `extracted` / `failed` |
 | summarize | `app/summarize.py` | Haiku 2–3 sentence summary per article (for the front-end) |
-| digest | `app/digest.py` | Sonnet writes the weekly digest from full texts, validated, stored in `digests` |
-| email | `app/mailer.py` | Sends the latest draft digest per recipient via SMTP, logs `sends` |
+| digest | `app/digest.py` | Per topic, Sonnet writes the weekly digest from full texts, validated, stored in `digests` |
+| email | `app/mailer.py` | Per topic, sends the latest draft digest to its `subscriptions` via SMTP, logs `sends` |
 
 Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi);
 `weekly` = summarize → digest → email (Monday 07:00).
@@ -27,9 +29,49 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 .venv/bin/python run_pipeline.py daily
 .venv/bin/python run_pipeline.py weekly --dry-run      # writes data/digests/digest-N.html, sends nothing
 .venv/bin/python run_pipeline.py --stage email --to ADDRESS   # test send to one address only
+.venv/bin/python run_pipeline.py --stage triage --topic SLUG  # one topic (triage, digest, email)
 ```
 
+## Topics
+
+- `config/topics.md` lists the topics (slug, name, email subject, active).
+  Each active topic has `config/topics/<slug>/` with `context.md`,
+  `triage.md` (scoring prompt and tag list) and `digest.md`, plus an optional
+  `feeds.md` with extra feeds. Extra feeds join the shared pool: **every topic
+  scores every article**. `config/prompts/article_summary.md` is shared.
+- `articles.status` is the shared lifecycle: `new` until every active topic
+  scored it, `selected` once any topic selected it (or it was included by
+  hand), `rejected` if none did, then `extracted` / `failed`. The per-topic
+  verdict is `article_topics.status`; `article_topics.override`
+  (`include` / `exclude`, set in the admin site) wins over it, so always test
+  `COALESCE(override, status) IN ('selected', 'include')`.
+- A new topic scores only articles fetched in the last `SCORE_WINDOW_DAYS`
+  (14). An article can appear in the digests of several topics, but only once
+  per topic.
+
 Install dev dependencies with `.venv/bin/pip install -r requirements-dev.txt`.
+
+## Front-ends
+
+Two separate FastAPI + Jinja + HTMX apps (no JS build step; htmx is vendored
+in `web/static/`). Not deployed to the Pi yet; access/exposure is still open.
+
+```bash
+.venv/bin/uvicorn web.reader.app:app --host 127.0.0.1 --port 8000   # Dutch reader site, no login
+.venv/bin/uvicorn web.admin.app:app --host 127.0.0.1 --port 8001    # admin, basic auth
+DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run against a copy
+```
+
+- The reader opens the database read-only (`db.connect(readonly=True)`), has
+  no write routes, and must never show `full_text`, rejected or excluded
+  articles, or draft digests.
+- The admin needs `ADMIN_USER` / `ADMIN_PASSWORD` in `.env` (503 without).
+  Every write must be an HTMX request (`HX-Request` header, CSRF guard). Jobs
+  started from the admin (`web/admin/jobs.py`) run `run_pipeline.py` under
+  `flock` and log to `data/logs/`. Never add a job that emails the recipient
+  list; the test send goes only to `ADMIN_EMAIL`.
+- The shared article query and filters are in `web/common.py`
+  (`find_articles`); keep both sites on it.
 
 ## Services and timers (Raspberry Pi)
 
@@ -41,7 +83,7 @@ user and the project directory (normally `~/defense-news`), copies them to
 | Timer | Schedule (`Europe/Amsterdam`) | Starts service | Runs |
 |---|---|---|---|
 | `defense-news-collect.timer` | 00:15, 06:15, 12:15, 18:15 (± 5 min random delay) | `defense-news-collect.service` | `run_pipeline.py daily` |
-| `defense-news-weekly.timer` | Monday 07:00 | `defense-news-weekly.service` | `run_pipeline.py weekly` (sends to all recipients) |
+| `defense-news-weekly.timer` | Monday 07:00 | `defense-news-weekly.service` | `run_pipeline.py weekly` (sends every topic to its subscribers) |
 | `defense-news-backup.timer` | Sunday 03:30 | `defense-news-backup.service` | `deploy/backup.sh` (gzipped copies in `data/backups/`, newest 8 kept) |
 
 How the services are set up:
@@ -93,7 +135,7 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   there, after backing up `data/news.db`.
 - **Prompts, feeds and context are Markdown in `config/`**, not in code.
   `{{placeholders}}` are filled by `app/llm.render_prompt`; HTML comments are
-  stripped. The triage tag list is parsed from `config/prompts/triage.md`.
+  stripped. Each topic's tag list is parsed from its `triage.md`.
 - **The digest is Dutch and short** (250–400 words, 3 top stories, at most 6
   short items). Triage reasons and article summaries are English.
 - **Links in the digest come only from the database:** the model writes

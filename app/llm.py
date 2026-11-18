@@ -38,16 +38,21 @@ def read_markdown(path) -> str:
     return COMMENT.sub("", path.read_text(encoding="utf-8")).strip()
 
 
-def load_context() -> str:
-    return read_markdown(CONFIG_DIR / "context.md")
-
-
 def render_prompt(name: str, /, **values: str) -> str:
-    """Load config/prompts/<name>.md and fill in its {{placeholders}}."""
-    template = read_markdown(PROMPTS_DIR / f"{name}.md")
+    """Load a shared prompt, config/prompts/<name>.md, and fill in its {{placeholders}}."""
+    return render_file(PROMPTS_DIR / f"{name}.md", **values)
+
+
+def render_file(path, /, **values: str) -> str:
+    """Load a Markdown prompt file and fill in its {{placeholders}}."""
+    template = read_markdown(path)
 
     missing = set(PLACEHOLDER.findall(template)) - values.keys()
     if missing:
-        raise ValueError(f"prompts/{name}.md: no value for {', '.join(sorted(missing))}")
+        try:
+            shown = path.relative_to(CONFIG_DIR)
+        except ValueError:
+            shown = path
+        raise ValueError(f"{shown}: no value for {', '.join(sorted(missing))}")
 
     return PLACEHOLDER.sub(lambda m: values[m.group(1)], template)

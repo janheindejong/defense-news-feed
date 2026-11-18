@@ -1,0 +1,195 @@
+import base64
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.conftest import add_article, add_digest, add_recipient, add_score, apply_schema
+from web.admin import app as admin_module
+from web.admin import jobs
+from web.reader.app import app as reader_app
+
+AUTH = {"Authorization": "Basic " + base64.b64encode(b"admin:secret").decode()}
+HTMX = {"HX-Request": "true"}
+
+
+@pytest.fixture
+def db(tmp_path, monkeypatch):
+    """A database file with two topics and a few articles, used by both sites."""
+    path = tmp_path / "news.db"
+    conn = sqlite3.connect(path)
+    conn.row_factory = sqlite3.Row
+    apply_schema(conn)
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("INSERT INTO sources (id, name, url) VALUES (1, 'Test feed', 'https://example.com/feed')")
+    conn.execute("INSERT INTO topics (id, slug, name, subject) VALUES (2, 'space', 'Space', 'Space Digest')")
+    conn.commit()
+
+    add_article(conn, 1, status="extracted", title="Selected drone story", full_text="SECRET FULL TEXT")
+    add_score(conn, 1, topic_id=1, score=9, tags=("aerial", "ukraine"))
+    add_article(conn, 2, status="rejected", title="Rejected story")
+    add_score(conn, 2, topic_id=1, score=2, status="rejected")
+    add_score(conn, 2, topic_id=2, score=3, status="rejected")
+    add_article(conn, 3, status="extracted", title="Excluded story")
+    add_score(conn, 3, topic_id=1, score=8, override="exclude")
+    add_article(conn, 4, status="extracted", title="Space story")
+    add_score(conn, 4, topic_id=2, score=7, tags=("launch",))
+    conn.execute("UPDATE articles SET published_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 day'), "
+                 "summary = 'A summary.'")
+    conn.commit()
+
+    monkeypatch.setenv("DEFENSE_NEWS_DB", str(path))
+    monkeypatch.setenv("ADMIN_USER", "admin")
+    monkeypatch.setenv("ADMIN_PASSWORD", "secret")
+    yield conn
+    conn.close()
+
+
+@pytest.fixture
+def admin(db):
+    return TestClient(admin_module.app, headers=AUTH)
+
+
+@pytest.fixture
+def reader(db):
+    return TestClient(reader_app)
+
+
+# --- reader ----------------------------------------------------------------------
+
+def test_reader_lists_only_chosen_articles_without_full_text(reader):
+    html = reader.get("/artikelen").text
+    assert "Selected drone story" in html and "Space story" in html
+    assert "Rejected story" not in html and "Excluded story" not in html
+    assert "SECRET FULL TEXT" not in html
+    assert "A summary." in html
+
+
+def test_reader_filters_by_topic_tag_and_score(reader):
+    assert "Space story" not in reader.get("/artikelen?topic=autonomous-systems").text
+    html = reader.get("/artikelen?tag=launch").text
+    assert "Space story" in html and "Selected drone story" not in html
+    html = reader.get("/artikelen?min_score=8").text
+    assert "Selected drone story" in html and "Space story" not in html
+    html = reader.get("/artikelen?q=drone").text
+    assert "Selected drone story" in html and "Space story" not in html
+
+
+def test_reader_partial_for_htmx(reader):
+    response = reader.get("/artikelen?topic=space", headers={"HX-Request": "true", "HX-Target": "results"})
+    assert "<html" not in response.text and "Space story" in response.text
+
+
+def test_reader_hides_draft_digests(reader, db):
+    draft = add_digest(db, topic_id=1, status="draft")
+    sent = add_digest(db, topic_id=2, status="sent")
+    assert reader.get(f"/digests/{draft}").status_code == 404
+    response = reader.get(f"/digests/{sent}")
+    assert response.status_code == 200 and "Kop" in response.text
+    assert f"/digests/{draft}" not in reader.get("/digests").text
+
+
+def test_reader_has_no_writes_and_opens_read_only(reader, db):
+    assert reader.post("/artikelen").status_code == 405
+    from web import common
+    conn = common.db.connect(common.db_path(), readonly=True)
+    with pytest.raises(sqlite3.OperationalError, match="readonly"):
+        conn.execute("DELETE FROM articles")
+    conn.close()
+
+
+# --- admin -----------------------------------------------------------------------
+
+def test_admin_requires_login(db):
+    assert TestClient(admin_module.app).get("/").status_code == 401
+    wrong = {"Authorization": "Basic " + base64.b64encode(b"admin:nope").decode()}
+    assert TestClient(admin_module.app, headers=wrong).get("/").status_code == 401
+
+
+def test_admin_refuses_without_configured_password(db, monkeypatch):
+    monkeypatch.delenv("ADMIN_PASSWORD")
+    assert TestClient(admin_module.app, headers=AUTH).get("/").status_code == 503
+
+
+@pytest.mark.parametrize("url", ["/", "/articles", "/articles/1", "/topics", "/topics/autonomous-systems",
+                                 "/feeds", "/digests", "/recipients"])
+def test_admin_pages_render(admin, url):
+    assert admin.get(url).status_code == 200
+
+
+def test_admin_shows_rejected_articles_and_full_text(admin):
+    assert "Rejected story" in admin.get("/articles?verdict=rejected").text
+    assert "SECRET FULL TEXT" in admin.get("/articles/1").text
+
+
+def test_writes_need_htmx_header(admin):
+    assert admin.post("/articles/2/override", data={"topic_id": 1, "value": "include"}).status_code == 403
+
+
+def test_override_include_makes_article_selected(admin, db):
+    response = admin.post("/articles/2/override", data={"topic_id": 1, "value": "include"}, headers=HTMX)
+    assert response.status_code == 200 and "included by hand" in response.text
+    assert db.execute("SELECT override FROM article_topics WHERE article_id = 2 AND topic_id = 1").fetchone()[0] == "include"
+    assert db.execute("SELECT status FROM articles WHERE id = 2").fetchone()[0] == "selected"  # extract picks it up
+
+    admin.post("/articles/2/override", data={"topic_id": 1, "value": "clear"}, headers=HTMX)
+    assert db.execute("SELECT override FROM article_topics WHERE article_id = 2 AND topic_id = 1").fetchone()[0] is None
+
+
+def test_override_unknown_topic_is_404(admin):
+    assert admin.post("/articles/1/override", data={"topic_id": 2, "value": "include"}, headers=HTMX).status_code == 404
+
+
+def test_add_recipient_with_topics(admin, db):
+    response = admin.post("/recipients", data={"email": "new@example.com", "name": "New", "topic": ["2"]}, headers=HTMX)
+    assert "Added new@example.com" in response.text
+    row = db.execute("SELECT id FROM recipients WHERE email = 'new@example.com'").fetchone()
+    assert [r[0] for r in db.execute("SELECT topic_id FROM subscriptions WHERE recipient_id = ?", (row[0],))] == [2]
+
+    again = admin.post("/recipients", data={"email": "NEW@example.com"}, headers=HTMX)
+    assert "already on the list" in again.text
+    assert "Not a valid" in admin.post("/recipients", data={"email": "nope"}, headers=HTMX).text
+
+
+def test_toggle_subscription_and_active(admin, db):
+    add_recipient(db, 5, 1)
+    admin.post("/recipients/5", data={"field": "topic-2", "value": "1"}, headers=HTMX)
+    admin.post("/recipients/5", data={"field": "topic-1", "value": "0"}, headers=HTMX)
+    admin.post("/recipients/5", data={"field": "active", "value": "0"}, headers=HTMX)
+    assert [r[0] for r in db.execute("SELECT topic_id FROM subscriptions WHERE recipient_id = 5")] == [2]
+    assert db.execute("SELECT active FROM recipients WHERE id = 5").fetchone()[0] == 0
+    assert admin.post("/recipients/5", data={"field": "topic-99", "value": "1"}, headers=HTMX).status_code == 200
+    assert db.execute("SELECT count(*) FROM subscriptions WHERE topic_id = 99").fetchone()[0] == 0
+
+
+# --- jobs ------------------------------------------------------------------------
+
+def test_test_send_goes_only_to_admin_email(monkeypatch):
+    monkeypatch.setenv("ADMIN_EMAIL", "me@example.com")
+    assert jobs.pipeline_args("test-send", "space") == ["--stage", "email", "--topic", "space", "--to", "me@example.com"]
+    monkeypatch.delenv("ADMIN_EMAIL")
+    with pytest.raises(jobs.JobError, match="ADMIN_EMAIL"):
+        jobs.pipeline_args("test-send", "space")
+
+
+def test_no_job_emails_the_list():
+    for job, topic in [("collect", None), ("dry-run", "space")]:
+        args = jobs.pipeline_args(job, topic)
+        assert args[0] != "weekly" or "--dry-run" in args
+        assert "email" not in args
+    with pytest.raises(jobs.JobError):
+        jobs.pipeline_args("weekly")
+
+
+def test_action_starts_job(admin, monkeypatch):
+    started = []
+    monkeypatch.setattr(jobs, "start", lambda job, topic=None: started.append((job, topic)) or
+                        jobs.Started("admin-x.log", 1, jobs.LOG_DIR / "admin-x.log"))
+    response = admin.post("/actions/dry-run", data={"topic": "space"}, headers=HTMX)
+    assert response.status_code == 200 and started == [("dry-run", "space")]
+    assert "Unknown topic" in admin.post("/actions/dry-run", data={"topic": "nope"}, headers=HTMX).text
+
+
+def test_read_log_rejects_paths_outside_log_dir():
+    with pytest.raises(FileNotFoundError):
+        jobs.read_log("../.env")

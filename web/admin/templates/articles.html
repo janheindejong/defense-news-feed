@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "macros.html" import select %}
+{% block title %}Articles{% endblock %}
+{% block content %}
+<h1>Articles</h1>
+<form class="filters" action="/articles" hx-get="/articles" hx-target="#results" hx-push-url="true"
+      hx-trigger="change, input changed delay:400ms from:input[name=q], submit">
+  <label>Search title <input type="search" name="q" value="{{ f.q }}"></label>
+  <label>Topic {{ select("topic", f.topic, options.topic, "All topics") }}</label>
+  <label>Verdict {{ select("verdict", f.verdict, options.verdict, "Any") }}</label>
+  <label>Status {{ select("status", f.status, options.status, "Any") }}</label>
+  <label>Min score {{ select("min_score", f.min_score or "", options.score, "Any") }}</label>
+  <label>Tag {{ select("tag", f.tag, options.tag, "Any") }}</label>
+  <label>Source {{ select("source", f.source or "", options.source, "Any") }}</label>
+  <label>Period {{ select("days", f.days or "all", options.days, None) }}</label>
+  <noscript><button>Filter</button></noscript>
+</form>
+<div id="results" class="results">{% include "_article_results.html" %}</div>
+{% endblock %}

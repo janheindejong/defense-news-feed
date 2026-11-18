@@ -1,0 +1,12 @@
+<div class="table-wrap"><table>
+  <tr><th>Datum</th><th>Artikel</th><th>Bron</th><th>Relevantie</th></tr>
+  {% for a in rows %}
+  <tr>
+    <td class="date">{{ (a.published_at or a.fetched_at) | date_nl }}</td>
+    <td class="title-cell"><a href="{{ a.link }}" rel="noopener noreferrer" target="_blank"
+        {% if a.summary %}title="{{ a.summary }}"{% endif %}>{{ a.title }}</a></td>
+    <td class="small">{{ a.source }}</td>
+    <td>{% for v in a.topics %}<span class="chip info" title="{{ v.reason }}">{{ v.name }} {{ v.score }}/10</span>{% endfor %}</td>
+  </tr>
+  {% endfor %}
+</table></div>

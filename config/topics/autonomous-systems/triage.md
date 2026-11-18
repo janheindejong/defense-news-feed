@@ -1,12 +1,13 @@
 <!--
 Triage prompt (system prompt for the triage stage).
 
-- {{context}} is replaced with config/context.md.
+- {{context}} is replaced with this topic's context.md.
 - {{today}} is replaced with today's date, e.g. "2 November 2026".
 - The tag list under "## Tags" is read by the code: each line must look like
   "- `tag-name`: description". Adding or removing a line changes the tags the
   model may use.
-- The selection threshold (score >= 6) is set in app/triage.py.
+- The selection threshold (score >= 6) is set in app/triage.py and applies to
+  every topic.
 - Text inside HTML comments like this one is removed before sending.
 -->
 You screen news articles for a weekly intelligence digest. Today is {{today}}.

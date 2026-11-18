@@ -1,0 +1,28 @@
+{# Shared Jinja macros for both sites. #}
+
+{% macro score_badge(score) -%}
+<span class="badge score {% if score >= 8 %}ok{% elif score >= 6 %}info{% else %}{% endif %}">{{ score }}</span>
+{%- endmacro %}
+
+{% macro pager(result, params, target_url, prev_label='‹ Previous', next_label='Next ›', page_label='Page') -%}
+{% if result.pages > 1 %}
+<div class="pager">
+  {% if result.page > 1 %}
+  <a href="{{ target_url }}?{{ query_string(params, page=result.page - 1) }}">{{ prev_label }}</a>
+  {% endif %}
+  <span class="muted small">{{ page_label }} {{ result.page }} / {{ result.pages }}</span>
+  {% if result.page < result.pages %}
+  <a href="{{ target_url }}?{{ query_string(params, page=result.page + 1) }}">{{ next_label }}</a>
+  {% endif %}
+</div>
+{% endif %}
+{%- endmacro %}
+
+{% macro select(name, value, options, empty_label) -%}
+<select name="{{ name }}">
+  {% if empty_label is not none %}<option value="">{{ empty_label }}</option>{% endif %}
+  {% for option_value, label in options %}
+  <option value="{{ option_value }}" {% if option_value|string == value|string %}selected{% endif %}>{{ label }}</option>
+  {% endfor %}
+</select>
+{%- endmacro %}
