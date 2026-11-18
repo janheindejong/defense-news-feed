@@ -1,0 +1,11 @@
+{# One feed as a card; the whole card links to the feed page. Expects `item` from feeds(). #}
+<a class="feed-card {% if not item.latest %}empty{% endif %}" href="/nieuwsfeeds/{{ item.topic.slug }}">
+  <span class="feed-name">{{ item.topic.name }}</span>
+  {% if item.latest %}
+  <span class="feed-headline">{{ item.latest.headline or item.latest.subject }}</span>
+  <span class="feed-meta">Week {{ item.latest.week }} · {{ item.latest.period }}{% if item.count > 1 %} · {{ item.count }} edities{% endif %}</span>
+  {% else %}
+  <span class="feed-headline">Nog geen editie verschenen</span>
+  <span class="feed-meta">De eerste editie verschijnt op maandag.</span>
+  {% endif %}
+</a>

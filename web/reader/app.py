@@ -1,79 +1,121 @@
-"""Reader site (Dutch): the sent digests per topic and an overview of the
-articles the topics selected, with filters.
+"""Reader site (Dutch): the editions of each news feed (topic) and an overview
+of the articles the feeds selected, with filters.
 
 Run locally:
     .venv/bin/uvicorn web.reader.app:app --host 127.0.0.1 --port 8000
 
+Words on this site: a "feed" (nieuwsfeed) is a topic from config/topics.md, an
+"editie" is one weekly digest of that feed.
+
 Read-only by construction: the database is opened with mode=ro and there are no
 write routes. It never shows full article text (copyright): only title, source,
-date, our summary, topic scores and tags, and a link to the publisher. Draft
-digests and rejected articles are not shown.
+date, our summary, feed scores, and a link to the publisher. Draft digests and
+rejected articles are not shown.
 """
 
 import sqlite3
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app.digest import format_period
 from web import common
 
 HERE = Path(__file__).resolve().parent
-templates = common.templates(HERE)
-NAV = [("/", "Overzicht"), ("/digests", "Digests"), ("/artikelen", "Artikelen")]
+SITE_NAME = "TNO AI Nieuws Analist"
+NAV = [("/nieuwsfeeds", "Nieuwsfeeds"), ("/artikelen", "Artikelen")]
 
-app = FastAPI(title="defense-news", docs_url=None, redoc_url=None, openapi_url=None)
+templates = common.templates(HERE)
+app = FastAPI(title=SITE_NAME, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=common.STATIC_DIR), name="static")
 get_db = common.connection(readonly=True)
 
 
 def page(request: Request, name: str, active: str, **context) -> HTMLResponse:
     return templates.TemplateResponse(request, name, {
-        "site_name": "TNO defensienieuws", "site_tag": None, "nav": NAV, "active": active, "lang": "nl", **context})
+        "site_name": SITE_NAME, "site_tag": None, "nav": NAV, "active": active, "lang": "nl",
+        "stylesheets": ["reader.css"], "home_url": "/nieuwsfeeds", **context})
 
 
-def sent_digests(conn, topic_slug: str = "", limit: int = 200, digest_id: int | None = None) -> list[dict]:
-    """Sent digests only: a draft may still change or never go out."""
+# --- data -------------------------------------------------------------------------
+
+def edition_info(row: sqlite3.Row) -> dict:
+    """A sent digest as an edition: headline, body, week number and Dutch period."""
+    item = dict(row)
+    item["headline"], item["body"] = common.split_digest(row["body_md"])
+    start, end = common.parse_iso(row["period_start"]), common.parse_iso(row["period_end"])
+    item["week"] = end.isocalendar().week if end else None
+    item["period"] = format_period(start, end) if start and end else ""
+    return item
+
+
+def editions(conn: sqlite3.Connection, topic_id: int) -> list[dict]:
+    """Sent digests of one feed, newest first. Drafts may still change or never go out."""
     rows = conn.execute(
         """
-        SELECT d.id, d.created_at, d.period_start, d.period_end, d.subject, d.body_md, tp.slug, tp.name AS topic
-        FROM digests d JOIN topics tp ON tp.id = d.topic_id
-        WHERE d.status = 'sent' AND (? = '' OR tp.slug = ?) AND (? IS NULL OR d.id = ?)
-        ORDER BY d.created_at DESC, d.id DESC LIMIT ?
+        SELECT id, created_at, period_start, period_end, subject, body_md FROM digests
+        WHERE topic_id = ? AND status = 'sent' ORDER BY created_at DESC, id DESC
         """,
-        (topic_slug, topic_slug, digest_id, digest_id, limit),
+        (topic_id,),
     ).fetchall()
+    return [edition_info(r) for r in rows]
+
+
+def feeds(conn: sqlite3.Connection) -> list[dict]:
+    """Every active feed with its latest edition and number of editions."""
     result = []
-    for r in rows:
-        item = dict(r)
-        item["headline"], item["body"] = common.split_digest(r["body_md"])
-        result.append(item)
+    for t in common.topics(conn):
+        items = editions(conn, t["id"])
+        result.append({"topic": t, "latest": items[0] if items else None, "count": len(items)})
     return result
 
 
-@app.get("/", response_class=HTMLResponse)
-def home(request: Request, conn: sqlite3.Connection = Depends(get_db)):
-    latest = []
-    for t in common.topics(conn):
-        digests = sent_digests(conn, t["slug"], limit=1)
-        latest.append({"topic": t, "digest": digests[0] if digests else None})
-    recent = common.find_articles(conn, common.ArticleFilter(days=7, min_score=8), public=True)
-    return page(request, "home.html", "/", latest=latest, recent=recent.rows[:8])
+def feed_or_404(conn: sqlite3.Connection, slug: str) -> sqlite3.Row:
+    topic = next((t for t in common.topics(conn) if t["slug"] == slug), None)
+    if topic is None:
+        raise HTTPException(404, "Deze nieuwsfeed bestaat niet.")
+    return topic
 
 
-@app.get("/digests", response_class=HTMLResponse)
-def digests(request: Request, topic: str = "", conn: sqlite3.Connection = Depends(get_db)):
-    return page(request, "digests.html", "/digests", digests=sent_digests(conn, topic[:100]), topic=topic,
-                topics=common.topics(conn))
+# --- pages ------------------------------------------------------------------------
+
+@app.get("/")
+def home():
+    # There is no separate overview page: the site opens on the news feeds.
+    return RedirectResponse("/nieuwsfeeds", status_code=302)
 
 
-@app.get("/digests/{digest_id}", response_class=HTMLResponse)
-def digest_detail(request: Request, digest_id: int, conn: sqlite3.Connection = Depends(get_db)):
-    found = sent_digests(conn, digest_id=digest_id, limit=1)
-    if not found:
-        raise HTTPException(404, "Digest niet gevonden")
-    return page(request, "digest.html", "/digests", d=found[0])
+@app.get("/nieuwsfeeds", response_class=HTMLResponse)
+def feed_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    return page(request, "feeds.html", "/nieuwsfeeds", feeds=feeds(conn))
+
+
+@app.get("/nieuwsfeeds/{slug}", response_class=HTMLResponse)
+def feed(request: Request, slug: str, conn: sqlite3.Connection = Depends(get_db)):
+    topic = feed_or_404(conn, slug)
+    items = editions(conn, topic["id"])
+    return feed_page(request, topic, items, items[0] if items else None)
+
+
+@app.get("/nieuwsfeeds/{slug}/{edition_id}", response_class=HTMLResponse)
+def edition(request: Request, slug: str, edition_id: int, conn: sqlite3.Connection = Depends(get_db)):
+    topic = feed_or_404(conn, slug)
+    items = editions(conn, topic["id"])
+    current = next((e for e in items if e["id"] == edition_id), None)
+    if current is None:
+        raise HTTPException(404, "Deze editie bestaat niet (meer).")
+    return feed_page(request, topic, items, current)
+
+
+def feed_page(request: Request, topic, items: list[dict], current: dict | None) -> HTMLResponse:
+    index = items.index(current) if current else 0
+    return page(
+        request, "feed.html", "/nieuwsfeeds", topic=topic, editions=items, current=current,
+        newer=items[index - 1] if current and index > 0 else None,
+        older=items[index + 1] if current and index + 1 < len(items) else None,
+    )
 
 
 @app.get("/artikelen", response_class=HTMLResponse)
@@ -88,9 +130,29 @@ def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     return page(request, "articles.html", "/artikelen", options=options, **context)
 
 
+# --- old URLs -----------------------------------------------------------------------
+
+@app.get("/digests")
+def old_digest_list(topic: str = ""):
+    return RedirectResponse(f"/nieuwsfeeds/{topic}" if topic else "/nieuwsfeeds", status_code=301)
+
+
+@app.get("/digests/{digest_id}")
+def old_digest(digest_id: int, conn: sqlite3.Connection = Depends(get_db)):
+    row = conn.execute(
+        "SELECT tp.slug FROM digests d JOIN topics tp ON tp.id = d.topic_id WHERE d.id = ? AND d.status = 'sent'",
+        (digest_id,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(404, "Deze editie bestaat niet (meer).")
+    return RedirectResponse(f"/nieuwsfeeds/{row['slug']}/{digest_id}", status_code=301)
+
+
 @app.exception_handler(404)
 def not_found(request: Request, exc):
-    response = page(request, "404.html", "", message=getattr(exc, "detail", None) or "Pagina niet gevonden")
+    detail = getattr(exc, "detail", None)
+    response = page(request, "404.html", "", message=detail if detail and detail != "Not Found" else
+                    "Deze pagina bestaat niet.")
     response.status_code = 404
     return response
 

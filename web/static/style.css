@@ -50,11 +50,23 @@ pre {
   margin: 0 auto;
   padding: 0 16px;
 }
-.topbar .inner { display: flex; align-items: center; gap: 1.5rem; min-height: 56px; flex-wrap: wrap; }
-.brand { font-weight: 650; color: var(--text); }
-.brand small { font-weight: 500; color: var(--muted); margin-left: .35rem; }
-nav { display: flex; gap: 1rem; flex-wrap: wrap; }
-nav a { color: var(--muted); padding: .2rem 0; border-bottom: 2px solid transparent; }
+/* Brand and menu items fill the bar's height and centre their text, so they
+   line up whatever their font size. The menu's underline is the bottom border;
+   an equal transparent top border keeps the text in the middle. */
+.topbar .inner { display: flex; align-items: stretch; gap: 1.75rem; min-height: 56px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; font-weight: 650; color: var(--text); line-height: 1; }
+.brand:hover { text-decoration: none; }
+.brand small { font-weight: 500; color: var(--muted); margin-left: .4rem; }
+nav { display: flex; align-items: stretch; gap: 1.25rem; flex-wrap: wrap; }
+nav a {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  line-height: 1;
+  color: var(--muted);
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
+}
 nav a.active, nav a:hover { color: var(--text); text-decoration: none; border-bottom-color: var(--accent); }
 main { padding-top: 1.5rem; padding-bottom: 3rem; }
 .card {
@@ -141,6 +153,9 @@ td.title-cell a { font-weight: 550; }
 iframe.email { width: 100%; height: 70vh; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; }
 
 @media (max-width: 640px) {
+  .topbar .inner { gap: 0 1.25rem; }
+  .brand { min-height: 48px; }
+  nav a { min-height: 40px; }
   h1 { font-size: 1.35rem; }
   .card { padding: .9rem 1rem; }
   input[type=search], input[type=text], input[type=email] { min-width: 0; width: 100%; }

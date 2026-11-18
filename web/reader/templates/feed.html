@@ -1,0 +1,45 @@
+{% extends "layout.html" %}
+{% block title %}{% if current %}{{ current.headline or current.subject }} · {% endif %}{{ topic.name }}{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="/nieuwsfeeds">Nieuwsfeeds</a> › {{ topic.name }}</p>
+<div class="feed-title">
+  <h1>{{ topic.name }}</h1>
+  <a class="small" href="/artikelen?topic={{ topic.slug }}">Alle artikelen in deze feed ›</a>
+</div>
+
+{% if current %}
+<div class="feed-layout">
+  <div>
+    <article class="card edition">
+      <p class="edition-meta">Week {{ current.week }} · {{ current.period }}</p>
+      <h2 class="edition-headline">{{ current.headline or current.subject }}</h2>
+      <div class="prose">{{ current.body | md }}</div>
+      {% if newer or older %}
+      <nav class="edition-nav" aria-label="Andere edities">
+        {% if newer %}<a href="/nieuwsfeeds/{{ topic.slug }}/{{ newer.id }}">‹ Nieuwere editie (week {{ newer.week }})</a>{% endif %}
+        {% if older %}<a class="older" href="/nieuwsfeeds/{{ topic.slug }}/{{ older.id }}">Oudere editie (week {{ older.week }}) ›</a>{% endif %}
+      </nav>
+      {% endif %}
+    </article>
+    <p class="disclaimer">Samengesteld met AI uit openbare bronnen; controleer details in de gelinkte artikelen.</p>
+  </div>
+
+  <aside class="card archive" aria-label="Archief">
+    <h3>Edities</h3>
+    <ul>
+      {% for e in editions %}
+      <li><a href="/nieuwsfeeds/{{ topic.slug }}/{{ e.id }}" {% if e.id == current.id %}class="current" aria-current="page"{% endif %}>
+        <span class="week">Week {{ e.week }} · {{ e.period }}</span>
+        <span class="headline">{{ e.headline or e.subject }}</span>
+      </a></li>
+      {% endfor %}
+    </ul>
+  </aside>
+</div>
+{% else %}
+<div class="card empty-state">
+  <p>Van deze feed is nog geen editie verschenen. De eerste editie verschijnt op maandag.</p>
+  <p><a href="/artikelen?topic={{ topic.slug }}">Bekijk de artikelen die al geselecteerd zijn ›</a></p>
+</div>
+{% endif %}
+{% endblock %}

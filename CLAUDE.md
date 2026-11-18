@@ -62,9 +62,11 @@ in `web/static/`). Not deployed to the Pi yet; access/exposure is still open.
 DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run against a copy
 ```
 
-- The reader opens the database read-only (`db.connect(readonly=True)`), has
-  no write routes, and must never show `full_text`, rejected or excluded
-  articles, or draft digests.
+- The reader ("TNO AI Nieuws Analist", Dutch) calls a topic a *nieuwsfeed*
+  and a sent digest an *editie*; don't use the word "digest" in its UI. It
+  opens the database read-only (`db.connect(readonly=True)`), has no write
+  routes, and must never show `full_text`, rejected or excluded articles, or
+  draft digests. Reader-only styles are in `web/static/reader.css`.
 - The admin needs `ADMIN_USER` / `ADMIN_PASSWORD` in `.env` (503 without).
   Every write must be an HTMX request (`HX-Request` header, CSRF guard). Jobs
   started from the admin (`web/admin/jobs.py`) run `run_pipeline.py` under

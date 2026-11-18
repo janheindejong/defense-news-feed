@@ -188,12 +188,16 @@ Two separate FastAPI + Jinja + HTMX apps in `web/`, so access to each can be
 managed separately. They share `web/common.py` (database access, filters,
 templates, `web/static/`). Neither calls the AI or sends email itself.
 
-**Reader site** (`web/reader`, Dutch, no login, database opened read-only):
+**Reader site** "TNO AI Nieuws Analist" (`web/reader`, Dutch, no login,
+database opened read-only). Readers see a topic as a *nieuwsfeed* and each
+sent digest as an *editie*; the word "digest" isn't used there.
 
-1. **Overview:** the latest sent digest per topic, plus this week's
-   highest-scoring articles.
-2. **Digests:** archive of sent digests per topic (drafts are never shown).
-3. **Articles:** articles chosen by at least one topic, filterable by topic,
+1. **Nieuwsfeeds** (`/nieuwsfeeds`; `/` redirects here): a card per feed
+   (the whole card links to the feed) with its latest edition. Each feed has
+   its own page (`/nieuwsfeeds/<slug>`, `/nieuwsfeeds/<slug>/<id>`) with its
+   latest (or chosen) edition, newer/older links and the archive of editions.
+   Drafts are never shown. Old `/digests` URLs redirect here.
+2. **Artikelen** (`/artikelen`): articles chosen by at least one topic, filterable by topic,
    tag, source, period, minimum score and title. Shows title, source, date,
    our summary, topic scores and tags, and links to the publisher. Never the
    full text (copyright).

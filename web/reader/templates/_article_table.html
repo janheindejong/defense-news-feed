@@ -1,5 +1,5 @@
-<div class="table-wrap"><table>
-  <tr><th>Datum</th><th>Artikel</th><th>Bron</th><th>Relevantie</th></tr>
+<div class="table-wrap card" style="padding:0"><table>
+  <tr><th>Datum</th><th>Artikel</th><th>Bron</th><th>Relevantie per feed</th></tr>
   {% for a in rows %}
   <tr>
     <td class="date">{{ (a.published_at or a.fetched_at) | date_nl }}</td>

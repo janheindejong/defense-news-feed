@@ -1,7 +1,9 @@
-{% extends "base.html" %}
+{% extends "layout.html" %}
 {% block title %}Niet gevonden{% endblock %}
 {% block content %}
-<h1>Niet gevonden</h1>
-<p class="muted">{{ message }}</p>
-<p><a href="/">Naar het overzicht ›</a></p>
+<div class="card empty-state">
+  <h1>Niet gevonden</h1>
+  <p>{{ message }}</p>
+  <p><a href="/nieuwsfeeds">Naar de nieuwsfeeds ›</a> · <a href="/artikelen">Artikelen ›</a></p>
+</div>
 {% endblock %}

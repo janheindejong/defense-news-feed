@@ -1,0 +1,12 @@
+{% extends "layout.html" %}
+{% block title %}Nieuwsfeeds{% endblock %}
+{% block content %}
+<h1>Nieuwsfeeds</h1>
+<p class="muted">Elke feed volgt een eigen onderwerp en verschijnt wekelijks op maandag. Kies een feed voor de nieuwste
+  editie en het archief.</p>
+<div class="feed-grid">
+  {% for item in feeds %}{% include "_feed_card.html" %}{% else %}
+  <div class="card empty-state">Er zijn nog geen nieuwsfeeds.</div>
+  {% endfor %}
+</div>
+{% endblock %}

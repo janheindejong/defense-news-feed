@@ -80,13 +80,36 @@ def test_reader_partial_for_htmx(reader):
     assert "<html" not in response.text and "Space story" in response.text
 
 
-def test_reader_hides_draft_digests(reader, db):
+def test_reader_hides_draft_editions(reader, db):
     draft = add_digest(db, topic_id=1, status="draft")
     sent = add_digest(db, topic_id=2, status="sent")
-    assert reader.get(f"/digests/{draft}").status_code == 404
-    response = reader.get(f"/digests/{sent}")
+    assert reader.get(f"/nieuwsfeeds/autonomous-systems/{draft}").status_code == 404
+    assert reader.get(f"/nieuwsfeeds/autonomous-systems/{sent}").status_code == 404  # other feed
+    response = reader.get(f"/nieuwsfeeds/space/{sent}")
     assert response.status_code == 200 and "Kop" in response.text
-    assert f"/digests/{draft}" not in reader.get("/digests").text
+    assert "nog geen editie verschenen" in reader.get("/nieuwsfeeds/autonomous-systems").text
+
+
+def test_reader_feed_pages(reader, db):
+    first = add_digest(db, topic_id=2, status="sent")
+    second = add_digest(db, topic_id=2, status="sent")
+    db.execute("UPDATE digests SET created_at = '2026-11-02T06:00:00Z' WHERE id = ?", (first,))
+    db.commit()
+    assert reader.get("/", follow_redirects=False).headers["location"] == "/nieuwsfeeds"
+    overview = reader.get("/nieuwsfeeds").text
+    assert 'href="/nieuwsfeeds/space"' in overview and "TNO AI Nieuws Analist" in overview
+    assert ">Overzicht<" not in overview
+    feed = reader.get("/nieuwsfeeds/space").text
+    assert f'href="/nieuwsfeeds/space/{second}" class="current"' in feed  # newest edition shown
+    assert f'/nieuwsfeeds/space/{first}">Oudere editie' in feed
+    assert reader.get("/nieuwsfeeds/nope").status_code == 404
+
+
+def test_old_digest_urls_redirect(reader, db):
+    sent = add_digest(db, topic_id=2, status="sent")
+    response = reader.get(f"/digests/{sent}", follow_redirects=False)
+    assert response.status_code == 301 and response.headers["location"] == f"/nieuwsfeeds/space/{sent}"
+    assert reader.get("/digests?topic=space", follow_redirects=False).headers["location"] == "/nieuwsfeeds/space"
 
 
 def test_reader_has_no_writes_and_opens_read_only(reader, db):
