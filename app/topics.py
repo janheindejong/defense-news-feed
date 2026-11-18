@@ -1,4 +1,11 @@
-"""Topics: one weekly digest each, defined in config/topics.md and config/topics/<slug>/."""
+"""Topics: one weekly digest each, defined in config/topics.md and config/topics/<slug>/.
+
+A topic's prompts are built from shared files plus the topic's own focus:
+- context: config/context.md (shared: the organisation, markets, capabilities)
+  followed by config/topics/<slug>/context.md (this topic's focus).
+- triage and digest prompts: config/topics/<slug>/<name>.md if the topic has
+  its own, otherwise the shared config/prompts/<name>.md.
+"""
 
 import re
 import sqlite3
@@ -10,6 +17,8 @@ from app.feeds import table_rows
 
 TOPICS_PATH = llm.CONFIG_DIR / "topics.md"
 TOPICS_DIR = llm.CONFIG_DIR / "topics"
+SHARED_CONTEXT = llm.CONFIG_DIR / "context.md"
+PROMPTS = ("triage", "digest")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
@@ -30,11 +39,22 @@ class Topic:
         return self.dir / "feeds.md"
 
     def context(self) -> str:
-        return llm.read_markdown(self.dir / "context.md")
+        """The shared context followed by this topic's focus."""
+        parts = [llm.read_markdown(SHARED_CONTEXT)] if SHARED_CONTEXT.exists() else []
+        parts.append(llm.read_markdown(self.dir / "context.md"))
+        return "\n\n".join(parts)
+
+    def prompt_path(self, name: str) -> Path:
+        """The topic's own triage.md / digest.md, or the shared one in config/prompts/."""
+        own = self.dir / f"{name}.md"
+        return own if own.exists() else llm.PROMPTS_DIR / f"{name}.md"
 
     def render(self, name: str, /, **values: str) -> str:
-        """Fill in one of the topic's prompts (triage, digest); {{context}} is added automatically."""
-        return llm.render_file(self.dir / f"{name}.md", **({"context": self.context()} | values))
+        """Fill in one of the topic's prompts (triage, digest).
+
+        {{context}} and {{feed}} (the topic's name) are filled in automatically.
+        """
+        return llm.render_file(self.prompt_path(name), **({"context": self.context(), "feed": self.name} | values))
 
 
 def load_topics(path: Path = TOPICS_PATH) -> list[Topic]:
@@ -52,9 +72,11 @@ def load_topics(path: Path = TOPICS_PATH) -> list[Topic]:
             raise ValueError(f"{where}: Active must be 'yes' or 'no'")
         topic = Topic(slug, name, subject, active.lower() == "yes")
         if topic.active:
-            for file in ("context.md", "triage.md", "digest.md"):
-                if not (topic.dir / file).exists():
-                    raise ValueError(f"{where}: missing config/topics/{slug}/{file}")
+            if not (topic.dir / "context.md").exists():
+                raise ValueError(f"{where}: missing config/topics/{slug}/context.md")
+            for name in PROMPTS:
+                if not topic.prompt_path(name).exists():
+                    raise ValueError(f"{where}: no {name}.md in config/topics/{slug}/ or config/prompts/")
         topics.append(topic)
 
     if not any(t.active for t in topics):

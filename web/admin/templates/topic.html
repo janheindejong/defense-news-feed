@@ -7,15 +7,17 @@
   {% if topic.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %} ·
   <a href="/articles?topic={{ topic.slug }}&verdict=selected">selected articles</a> ·
   <a href="/digests?topic={{ topic.slug }}">digests</a></p>
-<p class="small muted">Read-only, shown as the model gets it (HTML comments removed). Edit the files in the repository.</p>
+<p class="small muted">Read-only, shown as the model gets it (HTML comments removed). The context the model sees is the
+  shared context followed by the feed focus. Triage and digest prompts are the feed's own if it has them, otherwise the
+  shared ones in <code>config/prompts/</code>. Edit the files in the repository.</p>
 {% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
 
 <h2>Tags <span class="muted small">(from triage.md; selection threshold: score ≥ {{ threshold }})</span></h2>
 <p>{% for t in tags %}<span class="chip">{{ t }}</span>{% else %}<span class="muted">No tags found.</span>{% endfor %}</p>
 
-{% for name, label in [("context", "context.md"), ("triage", "triage.md"), ("digest", "digest.md"), ("feeds", "feeds.md (extra feeds)")] %}
-<h2>{{ label }}</h2>
-{% if files[name] is none %}<p class="muted">No file.</p>{% else %}<pre>{{ files[name] }}</pre>{% endif %}
+{% for label, file, text in files %}
+<h2>{{ label }} <span class="muted small"><code>{{ file }}</code></span></h2>
+{% if text is none %}<p class="muted">No file.</p>{% else %}<pre>{{ text }}</pre>{% endif %}
 {% endfor %}
 
 {% if full_triage %}

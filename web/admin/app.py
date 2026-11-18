@@ -27,7 +27,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
 from app import db, llm, triage
-from app.topics import TOPICS_DIR, Topic
+from app.topics import SHARED_CONTEXT, TOPICS_DIR, Topic
 from web import common
 from web.admin import jobs
 
@@ -246,10 +246,17 @@ def topic_detail(request: Request, slug: str, conn: sqlite3.Connection = Depends
         raise HTTPException(404, "No such topic")
     topic = Topic(row["slug"], row["name"], row["subject"], bool(row["active"]), row["id"])
 
-    files = {}
-    for name in ("context", "triage", "digest", "feeds"):
-        path = TOPICS_DIR / slug / f"{name}.md"
-        files[name] = llm.read_markdown(path) if path.exists() else None
+    # (label, file shown in the page, text) in the order the prompts use them.
+    def shown(path: Path) -> tuple[str, str | None]:
+        return str(path.relative_to(db.ROOT)), (llm.read_markdown(path) if path.exists() else None)
+
+    files = [
+        ("Shared context", *shown(SHARED_CONTEXT)),
+        ("Feed focus", *shown(TOPICS_DIR / slug / "context.md")),
+        ("Triage prompt", *shown(topic.prompt_path("triage"))),
+        ("Digest prompt", *shown(topic.prompt_path("digest"))),
+        ("Extra feeds", *shown(topic.feeds_path)),
+    ]
 
     full_triage, error = None, None
     try:

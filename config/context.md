@@ -1,7 +1,10 @@
+<!--
+Shared context, included in the triage and digest prompts of every news feed.
+Each feed's own config/topics/<slug>/context.md (its focus) follows directly
+after this text. Put what all feeds share here; put what makes a feed
+different in its own file. Plain prose for the model; edit freely.
+-->
 # Context
-
-This file is included in every AI prompt. It describes who reads the digest and
-what counts as relevant for them. Edit it freely; it's plain prose for the model.
 
 ## Who the readers are
 
@@ -15,6 +18,14 @@ institutes.
 The team reads the digest to spot **opportunities, partners, competitors and
 trends**. They want to know what is happening, and also why it matters to TNO
 and what they could do about it.
+
+The news is split into **feeds, one per armed service** of the Dutch armed
+forces (Navy, Army, Air and Space Force). Each feed has its own weekly
+edition. The feed's focus is described at the end of this context, under
+"This feed"; judge every article from the perspective of that feed's service.
+News that matters to several services (for example an EU funding call, a NATO
+standard or a policy debate on autonomous weapons) belongs in every feed it is
+relevant to, so overlap between feeds is fine.
 
 ## The team's markets
 
@@ -84,20 +95,16 @@ something. The division's capabilities include:
 
 ## What is relevant
 
-Articles on **unmanned and autonomous systems for defence and security**, in all
-domains:
-
-- Aerial: UAS, loitering munitions, collaborative combat aircraft
-- Maritime: unmanned surface and underwater vessels, mine countermeasures
-- Land: unmanned ground vehicles, robotic logistics
-- Counter-UAS and defence against unmanned systems
-- Enabling technology: autonomy software, AI for targeting and decision support,
-  navigation without GPS, resilience against electronic warfare,
-  communications and command and control for unmanned systems
+Articles on **unmanned and autonomous systems for defence and security** that
+matter to this feed's service (see "This feed"): the systems themselves,
+counter-measures against them, and enabling technology such as autonomy
+software, AI for targeting and decision support, navigation without GPS,
+resilience against electronic warfare, and communications and command and
+control for unmanned systems.
 
 The most relevant articles, roughly in order:
 
-1. Dutch MoD news on autonomous and unmanned systems.
+1. Dutch MoD news on autonomous and unmanned systems for this feed's service.
 2. Funding, calls, contracts and programmes the team could act on: EDF, NATO,
    national procurement and innovation programmes in Europe.
 3. Ukraine: operational lessons, defence-tech developments, cooperation with

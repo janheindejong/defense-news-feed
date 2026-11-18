@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import add_article, add_digest, add_recipient, add_score, apply_schema
+from tests.conftest import add_article, add_digest, add_recipient, add_score, apply_schema, two_test_topics
 from web.admin import app as admin_module
 from web.admin import jobs
 from web.reader.app import app as reader_app
@@ -22,8 +22,7 @@ def db(tmp_path, monkeypatch):
     apply_schema(conn)
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("INSERT INTO sources (id, name, url) VALUES (1, 'Test feed', 'https://example.com/feed')")
-    conn.execute("INSERT INTO topics (id, slug, name, subject) VALUES (2, 'space', 'Space', 'Space Digest')")
-    conn.commit()
+    two_test_topics(conn)
 
     add_article(conn, 1, status="extracted", title="Selected drone story", full_text="SECRET FULL TEXT")
     add_score(conn, 1, topic_id=1, score=9, tags=("aerial", "ukraine"))
@@ -103,6 +102,14 @@ def test_reader_feed_pages(reader, db):
     assert f'href="/nieuwsfeeds/space/{second}" class="current"' in feed  # newest edition shown
     assert f'/nieuwsfeeds/space/{first}">Oudere editie' in feed
     assert reader.get("/nieuwsfeeds/nope").status_code == 404
+
+
+def test_inactive_feed_is_hidden_but_its_editions_stay_reachable(reader, db):
+    sent = add_digest(db, topic_id=1, status="sent")
+    db.execute("UPDATE topics SET active = 0 WHERE id = 1")
+    db.commit()
+    assert 'href="/nieuwsfeeds/autonomous-systems"' not in reader.get("/nieuwsfeeds").text
+    assert reader.get(f"/nieuwsfeeds/autonomous-systems/{sent}").status_code == 200
 
 
 def test_old_digest_urls_redirect(reader, db):

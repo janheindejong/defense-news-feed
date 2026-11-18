@@ -1,0 +1,38 @@
+<!--
+Focus of the Lucht & Ruimte feed. Included after the shared config/context.md
+in the triage and digest prompts of this feed.
+-->
+## This feed: Lucht & Ruimte
+
+This feed is about **unmanned and autonomous systems in the air and space
+domain**, with the **Koninklijke Lucht- en Ruimtemacht** (Royal Netherlands Air
+and Space Force) as the main customer. Read every article with one question in
+mind: does this matter to the Air and Space Force, or to TNO's work for it?
+
+Core subjects:
+
+- Collaborative combat aircraft (CCA), loyal wingman concepts and
+  manned-unmanned teaming with fighter aircraft such as the F-35.
+- Medium- and high-altitude unmanned aircraft (such as the MQ-9 Reaper) and
+  their use for surveillance and strike.
+- Air-launched effects, long-range one-way attack drones, and swarms of
+  unmanned aircraft.
+- Counter-UAS and air defence against drones and cruise missiles: protection
+  of air bases and critical infrastructure, drone incursions over military
+  sites, integrated air and missile defence, and "drone wall" initiatives.
+- Airspace integration, certification and airworthiness of unmanned and
+  AI-enabled aircraft (a strong link to TEVV).
+- Space: small satellites and constellations, space situational awareness,
+  space-based surveillance and communications, and autonomy in space systems.
+- The air war in Ukraine: long-range drones, interceptors and air defence
+  against Shaheds, and lessons learned for European air forces.
+
+Counterparts abroad worth following: the Royal Air Force, the German, Belgian,
+French and Nordic air forces, the US Air Force and Space Force (for example the
+CCA programme), and space agencies and commands in Europe. European aerospace
+industry and drone makers count as partners or competitors.
+
+Cross-domain news (EU funding, NATO, policy, TEVV, general Ukraine lessons)
+belongs in this feed when it concerns air or space use or is clearly relevant
+to the Air and Space Force. News about naval or land systems without an air or
+space angle does not.

@@ -35,10 +35,20 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 ## Topics
 
 - `config/topics.md` lists the topics (slug, name, email subject, active).
-  Each active topic has `config/topics/<slug>/` with `context.md`,
-  `triage.md` (scoring prompt and tag list) and `digest.md`, plus an optional
-  `feeds.md` with extra feeds. Extra feeds join the shared pool: **every topic
-  scores every article**. `config/prompts/article_summary.md` is shared.
+  The active ones are the feeds **Marine**, **Landmacht** and **Lucht &
+  Ruimte**, one per armed service, for the same BD team; the original
+  all-domain `autonomous-systems` is inactive (history only).
+- A topic's prompts are shared parts plus its own focus (`app/topics.py`):
+  `{{context}}` = `config/context.md` (TNO, markets, capabilities) followed by
+  `config/topics/<slug>/context.md` (the feed's focus, required). Triage and
+  digest use the topic's own `triage.md` / `digest.md` if present, otherwise
+  the shared `config/prompts/triage.md` / `digest.md`. `{{feed}}` is the
+  topic's name. Change what all feeds share in the shared files; put domain
+  specifics in the feed's `context.md`.
+- Optional `config/topics/<slug>/feeds.md` adds feeds; they join the shared
+  pool: **every topic scores every article**, and news relevant to several
+  services may appear in several feeds. `config/prompts/article_summary.md` is
+  shared.
 - `articles.status` is the shared lifecycle: `new` until every active topic
   scored it, `selected` once any topic selected it (or it was included by
   hand), `rejected` if none did, then `extracted` / `failed`. The per-topic
@@ -137,7 +147,7 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   there, after backing up `data/news.db`.
 - **Prompts, feeds and context are Markdown in `config/`**, not in code.
   `{{placeholders}}` are filled by `app/llm.render_prompt`; HTML comments are
-  stripped. Each topic's tag list is parsed from its `triage.md`.
+  stripped. The tag list is parsed from the triage prompt in use (shared or the topic's own).
 - **The digest is Dutch and short** (250–400 words, 3 top stories, at most 6
   short items). Triage reasons and article summaries are English.
 - **Links in the digest come only from the database:** the model writes

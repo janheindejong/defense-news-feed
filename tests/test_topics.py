@@ -13,9 +13,22 @@ def topic_dir(tmp_path, monkeypatch):
     for slug in ("alpha", "beta"):
         d = tmp_path / "topics" / slug
         d.mkdir(parents=True)
-        for name in ("context.md", "triage.md", "digest.md"):
-            (d / name).write_text(f"{slug} {name}")
+        (d / "context.md").write_text(f"{slug} context")
+    (tmp_path / "topics" / "alpha" / "triage.md").write_text("alpha's own triage")
     return tmp_path
+
+
+def test_topic_prompts_fall_back_to_shared(topic_dir):
+    alpha, beta = Topic("alpha", "Alpha", "A"), Topic("beta", "Beta", "B")
+    assert alpha.prompt_path("triage") == topic_dir / "topics" / "alpha" / "triage.md"
+    assert beta.prompt_path("triage") == topics.llm.PROMPTS_DIR / "triage.md"
+    assert beta.prompt_path("digest") == topics.llm.PROMPTS_DIR / "digest.md"
+
+
+def test_context_is_shared_plus_own(topic_dir, monkeypatch):
+    monkeypatch.setattr(topics, "SHARED_CONTEXT", topic_dir / "shared.md")
+    (topic_dir / "shared.md").write_text("<!-- note -->Shared part")
+    assert Topic("beta", "Beta", "B").context() == "Shared part\n\nbeta context"
 
 
 def write(path, text):
@@ -36,16 +49,38 @@ def test_load_topics(topic_dir):
         ("| alpha | A | A | yes |\n| alpha | A | A | yes |\n", "duplicate"),
         ("| alpha | A | A | maybe |\n", "yes' or 'no"),
         ("| gamma | G | G | yes |\n", "missing config/topics/gamma/context.md"),
+        ("| gamma | G | G | no |\n| alpha | A | A | yes |\n", None),  # inactive: files not needed
         ("| alpha | A | A | no |\n", "no active topics"),
     ],
 )
 def test_load_topics_rejects_bad_rows(topic_dir, rows, message):
+    path = write(topic_dir / "topics.md", HEADER + rows)
+    if message is None:
+        topics.load_topics(path)
+        return
     with pytest.raises(ValueError, match=message):
-        topics.load_topics(write(topic_dir / "topics.md", HEADER + rows))
+        topics.load_topics(path)
 
 
 def test_real_topics_file_parses():
-    assert any(t.slug == "autonomous-systems" and t.active for t in topics.load_topics())
+    loaded = {t.slug: t.active for t in topics.load_topics()}
+    assert loaded == {"autonomous-systems": False, "marine": True, "landmacht": True, "lucht-en-ruimte": True}
+
+
+def test_migration_004_subscribes_current_readers_to_the_three_feeds():
+    import sqlite3
+    db = sqlite3.connect(":memory:")
+    apply_schema(db, up_to=3)
+    db.executescript("""
+        INSERT INTO recipients (id, email) VALUES (1, 'a@example.com'), (2, 'b@example.com');
+        INSERT INTO subscriptions (recipient_id, topic_id) VALUES (1, 1);
+    """)
+    db.executescript((topics.llm.CONFIG_DIR.parent / "db" / "004_split_autonomous_systems.sql").read_text())
+    rows = db.execute("SELECT r.email, t.slug FROM subscriptions s JOIN recipients r ON r.id = s.recipient_id "
+                      "JOIN topics t ON t.id = s.topic_id ORDER BY 1, 2").fetchall()
+    assert rows == [("a@example.com", "autonomous-systems"), ("a@example.com", "landmacht"),
+                    ("a@example.com", "lucht-en-ruimte"), ("a@example.com", "marine")]
+    assert db.execute("SELECT active FROM topics WHERE slug = 'autonomous-systems'").fetchone()[0] == 0
 
 
 FEEDS = "| Name | URL | Notes |\n|--|--|--|\n"

@@ -165,19 +165,26 @@ once if any topic selected it, and may appear in the digests of several topics.
 config/
   feeds.md                  # shared feeds: name, URL, notes
   topics.md                 # one row per topic: slug, name, email subject, active
+  context.md                # shared context: readers, markets, TNO capabilities
   topics/<slug>/
-    context.md              # who the readers are, what "relevant" means
-    triage.md               # scoring instructions + the topic's tag list
-    digest.md               # tone, structure, language and length of the newsletter
+    context.md              # the topic's focus (appended to the shared context)
+    triage.md               # optional: own scoring prompt + tag list
+    digest.md               # optional: own digest prompt
     feeds.md                # optional extra feeds (join the shared pool)
   prompts/
-    article_summary.md      # per-article summary instructions (shared)
+    triage.md               # shared scoring instructions + tag list
+    digest.md               # shared tone, structure, language and length
+    article_summary.md      # per-article summary instructions
 ```
+
+The current topics are Marine, Landmacht and Lucht & Ruimte (one per armed
+service); they share the triage and digest prompts and differ only in their
+`context.md`.
 
 - Prompts use simple `{{placeholders}}` (`{{context}}`, `{{today}}`,
   `{{period}}`) that are filled at runtime.
-- A topic's `context.md` is injected into its prompts, so "what we care
-  about" is defined in one place per topic.
+- `{{context}}` is the shared `context.md` followed by the topic's own, so
+  what all feeds share is defined once and each feed only adds its focus.
 - The feed and topic files use a strict, parseable Markdown table, one row
   per entry, so non-developers can edit them safely.
 - Secrets (API key, SMTP credentials) live in `.env`, never in Markdown files.

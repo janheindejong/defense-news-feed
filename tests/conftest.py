@@ -17,17 +17,26 @@ def apply_schema(conn: sqlite3.Connection, up_to: int | None = None) -> None:
 def conn():
     """In-memory database with the full schema, one source and two topics.
 
-    Topic 1 (autonomous-systems) comes from the migration; topic 2 (space) is extra.
+    Topic 1 (autonomous-systems) and topic 2 (space), see two_test_topics.
     """
     connection = sqlite3.connect(":memory:")
     connection.row_factory = sqlite3.Row
     apply_schema(connection)
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("INSERT INTO sources (id, name, url) VALUES (1, 'Test feed', 'https://example.com/feed')")
-    connection.execute("INSERT INTO topics (id, slug, name, subject) VALUES (2, 'space', 'Space', 'Space Digest')")
-    connection.commit()
+    two_test_topics(connection)
     yield connection
     connection.close()
+
+
+def two_test_topics(conn) -> None:
+    """Replace the topics the migrations created with two active test topics:
+    1 = autonomous-systems, 2 = space. Tests don't depend on the real feed list."""
+    conn.execute("DELETE FROM subscriptions")
+    conn.execute("DELETE FROM topics WHERE id > 2")
+    conn.execute("UPDATE topics SET active = 1 WHERE id = 1")
+    conn.execute("UPDATE topics SET slug = 'space', name = 'Space', subject = 'Space Digest' WHERE id = 2")
+    conn.commit()
 
 
 def add_article(conn, article_id, *, status="new", title=None, url=None, final_url=None, full_text=None):

@@ -14,13 +14,23 @@ article. The pipeline reads every table row below (`| Slug | Name | Subject | Ac
 
 Each topic directory contains:
 
-- `context.md`: who the readers are and what is relevant to them (`{{context}}`
-  in the prompts).
-- `triage.md`: the scoring prompt, including the topic's tag list.
-- `digest.md`: the digest prompt (language, length, structure).
+- `context.md`: the topic's focus. The prompts get the shared
+  `config/context.md` (TNO, markets, capabilities) followed by this file
+  (`{{context}}`).
+- `triage.md` (optional): the topic's own scoring prompt, including its tag
+  list. Without it, the shared `config/prompts/triage.md` is used.
+- `digest.md` (optional): the topic's own digest prompt. Without it, the shared
+  `config/prompts/digest.md` is used.
 - `feeds.md` (optional): extra feeds, same table format as `config/feeds.md`.
   They are added to the shared pool, so other topics score them too.
 
+Autonomous Systems was the first, all-domain digest (until November 2026). It
+is kept inactive so its editions stay in the archive; its prompts became the
+shared files.
+
 | Slug | Name | Subject | Active |
 |------|------|---------|--------|
-| autonomous-systems | Autonomous Systems | Autonomous Systems Digest | yes |
+| autonomous-systems | Autonomous Systems | Autonomous Systems Digest | no |
+| marine | Marine | Nieuwsfeed Marine | yes |
+| landmacht | Landmacht | Nieuwsfeed Landmacht | yes |
+| lucht-en-ruimte | Lucht & Ruimte | Nieuwsfeed Lucht & Ruimte | yes |

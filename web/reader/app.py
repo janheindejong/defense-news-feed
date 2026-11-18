@@ -73,7 +73,8 @@ def feeds(conn: sqlite3.Connection) -> list[dict]:
 
 
 def feed_or_404(conn: sqlite3.Connection, slug: str) -> sqlite3.Row:
-    topic = next((t for t in common.topics(conn) if t["slug"] == slug), None)
+    # Inactive feeds aren't listed, but their editions stay reachable by URL.
+    topic = next((t for t in common.topics(conn, include_inactive=True) if t["slug"] == slug), None)
     if topic is None:
         raise HTTPException(404, "Deze nieuwsfeed bestaat niet.")
     return topic
