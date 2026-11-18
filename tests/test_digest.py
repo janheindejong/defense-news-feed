@@ -160,3 +160,54 @@ def test_article_can_be_in_digests_of_two_topics(conn):
 
     assert digest.candidates(conn, 1, START, END) == []
     assert [a["id"] for a in digest.candidates(conn, 2, START, END)] == [1]
+
+
+def test_previous_articles_only_sent_editions_of_the_same_feed(conn):
+    for i in (1, 2, 3, 4):
+        add_article(conn, i, title=f"Story {i}")
+    conn.execute("UPDATE articles SET summary = 'A summary.' WHERE id = 1")
+    sent = add_digest(conn, topic_id=1, status="sent")
+    draft = add_digest(conn, topic_id=1, status="draft")
+    partly = add_digest(conn, topic_id=1, status="draft")
+    other_feed = add_digest(conn, topic_id=2, status="sent")
+    conn.execute("INSERT INTO recipients (id, email) VALUES (1, 'a@example.com')")
+    conn.execute("INSERT INTO sends (digest_id, recipient_id, status) VALUES (?, 1, 'sent')", (partly,))
+    for digest_id, article_id in ((sent, 1), (draft, 2), (partly, 3), (other_feed, 4)):
+        conn.execute("INSERT INTO digest_articles VALUES (?, ?, 1)", (digest_id, article_id))
+    conn.commit()
+
+    assert sorted(r["id"] for r in digest.previous_articles(conn, 1)) == [1, 3]
+    assert [r["id"] for r in digest.previous_articles(conn, 2)] == [4]
+
+
+def test_previous_articles_limited_to_recent_editions(conn):
+    for i, created in ((1, "2026-10-01T06:00:00Z"), (2, "2026-11-02T06:00:00Z"), (3, "2026-11-09T06:00:00Z")):
+        add_article(conn, i)
+        digest_id = add_digest(conn, topic_id=1, status="sent")
+        conn.execute("UPDATE digests SET created_at = ? WHERE id = ?", (created, digest_id))
+        conn.execute("INSERT INTO digest_articles VALUES (?, ?, 1)", (digest_id, i))
+    conn.commit()
+    now = datetime(2026, 11, 16, 7, tzinfo=timezone.utc)
+    assert [r["id"] for r in digest.previous_articles(conn, 1, now)] == [3, 2]
+
+
+def test_previous_articles_include_inactive_predecessor(conn):
+    add_article(conn, 1)
+    old_feed = add_digest(conn, topic_id=1, status="sent")
+    conn.execute("INSERT INTO digest_articles VALUES (?, 1, 1)", (old_feed,))
+    conn.execute("UPDATE topics SET active = 0 WHERE id = 1")
+    conn.commit()
+    assert [r["id"] for r in digest.previous_articles(conn, 2)] == [1]
+
+
+def test_format_request_lists_covered_stories_first():
+    covered = [{"title": "Earlier USV order", "source": "Naval News", "edition_date": "2026-11-09T06:00:00Z",
+                "summary": "x " * 400, "rss_summary": None}]
+    article = {"id": 7, "title": "New story", "source": "S", "published_at": "2026-11-16T00:00:00Z",
+               "relevance_score": 8, "relevance_reason": "r", "tags": "[]", "status": "extracted",
+               "full_text": "text", "rss_summary": None}
+    text = digest.format_request([article], covered)
+    assert text.index("# Already covered") < text.index("# This week's articles (1)")
+    assert "- [2026-11-09 edition] Earlier USV order (Naval News): x x" in text
+    assert len(text.split("Naval News): ")[1].split("\n")[0]) <= digest.PREVIOUS_SUMMARY_CHARS + 1
+    assert "first edition" in digest.format_request([article])

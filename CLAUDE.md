@@ -187,6 +187,12 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   "unexpected batchexecute response" means Google changed something.
 - Re-running `weekly` in the same week replaces an unsent digest but never one
   that has been (partly) sent; see `digest.already_sent_this_week`.
+- No story twice: the digest request starts with the articles of the feed's
+  sent editions of the past 28 days (`digest.previous_articles`, including
+  editions of inactive predecessor feeds), and `config/prompts/digest.md`
+  tells the model not to repeat them unless there's a substantial new
+  development. Articles already in a feed's edition are also never candidates
+  again for that feed.
 - Timestamps are ISO-8601 UTC text (`2026-11-01T06:00:00Z`); use `db.utc_now()`
   and `db.to_iso()`.
 - Feeds in `config/feeds.md` are keyed by URL: changing a URL deactivates the

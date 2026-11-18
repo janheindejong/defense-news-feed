@@ -291,7 +291,11 @@ shown in the front-end); `digest` writes the newsletter from the full article
 texts (Sonnet).
 
 The digest covers articles that were `extracted` between `period_start` and
-`period_end` and haven't been used in an earlier digest. Spreading the triage
+`period_end` and haven't been used in an earlier digest.
+To avoid repeating a story through a different article, the request also
+lists what the feed's editions of the past four weeks covered (title, source,
+summary), and the prompt only allows a follow-up on a substantial new
+development. Spreading the triage
 over the week also keeps each run small.
 
 **No approval, so add safeguards.** Without a human check, the pipeline itself

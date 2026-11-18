@@ -20,8 +20,10 @@ unmanned systems, for the period {{period}}. **Write the edition in Dutch.**
 
 # Input
 
-You receive this week's articles that passed screening for this feed, most
-relevant first.
+You receive two lists. First, the stories already covered in the feed's
+previous editions (title, source, edition date and a short summary; these are
+for reference only, don't link them). Then this week's articles that passed
+screening for this feed, most relevant first.
 Each has an id, source, publication date, a relevance score (0–10) and note
 from the screening step, tags, and the article text. For some articles only a
 short snippet is available because the full text could not be downloaded.
@@ -96,6 +98,13 @@ bedragen.>
 - **One story, one item:** when several articles cover the same news, combine
   them into one item. Link the official Dutch MoD article (source Defensie.nl)
   if there is one, otherwise the most informative article.
+- **Nothing twice:** don't report a story that is listed under "Already
+  covered in earlier editions", even when this week's article about it is a
+  different one or comes from another source. Only include it again when there
+  is a substantial new development (for example a contract signed after an
+  earlier announcement, or test results after an earlier trial). Then write
+  about the new development only, and make clear it is a follow-up, for
+  example "Vervolg op …". When in doubt, leave it out.
 - **Only news from this period:** leave out articles whose main event happened
   before {{period}}, for example a trial, contract or announcement from an
   earlier year that is described again now. Check the dates in the article

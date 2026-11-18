@@ -39,6 +39,10 @@ MIN_ARTICLES = 3
 # A digest created less than this long ago counts as this week's digest.
 SAME_WEEK_DAYS = 6
 MIN_BODY_CHARS = 400
+# The articles of the feed's (sent) editions of this many past days are listed
+# in the request, so the model doesn't report the same story twice.
+PREVIOUS_DAYS = 28
+PREVIOUS_SUMMARY_CHARS = 300
 ATTEMPTS = 2
 
 DUTCH_MONTHS = ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"]
@@ -90,7 +94,8 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
         headline, body_md, used = quiet_week(articles)
         model_used, usage = None, None
     else:
-        headline, body_md, used, usage = write_digest(topic, articles, period)
+        covered = previous_articles(conn, topic.id)
+        headline, body_md, used, usage = write_digest(topic, articles, period, covered)
         model_used = MODEL
 
     subject = f"{topic.subject}, week {now.isocalendar().week}: {headline}"
@@ -171,6 +176,35 @@ def candidates(conn: sqlite3.Connection, topic_id: int, start: datetime, end: da
     return fresh[:MAX_ARTICLES]
 
 
+def previous_articles(conn: sqlite3.Connection, topic_id: int, now: datetime | None = None,
+                      days: int = PREVIOUS_DAYS) -> list[sqlite3.Row]:
+    """Articles used in the editions of the past `days` days, newest first.
+
+    Given to the model so it doesn't report a story again that an earlier edition
+    already covered, even when this week's article about it is a different one.
+
+    Counted are sent (or partly sent) editions of this feed and of inactive feeds:
+    an inactive feed is a predecessor whose readers moved on (Autonomous Systems
+    was split into the three service feeds). Unsent drafts don't count: nobody
+    has read them.
+    """
+    now = now or datetime.now(timezone.utc)
+    return conn.execute(
+        """
+        SELECT a.id, a.title, a.summary, a.rss_summary, s.name AS source, d.created_at AS edition_date
+        FROM digests d
+        JOIN digest_articles da ON da.digest_id = d.id
+        JOIN articles a ON a.id = da.article_id
+        JOIN sources s ON s.id = a.source_id
+        WHERE (d.topic_id = ? OR d.topic_id IN (SELECT id FROM topics WHERE active = 0))
+          AND d.created_at >= ?
+          AND (d.status = 'sent' OR EXISTS (SELECT 1 FROM sends x WHERE x.digest_id = d.id AND x.status = 'sent'))
+        ORDER BY d.created_at DESC, d.id DESC, da.position
+        """,
+        (topic_id, to_iso(now - timedelta(days=days))),
+    ).fetchall()
+
+
 def url_date(url: str) -> date | None:
     """The date in an article URL, if any; for year/month URLs the last day of that month."""
     if gnews.is_google_news(url):
@@ -190,9 +224,9 @@ def url_date(url: str) -> date | None:
     return next((d for d in candidates if d), None)
 
 
-def write_digest(topic: Topic, articles, period: str):
+def write_digest(topic: Topic, articles, period: str, covered=()):
     system = topic.render("digest", period=period)
-    request = format_request(articles)
+    request = format_request(articles, covered)
     by_id = {a["id"]: a for a in articles}
     client = llm.client()
 
@@ -230,8 +264,21 @@ def write_digest(topic: Topic, articles, period: str):
     raise DigestError(f"no valid digest after {ATTEMPTS} attempts: {last_error}")
 
 
-def format_request(articles) -> str:
-    parts = [f"# This week's articles ({len(articles)})\n"]
+def format_request(articles, covered=()) -> str:
+    lines = ["# Already covered in earlier editions", ""]
+    if covered:
+        lines.append("These stories were in the feed's previous editions. Don't report them again (see the rules).")
+        lines.append("")
+        for c in covered:
+            summary = (c["summary"] or c["rss_summary"] or "").strip()
+            if len(summary) > PREVIOUS_SUMMARY_CHARS:
+                summary = summary[:PREVIOUS_SUMMARY_CHARS].rsplit(" ", 1)[0] + "…"
+            line = f"- [{(c['edition_date'] or '')[:10]} edition] {c['title']} ({c['source']})"
+            lines.append(line + (f": {summary}" if summary else ""))
+    else:
+        lines.append("(none: this is the feed's first edition)")
+
+    parts = ["\n".join(lines), f"# This week's articles ({len(articles)})\n"]
     for a in articles:
         if a["status"] == "extracted":
             content = f"full text:\n{a['full_text']}"
