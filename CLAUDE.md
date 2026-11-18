@@ -35,9 +35,11 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 ## Topics
 
 - `config/topics.md` lists the topics (slug, name, email subject, active).
-  The active ones are the feeds **Marine**, **Landmacht** and **Lucht &
-  Ruimte**, one per armed service, for the same BD team; the original
-  all-domain `autonomous-systems` is inactive (history only).
+  The active ones are the feeds **Autonomous Systems - Marine** (`marine`),
+  **- Landmacht** (`landmacht`) and **- Luchtmacht** (`lucht-en-ruimte`; the
+  slug predates the name, never change a slug), one per armed service, for the
+  same BD team, each with its own extra `feeds.md`. The original all-domain
+  `autonomous-systems` is inactive (history only).
 - A topic's prompts are shared parts plus its own focus (`app/topics.py`):
   `{{context}}` = `config/context.md` (TNO, markets, capabilities) followed by
   `config/topics/<slug>/context.md` (the feed's focus, required). Triage and

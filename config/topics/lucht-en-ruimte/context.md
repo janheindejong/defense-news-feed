@@ -1,8 +1,8 @@
 <!--
-Focus of the Lucht & Ruimte feed. Included after the shared config/context.md
+Focus of the Luchtmacht feed. Included after the shared config/context.md
 in the triage and digest prompts of this feed.
 -->
-## This feed: Lucht & Ruimte
+## This feed: Autonomous Systems - Luchtmacht
 
 This feed is about **unmanned and autonomous systems in the air and space
 domain**, with the **Koninklijke Lucht- en Ruimtemacht** (Royal Netherlands Air

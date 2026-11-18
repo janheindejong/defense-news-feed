@@ -2,7 +2,7 @@
 Focus of the Marine feed. Included after the shared config/context.md in the
 triage and digest prompts of this feed.
 -->
-## This feed: Marine
+## This feed: Autonomous Systems - Marine
 
 This feed is about **unmanned and autonomous systems for the maritime domain**,
 with the **Koninklijke Marine** (Royal Netherlands Navy), including the Korps

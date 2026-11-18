@@ -177,9 +177,10 @@ config/
     article_summary.md      # per-article summary instructions
 ```
 
-The current topics are Marine, Landmacht and Lucht & Ruimte (one per armed
-service); they share the triage and digest prompts and differ only in their
-`context.md`.
+The current topics are Autonomous Systems - Marine, - Landmacht and
+- Luchtmacht (one per armed service); they share the triage and digest prompts
+and differ only in their `context.md` and their extra `feeds.md` (domain trade
+press and targeted Google News searches).
 
 - Prompts use simple `{{placeholders}}` (`{{context}}`, `{{today}}`,
   `{{period}}`) that are filled at runtime.

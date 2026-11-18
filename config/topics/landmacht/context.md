@@ -2,7 +2,7 @@
 Focus of the Landmacht feed. Included after the shared config/context.md in the
 triage and digest prompts of this feed.
 -->
-## This feed: Landmacht
+## This feed: Autonomous Systems - Landmacht
 
 This feed is about **unmanned and autonomous systems for the land domain**,
 with the **Koninklijke Landmacht** (Royal Netherlands Army) as the main
@@ -34,5 +34,5 @@ makers count as partners or competitors.
 Cross-domain news (EU funding, NATO, policy, TEVV, general Ukraine lessons)
 belongs in this feed when it concerns land use or is clearly relevant to the
 Army. News about naval or air systems without a land angle does not;
-counter-drone protection of air bases belongs in the Lucht & Ruimte feed
+counter-drone protection of air bases belongs in the Luchtmacht feed
 unless ground units are involved.

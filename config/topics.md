@@ -26,11 +26,12 @@ Each topic directory contains:
 
 Autonomous Systems was the first, all-domain digest (until November 2026). It
 is kept inactive so its editions stay in the archive; its prompts became the
-shared files.
+shared files. The slug `lucht-en-ruimte` stays although the feed is now called
+Luchtmacht: changing a slug creates a new topic.
 
 | Slug | Name | Subject | Active |
 |------|------|---------|--------|
 | autonomous-systems | Autonomous Systems | Autonomous Systems Digest | no |
-| marine | Marine | Nieuwsfeed Marine | yes |
-| landmacht | Landmacht | Nieuwsfeed Landmacht | yes |
-| lucht-en-ruimte | Lucht & Ruimte | Nieuwsfeed Lucht & Ruimte | yes |
+| marine | Autonomous Systems - Marine | Autonomous Systems - Marine | yes |
+| landmacht | Autonomous Systems - Landmacht | Autonomous Systems - Landmacht | yes |
+| lucht-en-ruimte | Autonomous Systems - Luchtmacht | Autonomous Systems - Luchtmacht | yes |
