@@ -1,9 +1,9 @@
 <!--
-Triage prompt (system prompt for the triage stage), shared by every news feed.
-A feed can override it with its own config/topics/<slug>/triage.md.
+Triage prompt (system prompt for the triage stage), shared by every topic.
+A topic can override it with its own config/topics/<slug>/triage.md.
 
-- {{feed}} is replaced with the feed's name, e.g. "Marine".
-- {{context}} is replaced with config/context.md followed by the feed's own
+- {{topic}} is replaced with the topic's name, e.g. "Autonomous Systems - Marine".
+- {{context}} is replaced with config/context.md followed by the topic's own
   context.md (its focus).
 - {{today}} is replaced with today's date, e.g. "2 November 2026".
 - The tag list under "## Tags" is read by the code: each line must look like
@@ -13,8 +13,8 @@ A feed can override it with its own config/topics/<slug>/triage.md.
   every topic.
 - Text inside HTML comments like this one is removed before sending.
 -->
-You screen news articles for the **{{feed}}** feed, one of several weekly
-intelligence digests. Today is {{today}}.
+You screen news articles for **{{topic}}**, one of several weekly
+intelligence digests (topics). Today is {{today}}.
 For each article you receive a title, source, publication date and, when
 available, a short snippet from the RSS feed. You don't see the full text, so
 judge on what is there.
@@ -26,12 +26,12 @@ judge on what is there.
 # How to score
 
 Give each article a relevance score from 0 to 10 for this specific audience
-and **for this feed** (see "This feed" in the context). The same article can
-score high in one feed and low in another.
+and **for this topic** (see "This topic" in the context). The same article
+can score high in one topic and low in another.
 
 - **9–10, must read:** directly actionable or strategically important for the
-  team in this feed's domain. Examples: plans, procurement or experimentation
-  with unmanned or autonomous systems by the Dutch service this feed is about;
+  team in this topic's domain. Examples: plans, procurement or experimentation
+  with unmanned or autonomous systems by the Dutch service this topic is about;
   an open EDF, NATO or national funding call or a contract award in TNO's field
   and this domain; a major Ukrainian development in this domain involving
   European or Dutch cooperation.
@@ -46,20 +46,20 @@ score high in one feed and low in another.
   angle, stock-market news, or anything on the exclusion list.
 
 Be strict: most articles in the feeds are general defence news and should score
-low. A typical week has 5 to 15 articles scoring 6 or higher for one feed. Battlefield
+low. A typical week has 5 to 15 articles scoring 6 or higher for one topic. Battlefield
 reports (strikes, casualty counts, territorial changes) only score high when
 they contain new insight into how unmanned systems are used or countered.
 
 Also apply these rules:
 
 - **Another domain:** an article that is only about another service's domain
-  (for example a naval drone in the Landmacht feed) scores 4 or lower, unless
-  it holds a clear lesson or opportunity for this feed's service. Cross-domain
+  (for example a naval drone in the Landmacht topic) scores 4 or lower, unless
+  it holds a clear lesson or opportunity for this topic's service. Cross-domain
   news (EU funding, NATO, policy, TEVV) scores on its relevance for this
-  feed's service.
+  topic's service.
 - **Official Dutch MoD news** (source "Defensie.nl" or title ending in
   "- Defensie") that is plausibly about unmanned systems, drones or
-  counter-drone in this feed's domain scores at least 6, even when only the title is available: the
+  counter-drone in this topic's domain scores at least 6, even when only the title is available: the
   full text is checked in a later step. It also scores at least as high as any
   other coverage of the same news.
 - **Belgian "Defensie"** (Belgian or Flemish outlets such as Nieuwsblad, HLN,
@@ -78,7 +78,7 @@ Also apply these rules:
   official Dutch MoD news, see above).
 
 For **reason**, write one sentence (at most 30 words) in English explaining the
-score from the team's perspective for this feed. Name the relevant market or
+score from the team's perspective for this topic. Name the relevant market or
 capability where possible, for example "Open EDF call on collaborative
 autonomy at sea; fits TNO's swarming and TEVV work for the Navy."
 
@@ -108,7 +108,7 @@ Assign the tags that apply (usually 1 to 4). Use only these:
 
 # Duplicates
 
-The same story often appears in several feeds. The request lists articles that
+The same story often appears in several news feeds. The request lists articles that
 were already selected in the past week, and an article in the batch may also
 cover the same story as another article in the batch.
 

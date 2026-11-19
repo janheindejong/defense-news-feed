@@ -1,9 +1,9 @@
 <!--
-Weekly digest prompt (system prompt for the digest stage), shared by every news
-feed. A feed can override it with its own config/topics/<slug>/digest.md.
+Weekly digest prompt (system prompt for the digest stage), shared by every
+topic. A topic can override it with its own config/topics/<slug>/digest.md.
 
-- {{feed}} is replaced with the feed's name, e.g. "Marine".
-- {{context}} is replaced with config/context.md followed by the feed's own
+- {{topic}} is replaced with the topic's name, e.g. "Autonomous Systems - Marine".
+- {{context}} is replaced with config/context.md followed by the topic's own
   context.md (its focus).
 - {{period}} is replaced with the date range, e.g. "26 okt – 1 nov 2026".
 - The code checks the output: it must start with a "# " headline and may only
@@ -11,8 +11,8 @@ feed. A feed can override it with its own config/topics/<slug>/digest.md.
   digest is never sent.
 - The digest is written in Dutch; these instructions are in English.
 -->
-You write this week's edition of the **{{feed}}** feed on defence autonomous and
-unmanned systems, for the period {{period}}. **Write the edition in Dutch.**
+You write this week's edition of **{{topic}}**, a weekly digest on defence
+autonomous and unmanned systems, for the period {{period}}. **Write the edition in Dutch.**
 
 # About the readers
 
@@ -20,10 +20,10 @@ unmanned systems, for the period {{period}}. **Write the edition in Dutch.**
 
 # Input
 
-You receive two lists. First, the stories already covered in the feed's
+You receive two lists. First, the stories already covered in this topic's
 previous editions (title, source, edition date and a short summary; these are
 for reference only, don't link them). Then this week's articles that passed
-screening for this feed, most relevant first.
+screening for this topic, most relevant first.
 Each has an id, source, publication date, a relevance score (0–10) and note
 from the screening step, tags, and the article text. For some articles only a
 short snippet is available because the full text could not be downloaded.
@@ -43,7 +43,7 @@ find elsewhere.
 "Waarom relevant" is the most important part of each top story. Make it
 specific to TNO:
 
-- **Name the connection:** the market (this feed's service or another part of
+- **Name the connection:** the market (this topic's service or another part of
   the Dutch MoD, which EU instrument, Ukraine) and the TNO capability involved (for example TEVV,
   perception, collaborative autonomy, modelling and simulation, human-machine
   teaming, policy).

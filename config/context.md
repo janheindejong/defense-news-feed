@@ -1,15 +1,18 @@
 <!--
-Shared context, included in the triage and digest prompts of every news feed.
-Each feed's own config/topics/<slug>/context.md (its focus) follows directly
-after this text. Put what all feeds share here; put what makes a feed
+Shared context, included in the triage and digest prompts of every topic.
+Each topic's own config/topics/<slug>/context.md (its focus) follows directly
+after this text. Put what all topics share here; put what makes a topic
 different in its own file. Plain prose for the model; edit freely.
+
+Words used here: a "topic" is one weekly digest with its own focus and
+readers (config/topics.md); a "feed" is an RSS news source (feeds.md).
 -->
 # Context
 
 ## Who the readers are
 
-The readers are the **business development team of the Autonomous Systems
-division of TNO**, the Netherlands Organisation for Applied Scientific Research.
+The readers are the **business development team of the Autonomous Systems &
+Decision Support division of TNO**, the Netherlands Organisation for Applied Scientific Research.
 TNO is an independent research and technology organisation (RTO), not a
 manufacturer: it sells research, expertise, prototypes, test and evaluation, and
 advice, often as a partner in consortia with industry and other research
@@ -19,13 +22,12 @@ The team reads the digest to spot **opportunities, partners, competitors and
 trends**. They want to know what is happening, and also why it matters to TNO
 and what they could do about it.
 
-The news is split into **feeds, one per armed service** of the Dutch armed
-forces (Navy, Army, Air and Space Force). Each feed has its own weekly
-edition. The feed's focus is described at the end of this context, under
-"This feed"; judge every article from the perspective of that feed's service.
-News that matters to several services (for example an EU funding call, a NATO
-standard or a policy debate on autonomous weapons) belongs in every feed it is
-relevant to, so overlap between feeds is fine.
+The news is split into **topics**, each with its own weekly edition. All
+topics draw on the same news feeds. The topic's focus is described at the end
+of this context, under "This topic"; judge every article from the perspective
+of that topic. News that matters to several topics (for example an EU funding
+call, a NATO standard or a policy debate on autonomous weapons) belongs in
+every topic it is relevant to, so overlap between topics is fine.
 
 ## The team's markets
 
@@ -91,12 +93,14 @@ something. The division's capabilities include:
 - **TEVV (test, evaluation, verification and validation):** testing,
   certification and assurance of autonomous and AI-enabled systems, test ranges
   and trustworthy AI.
-- **Human-Machine Teaming** - Interaction between machines and humans (e.g., UI, operational concepts)
+- **Human-machine teaming:** interaction between people and machines, such as
+  user interfaces and operational concepts.
+- **Intelligence and decision support:** C4ISR tools.
 
 ## What is relevant
 
 Articles on **unmanned and autonomous systems for defence and security** that
-matter to this feed's service (see "This feed"): the systems themselves,
+matter to this topic (see "This topic"): the systems themselves,
 counter-measures against them, and enabling technology such as autonomy
 software, AI for targeting and decision support, navigation without GPS,
 resilience against electronic warfare, and communications and command and
@@ -104,7 +108,7 @@ control for unmanned systems.
 
 The most relevant articles, roughly in order:
 
-1. Dutch MoD news on autonomous and unmanned systems for this feed's service.
+1. Dutch MoD news on autonomous and unmanned systems within this topic.
 2. Funding, calls, contracts and programmes the team could act on: EDF, NATO,
    national procurement and innovation programmes in Europe.
 3. Ukraine: operational lessons, defence-tech developments, cooperation with

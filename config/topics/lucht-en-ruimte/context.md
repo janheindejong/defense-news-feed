@@ -1,10 +1,10 @@
 <!--
-Focus of the Luchtmacht feed. Included after the shared config/context.md
-in the triage and digest prompts of this feed.
+Focus of the Luchtmacht topic. Included after the shared config/context.md
+in the triage and digest prompts of this topic.
 -->
-## This feed: Autonomous Systems - Luchtmacht
+## This topic: Autonomous Systems - Luchtmacht
 
-This feed is about **unmanned and autonomous systems in the air and space
+This topic is about **unmanned and autonomous systems in the air and space
 domain**, with the **Koninklijke Lucht- en Ruimtemacht** (Royal Netherlands Air
 and Space Force) as the main customer. Read every article with one question in
 mind: does this matter to the Air and Space Force, or to TNO's work for it?
@@ -33,6 +33,6 @@ CCA programme), and space agencies and commands in Europe. European aerospace
 industry and drone makers count as partners or competitors.
 
 Cross-domain news (EU funding, NATO, policy, TEVV, general Ukraine lessons)
-belongs in this feed when it concerns air or space use or is clearly relevant
+belongs in this topic when it concerns air or space use or is clearly relevant
 to the Air and Space Force. News about naval or land systems without an air or
 space angle does not.

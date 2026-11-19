@@ -42,13 +42,13 @@ def test_real_topic_tags_come_from_prompt(topic):
     assert tags and len(tags) == len(set(tags))
 
 
-def test_shared_prompts_are_used_and_know_the_feed():
+def test_shared_prompts_are_used_and_know_the_topic():
     for topic in ACTIVE:
         if not (topic.dir / "triage.md").exists():
             assert topic.prompt_path("triage") == llm.PROMPTS_DIR / "triage.md"
         prompt = topic.render("triage", today="2 November 2026")
-        assert f"**{topic.name}** feed" in prompt
-        assert "## This feed" in prompt and "## Who the readers are" in prompt  # shared + own context
+        assert f"**{topic.name}**" in prompt
+        assert "## This topic" in prompt and "## Who the readers are" in prompt  # shared + own context
 
 
 def test_shared_tags():

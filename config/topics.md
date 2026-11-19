@@ -26,7 +26,7 @@ Each topic directory contains:
 
 Autonomous Systems was the first, all-domain digest (until November 2026). It
 is kept inactive so its editions stay in the archive; its prompts became the
-shared files. The slug `lucht-en-ruimte` stays although the feed is now called
+shared files. The slug `lucht-en-ruimte` stays although the topic is now called
 Luchtmacht: changing a slug creates a new topic.
 
 | Slug | Name | Subject | Active |

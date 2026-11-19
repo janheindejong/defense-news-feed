@@ -35,21 +35,24 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 ## Topics
 
 - `config/topics.md` lists the topics (slug, name, email subject, active).
-  The active ones are the feeds **Autonomous Systems - Marine** (`marine`),
+  The active ones are **Autonomous Systems - Marine** (`marine`),
   **- Landmacht** (`landmacht`) and **- Luchtmacht** (`lucht-en-ruimte`; the
   slug predates the name, never change a slug), one per armed service, for the
   same BD team, each with its own extra `feeds.md`. The original all-domain
   `autonomous-systems` is inactive (history only).
 - A topic's prompts are shared parts plus its own focus (`app/topics.py`):
   `{{context}}` = `config/context.md` (TNO, markets, capabilities) followed by
-  `config/topics/<slug>/context.md` (the feed's focus, required). Triage and
+  `config/topics/<slug>/context.md` (the topic's focus, required). Triage and
   digest use the topic's own `triage.md` / `digest.md` if present, otherwise
-  the shared `config/prompts/triage.md` / `digest.md`. `{{feed}}` is the
-  topic's name. Change what all feeds share in the shared files; put domain
-  specifics in the feed's `context.md`.
+  the shared `config/prompts/triage.md` / `digest.md`. `{{topic}}` is the
+  topic's name. Change what all topics share in the shared files; put domain
+  specifics in the topic's `context.md`.
+- Words: a **topic** (*onderwerp*) is a weekly digest; a **feed** is an RSS
+  source (`feeds.md`). Use these in config, prompts and docs. (The reader site
+  still calls a topic a *nieuwsfeed*.)
 - Optional `config/topics/<slug>/feeds.md` adds feeds; they join the shared
   pool: **every topic scores every article**, and news relevant to several
-  services may appear in several feeds. `config/prompts/article_summary.md` is
+  services may appear in several topics. `config/prompts/article_summary.md` is
   shared.
 - `articles.status` is the shared lifecycle: `new` until every active topic
   scored it, `selected` once any topic selected it (or it was included by

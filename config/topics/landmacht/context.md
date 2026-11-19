@@ -1,10 +1,10 @@
 <!--
-Focus of the Landmacht feed. Included after the shared config/context.md in the
-triage and digest prompts of this feed.
+Focus of the Landmacht topic. Included after the shared config/context.md in the
+triage and digest prompts of this topic.
 -->
-## This feed: Autonomous Systems - Landmacht
+## This topic: Autonomous Systems - Landmacht
 
-This feed is about **unmanned and autonomous systems for the land domain**,
+This topic is about **unmanned and autonomous systems for the land domain**,
 with the **Koninklijke Landmacht** (Royal Netherlands Army) as the main
 customer. Read every article with one question in mind: does this matter to the
 Army, or to TNO's work for the Army?
@@ -32,7 +32,7 @@ Army, and Ukraine's ground forces and drone units. European UGV and drone
 makers count as partners or competitors.
 
 Cross-domain news (EU funding, NATO, policy, TEVV, general Ukraine lessons)
-belongs in this feed when it concerns land use or is clearly relevant to the
+belongs in this topic when it concerns land use or is clearly relevant to the
 Army. News about naval or air systems without a land angle does not;
-counter-drone protection of air bases belongs in the Luchtmacht feed
+counter-drone protection of air bases belongs in the Luchtmacht topic
 unless ground units are involved.

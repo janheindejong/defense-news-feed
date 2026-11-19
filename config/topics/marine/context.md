@@ -1,10 +1,10 @@
 <!--
-Focus of the Marine feed. Included after the shared config/context.md in the
-triage and digest prompts of this feed.
+Focus of the Marine topic. Included after the shared config/context.md in the
+triage and digest prompts of this topic.
 -->
-## This feed: Autonomous Systems - Marine
+## This topic: Autonomous Systems - Marine
 
-This feed is about **unmanned and autonomous systems for the maritime domain**,
+This topic is about **unmanned and autonomous systems for the maritime domain**,
 with the **Koninklijke Marine** (Royal Netherlands Navy), including the Korps
 Mariniers, as the main customer. Read every article with one question in mind:
 does this matter to the Navy, or to TNO's work for the Navy?
@@ -32,5 +32,5 @@ industry (such as Damen and Thales Nederland) count as partners or
 competitors.
 
 Cross-domain news (EU funding, NATO, policy, TEVV, general Ukraine lessons)
-belongs in this feed when it concerns maritime use or is clearly relevant to
+belongs in this topic when it concerns maritime use or is clearly relevant to
 the Navy. News about land or air systems without a maritime angle does not.

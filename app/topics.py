@@ -52,9 +52,9 @@ class Topic:
     def render(self, name: str, /, **values: str) -> str:
         """Fill in one of the topic's prompts (triage, digest).
 
-        {{context}} and {{feed}} (the topic's name) are filled in automatically.
+        {{context}} and {{topic}} (the topic's name) are filled in automatically.
         """
-        return llm.render_file(self.prompt_path(name), **({"context": self.context(), "feed": self.name} | values))
+        return llm.render_file(self.prompt_path(name), **({"context": self.context(), "topic": self.name} | values))
 
 
 def load_topics(path: Path = TOPICS_PATH) -> list[Topic]:
