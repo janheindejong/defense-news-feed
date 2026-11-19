@@ -46,11 +46,12 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
   `config/divisions/<division>/` (optional per topic: the division's readers,
   capabilities, focus) and **topic** `config/topics/<slug>/`.
   `{{context}}` = the `context.md` of each layer, general first (the topic's is
-  required). Triage and digest use the most specific `triage.md` / `digest.md`:
-  topic, else division, else `config/prompts/`. The AS&DS topics use
-  `config/divisions/asds/triage.md` (unmanned rubric and tags); the shared
-  `config/prompts/triage.md` is DSS-wide with its own tags. `{{topic}}` is the
-  topic's name. Put things at the most general layer they hold for, never
+  required). Triage, digest and the triage tag list use the most specific
+  `triage.md` / `digest.md` / `tags.md`: topic, else division, else
+  `config/prompts/`. There is one generic triage and digest prompt; a
+  division's or topic's specifics go in its `context.md` (focus and scoring
+  rules) and `tags.md` (the AS&DS topics have `config/divisions/asds/tags.md`).
+  `{{topic}}` is the topic's name, `{{tags}}` the tag list. Put things at the most general layer they hold for, never
   repeat them in each topic.
 - Words: a **topic** (*onderwerp*) is a weekly digest; a **feed** is an RSS
   source (`feeds.md`). Use these in config, prompts and docs. (The reader site
@@ -177,7 +178,8 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   there, after backing up `data/news.db`.
 - **Prompts, feeds and context are Markdown in `config/`**, not in code.
   `{{placeholders}}` are filled by `app/llm.render_prompt`; HTML comments are
-  stripped. The tag list is parsed from the triage prompt in use (shared or the topic's own).
+  stripped. The allowed tags are parsed from the rendered triage prompt (its
+  `{{tags}}` comes from the most specific `tags.md`).
 - **The digest is Dutch and short** (250–400 words, 3 top stories, at most 6
   short items). Triage reasons and article summaries are English.
 - **Links in the digest come only from the database:** the model writes

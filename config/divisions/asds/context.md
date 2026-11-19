@@ -57,6 +57,21 @@ For the markets in the shared context this means:
 - Important developments elsewhere include large US programmes such as
   Replicator or CCA.
 
+### Scoring for this division
+
+- An article that is only about another branch's domain (for example a naval
+  drone in the Landmacht topic) is tangential (score 4 or lower), unless it
+  holds a clear lesson or opportunity for this topic's branch. Cross-domain
+  news (EU funding, NATO, policy, TEVV) counts by its relevance for this
+  topic's branch.
+- Official Dutch MoD news that is plausibly about unmanned systems, drones or
+  counter-drone in this topic's domain counts as in the topic's area, even when
+  only the title is available.
+- Battlefield reports only count when they give new insight into how unmanned
+  systems are used or countered.
+- If the title and snippet don't make clear what concretely happened with
+  unmanned or autonomous systems, the content is unclear.
+
 ### What is not relevant to this division
 
 - Civilian, commercial or hobby drones, unless there is a clear defence or

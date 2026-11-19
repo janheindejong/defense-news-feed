@@ -51,26 +51,28 @@ def test_prompts_know_the_topic_and_get_every_context_layer():
             assert "## This division" in prompt
 
 
-def test_autonomy_topics_use_the_division_triage_prompt():
+def test_one_triage_prompt_with_the_division_tags():
     for topic in ACTIVE:
-        if topic.division == "asds" and not (topic.dir / "triage.md").exists():
-            assert topic.prompt_path("triage") == llm.CONFIG_DIR / "divisions" / "asds" / "triage.md"
+        assert topic.prompt_path("triage") == llm.PROMPTS_DIR / "triage.md"
+        if topic.division == "asds":
+            assert topic.prompt_path("tags") == llm.CONFIG_DIR / "divisions" / "asds" / "tags.md"
+            tags = triage.parse_tags(topic.render("triage", today="2 November 2026"))
+            assert {"tevv", "netherlands", "ukraine", "counter-uas", "collaborative-autonomy"} <= set(tags)
+            assert "cbrn" not in tags  # only the division's list, not the shared one too
 
 
 def test_shared_tags_are_dss_wide():
-    tags = triage.parse_tags(llm.read_markdown(llm.PROMPTS_DIR / "triage.md"))
+    tags = triage.parse_tags(llm.read_markdown(llm.PROMPTS_DIR / "tags.md"))
     assert {"netherlands", "ukraine", "space", "electronic-warfare", "cbrn", "unmanned"} <= set(tags)
-
-
-def test_division_tags():
-    tags = triage.parse_tags(llm.read_markdown(llm.CONFIG_DIR / "divisions" / "asds" / "triage.md"))
-    assert {"tevv", "netherlands", "ukraine", "counter-uas", "space"} <= set(tags)
 
 
 def test_shared_prompts_render_for_a_dss_wide_topic():
     topic = topics.Topic("dss", "Defensie", "Defensie")  # no division, no topic files: shared prompts only
     assert topic.prompt_path("triage") == llm.PROMPTS_DIR / "triage.md"
+    tags = llm.read_markdown(topic.prompt_path("tags"))
     for name, values in [("triage", {"today": "2 November 2026"}), ("digest", {"period": "26 okt – 1 nov 2026"})]:
         prompt = llm.render_file(topic.prompt_path(name), context=llm.read_markdown(topics.SHARED_CONTEXT),
-                                 topic=topic.name, **values)
+                                 topic=topic.name, tags=tags, **values)
         assert "{{" not in prompt and "<!--" not in prompt
+        if name == "triage":
+            assert "cbrn" in triage.parse_tags(prompt)

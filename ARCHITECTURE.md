@@ -168,15 +168,18 @@ config/
   context.md                # shared context: TNO DSS, its divisions, markets
   divisions/<division>/     # optional layer shared by a division's topics
     context.md              # the division's readers, capabilities and focus
-    triage.md, digest.md    # optional: replace the shared prompts for its topics
+    tags.md                 # optional: the division's triage tag list
+    triage.md, digest.md    # optional: replace the shared prompts (rarely needed)
     feeds.md                # optional extra feeds (join the shared pool)
   topics/<slug>/
     context.md              # the topic's focus (appended after shared and division)
-    triage.md               # optional: own scoring prompt + tag list
+    tags.md                 # optional: own tag list
+    triage.md               # optional: own scoring prompt (rarely needed)
     digest.md               # optional: own digest prompt
     feeds.md                # optional extra feeds (join the shared pool)
   prompts/
-    triage.md               # shared scoring instructions + tag list
+    triage.md               # shared scoring instructions; {{tags}} from the nearest tags.md
+    tags.md                 # shared, DSS-wide tag list
     digest.md               # shared tone, structure, language and length
     article_summary.md      # per-article summary instructions
 ```
@@ -185,7 +188,7 @@ The shared level is TNO Defence, Safety & Security as a whole, so a topic for
 any DSS division can be added. The current topics are Autonomous Systems -
 Marine, - Landmacht and - Luchtmacht (one per armed service), all in the
 Autonomous Systems & Decision Support division (`divisions/asds/`): they share
-its context, unmanned triage prompt and unmanned feed searches, and differ only
+its context, tag list and unmanned feed searches, and differ only
 in their `context.md` and their extra `feeds.md` (domain trade press and
 targeted Google News searches).
 

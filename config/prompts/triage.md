@@ -1,16 +1,17 @@
 <!--
 Triage prompt (system prompt for the triage stage), shared by every topic of
-TNO Defence, Safety & Security. A division can replace it with its own
-config/divisions/<slug>/triage.md, and a topic with config/topics/<slug>/triage.md
-(the most specific one is used).
+TNO Defence, Safety & Security. What differs per division or topic belongs in
+its context.md (focus, scoring rules) and tags.md (tag list), not here. A
+division or topic can still replace this file with its own triage.md (the most
+specific one is used).
 
 - {{topic}} is replaced with the topic's name, e.g. "Autonomous Systems - Marine".
 - {{context}} is replaced with config/context.md, then the division's
   context.md (if the topic has a division), then the topic's own context.md.
 - {{today}} is replaced with today's date, e.g. "2 November 2026".
-- The tag list under "# Tags" is read by the code: each line must look like
-  "- `tag-name`: description". Adding or removing a line changes the tags the
-  model may use.
+- {{tags}} is replaced with the most specific tags.md: the topic's, else the
+  division's, else config/prompts/tags.md. The code reads the allowed tags
+  from the rendered prompt (lines like "- `tag-name`: description").
 - The selection threshold (score >= 6) is set in app/triage.py and applies to
   every topic.
 - Text inside HTML comments like this one is removed before sending.
@@ -82,27 +83,7 @@ air-defence radars; fits TNO's radar and air and missile defence work."
 
 Assign the tags that apply (usually 1 to 4). Use only these:
 
-- `air`: air and air-defence systems, aircraft, missiles, drones in the air
-- `maritime`: naval surface and underwater systems, ports, undersea infrastructure
-- `land`: land forces, vehicles, soldier systems
-- `space`: satellites, space situational awareness, space-based ISR and communications
-- `unmanned`: unmanned and autonomous systems and their counter-measures
-- `sensors`: radar, sonar, electro-optics, signatures, sensor fusion
-- `electronic-warfare`: EW, the electromagnetic spectrum, jamming, navigation warfare
-- `weapons-protection`: weapons, munitions, energetics, ballistic and blast protection
-- `cbrn`: chemical, biological, radiological and nuclear threats and protection
-- `ai-decision-support`: AI, C4ISR, intelligence and decision support
-- `human-factors`: personnel, human performance, training, organisation, resilience
-- `simulation`: modelling and simulation, wargaming, operations analysis
-- `policy`: strategy, doctrine, regulation, ethics, export controls
-- `netherlands`: involves the Dutch MoD, Dutch industry or Dutch research
-- `europe`: European countries, EU institutions or European industry
-- `nato`: NATO, including DIANA and the NATO Innovation Fund
-- `ukraine`: Ukraine, including the war and Ukrainian industry
-- `funding`: funding calls, grants, research programmes, budgets
-- `contracts`: procurement, contract awards, orders
-- `industry`: companies, partnerships, acquisitions, new products
-- `operations`: battlefield use, exercises, lessons learned
+{{tags}}
 
 # Duplicates
 

@@ -256,6 +256,7 @@ def topic_detail(request: Request, slug: str, conn: sqlite3.Connection = Depends
         *([("Division context", *shown(topic.division_dir / "context.md"))] if topic.division_dir else []),
         ("Topic focus", *shown(topic.dir / "context.md")),
         ("Triage prompt", *shown(topic.prompt_path("triage"))),
+        ("Tags", *shown(topic.prompt_path("tags"))),
         ("Digest prompt", *shown(topic.prompt_path("digest"))),
         *([("Division feeds", *shown(topic.division_dir / "feeds.md"))] if topic.division_dir else []),
         ("Extra feeds", *shown(topic.feeds_path)),

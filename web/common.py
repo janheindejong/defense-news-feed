@@ -135,11 +135,11 @@ def topics(conn: sqlite3.Connection, include_inactive: bool = False) -> list[sql
 
 
 def topic_tags(slug: str) -> list[str]:
-    """The tag list from the topic's triage prompt (empty if the file is missing or has none)."""
-    path = configured_topic(slug).prompt_path("triage")
-    if not path.exists():
+    """The tag list of the topic's triage prompt, as sent (empty if it can't be rendered)."""
+    try:
+        return triage.TAG_LINE.findall(configured_topic(slug).render("triage", today=""))
+    except (OSError, ValueError):
         return []
-    return triage.TAG_LINE.findall(llm.read_markdown(path))
 
 
 # --- article overview -----------------------------------------------------------
