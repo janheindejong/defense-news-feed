@@ -80,7 +80,9 @@ def test_load_topics_rejects_bad_rows(topic_dir, rows, message):
 def test_real_topics_file_parses():
     loaded = {t.slug: (t.active, t.division) for t in topics.load_topics()}
     assert loaded == {"autonomous-systems": (False, "asds"), "autonomous-systems-marine": (True, "asds"),
-                      "autonomous-systems-landmacht": (True, "asds"), "autonomous-systems-luchtmacht": (True, "asds")}
+                      "autonomous-systems-landmacht": (True, "asds"), "autonomous-systems-luchtmacht": (True, "asds"),
+                      "modelling-simulation": (True, "asds"), "navigation-pnt": (True, "asds"),
+                      "unmanned-systems-c2": (True, "asds")}
 
 
 def test_migration_005_renames_slugs_and_keeps_subscriptions():
@@ -98,7 +100,7 @@ def test_migration_005_renames_slugs_and_keeps_subscriptions():
                      "autonomous-systems-landmacht": ids["landmacht"],
                      "autonomous-systems-luchtmacht": ids["lucht-en-ruimte"]}
     assert db.execute("SELECT topic_id FROM subscriptions").fetchone()[0] == ids["marine"]
-    assert {t.slug for t in topics.load_topics()} == set(after)  # config matches the migrated database
+    assert set(after) <= {t.slug for t in topics.load_topics()}  # every migrated slug is in the config
 
 
 def test_migration_004_subscribes_current_readers_to_the_three_feeds():

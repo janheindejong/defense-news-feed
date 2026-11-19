@@ -185,12 +185,13 @@ config/
 ```
 
 The shared level is TNO Defence, Safety & Security as a whole, so a topic for
-any DSS division can be added. The current topics are Autonomous Systems -
-Marine, - Landmacht and - Luchtmacht (one per armed service), all in the
-Autonomous Systems & Decision Support division (`divisions/asds/`): they share
-its context, tag list and unmanned feed searches, and differ only
-in their `context.md` and their extra `feeds.md` (domain trade press and
-targeted Google News searches).
+any DSS division can be added. The current topics are all in the Autonomous
+Systems & Decision Support division (`divisions/asds/`): Autonomous Systems -
+Marine, - Landmacht and - Luchtmacht (unmanned systems, one per armed service)
+and Modelling & Simulation, Navigation & PNT and Unmanned Systems C2 (one per
+subject, across all services). They share the division's context, tag list and
+unmanned feed searches, and differ only in their `context.md` and their extra
+`feeds.md` (trade press and targeted Google News searches).
 
 - Prompts use simple `{{placeholders}}` (`{{context}}`, `{{today}}`,
   `{{period}}`) that are filled at runtime.

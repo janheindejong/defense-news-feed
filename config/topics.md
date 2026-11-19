@@ -50,3 +50,6 @@ is kept inactive so its editions stay in the archive.
 | autonomous-systems-marine | Autonomous Systems - Marine | Autonomous Systems - Marine | asds | yes |
 | autonomous-systems-landmacht | Autonomous Systems - Landmacht | Autonomous Systems - Landmacht | asds | yes |
 | autonomous-systems-luchtmacht | Autonomous Systems - Luchtmacht | Autonomous Systems - Luchtmacht | asds | yes |
+| modelling-simulation | Modelling & Simulation | Modelling & Simulation | asds | yes |
+| navigation-pnt | Navigation & PNT | Navigation & PNT | asds | yes |
+| unmanned-systems-c2 | Unmanned Systems C2 | Unmanned Systems C2 | asds | yes |

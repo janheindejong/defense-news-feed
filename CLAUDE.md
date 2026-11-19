@@ -36,10 +36,14 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 ## Topics
 
 - `config/topics.md` lists the topics (slug, name, email subject, division, active).
-  The active ones are **Autonomous Systems - Marine**, **- Landmacht** and
-  **- Luchtmacht** (slugs `autonomous-systems-marine` etc.: the name, slugified),
-  one per armed service, for the
-  same BD team (division `asds`), each with its own extra `feeds.md`. The
+  All active topics are for the same BD team (division `asds`), each with its
+  own extra `feeds.md`. Three are per armed service: **Autonomous Systems -
+  Marine**, **- Landmacht** and **- Luchtmacht** (slugs
+  `autonomous-systems-marine` etc.: the name, slugified). Three are per subject,
+  across all services: **Modelling & Simulation** (`modelling-simulation`),
+  **Navigation & PNT** (`navigation-pnt`) and **Unmanned Systems C2**
+  (`unmanned-systems-c2`). Rules for only one kind go in the matching section
+  of `config/divisions/asds/context.md`. The
   original all-domain `autonomous-systems` is inactive (history only).
 - Config has three layers (`app/topics.py`): **shared** `config/` = all of DSS
   (its divisions, markets; generic defence feeds only), **division**

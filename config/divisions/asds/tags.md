@@ -1,6 +1,6 @@
 <!--
-Tag list for the triage prompt: Autonomous Systems & Decision Support (unmanned and autonomous systems). Filled in at {{tags}} in
-config/prompts/triage.md. The most specific tags.md is used: the topic's, else
+Tag list for the triage prompt of the Autonomous Systems & Decision Support
+topics. Filled in at {{tags}} in config/prompts/triage.md. The most specific tags.md is used: the topic's, else
 the division's, else config/prompts/tags.md.
 
 Each line must look like "- `tag-name`: description"; the code reads the tags
@@ -15,6 +15,8 @@ changes the tags of new scores only, and the tag filters on the web sites.
 - `autonomy-ai`: autonomy software, AI for targeting or decision support
 - `collaborative-autonomy`: swarming, multi-vehicle cooperation, manned-unmanned teaming
 - `perception`: computer vision, sensors, target recognition, sensor fusion
+- `navigation`: positioning, navigation and timing (PNT), GNSS jamming and spoofing, navigation without GNSS
+- `c2`: command and control, ground control stations, mission planning and battle management software
 - `tevv`: test, evaluation, verification, validation, certification, trustworthy AI
 - `simulation`: modelling and simulation, wargaming, digital twins
 - `policy`: doctrine, regulation, ethics, legal aspects, export controls
