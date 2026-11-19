@@ -79,8 +79,26 @@ def test_load_topics_rejects_bad_rows(topic_dir, rows, message):
 
 def test_real_topics_file_parses():
     loaded = {t.slug: (t.active, t.division) for t in topics.load_topics()}
-    assert loaded == {"autonomous-systems": (False, "asds"), "marine": (True, "asds"),
-                      "landmacht": (True, "asds"), "lucht-en-ruimte": (True, "asds")}
+    assert loaded == {"autonomous-systems": (False, "asds"), "autonomous-systems-marine": (True, "asds"),
+                      "autonomous-systems-landmacht": (True, "asds"), "autonomous-systems-luchtmacht": (True, "asds")}
+
+
+def test_migration_005_renames_slugs_and_keeps_subscriptions():
+    import sqlite3
+    db = sqlite3.connect(":memory:")
+    apply_schema(db, up_to=4)
+    db.executescript("""
+        INSERT INTO recipients (id, email) VALUES (1, 'a@example.com');
+        INSERT INTO subscriptions (recipient_id, topic_id) SELECT 1, id FROM topics WHERE slug = 'marine';
+    """)
+    ids = dict(db.execute("SELECT slug, id FROM topics").fetchall())
+    db.executescript((topics.llm.CONFIG_DIR.parent / "db" / "005_rename_topic_slugs.sql").read_text())
+    after = dict(db.execute("SELECT slug, id FROM topics").fetchall())
+    assert after == {"autonomous-systems": ids["autonomous-systems"], "autonomous-systems-marine": ids["marine"],
+                     "autonomous-systems-landmacht": ids["landmacht"],
+                     "autonomous-systems-luchtmacht": ids["lucht-en-ruimte"]}
+    assert db.execute("SELECT topic_id FROM subscriptions").fetchone()[0] == ids["marine"]
+    assert {t.slug for t in topics.load_topics()} == set(after)  # config matches the migrated database
 
 
 def test_migration_004_subscribes_current_readers_to_the_three_feeds():

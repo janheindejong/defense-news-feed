@@ -5,8 +5,12 @@ subscribers. All topics share one pool of feeds: every topic scores every
 article. The pipeline reads every table row below
 (`| Slug | Name | Subject | Division | Active |`).
 
-- **Slug**: the directory under `config/topics/` that holds the topic's files.
-  Never change it once digests exist; it is how the database knows the topic.
+- **Slug**: the directory under `config/topics/` that holds the topic's files,
+  and the topic's address in the reader site. It is how the database knows the
+  topic: renaming it in this file alone creates a new, empty topic. Rename a
+  slug only together with a migration in `db/` that updates `topics.slug`.
+  Slugs follow the name: `autonomous-systems-marine` for "Autonomous Systems -
+  Marine".
 - **Name**: shown in the front-ends and in the email header.
 - **Subject**: start of the email subject, followed by the week number and the
   headline, e.g. "Autonomous Systems Digest, week 47: …".
@@ -38,13 +42,11 @@ Each division and topic directory can contain:
   They are added to the shared pool, so other topics score them too.
 
 Autonomous Systems was the first, all-domain digest (until November 2026). It
-is kept inactive so its editions stay in the archive; its prompts became the
-shared files. The slug `lucht-en-ruimte` stays although the topic is now called
-Luchtmacht: changing a slug creates a new topic.
+is kept inactive so its editions stay in the archive.
 
 | Slug | Name | Subject | Division | Active |
 |------|------|---------|----------|--------|
 | autonomous-systems | Autonomous Systems | Autonomous Systems Digest | asds | no |
-| marine | Autonomous Systems - Marine | Autonomous Systems - Marine | asds | yes |
-| landmacht | Autonomous Systems - Landmacht | Autonomous Systems - Landmacht | asds | yes |
-| lucht-en-ruimte | Autonomous Systems - Luchtmacht | Autonomous Systems - Luchtmacht | asds | yes |
+| autonomous-systems-marine | Autonomous Systems - Marine | Autonomous Systems - Marine | asds | yes |
+| autonomous-systems-landmacht | Autonomous Systems - Landmacht | Autonomous Systems - Landmacht | asds | yes |
+| autonomous-systems-luchtmacht | Autonomous Systems - Luchtmacht | Autonomous Systems - Luchtmacht | asds | yes |

@@ -36,9 +36,9 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 ## Topics
 
 - `config/topics.md` lists the topics (slug, name, email subject, division, active).
-  The active ones are **Autonomous Systems - Marine** (`marine`),
-  **- Landmacht** (`landmacht`) and **- Luchtmacht** (`lucht-en-ruimte`; the
-  slug predates the name, never change a slug), one per armed service, for the
+  The active ones are **Autonomous Systems - Marine**, **- Landmacht** and
+  **- Luchtmacht** (slugs `autonomous-systems-marine` etc.: the name, slugified),
+  one per armed service, for the
   same BD team (division `asds`), each with its own extra `feeds.md`. The
   original all-domain `autonomous-systems` is inactive (history only).
 - Config has three layers (`app/topics.py`): **shared** `config/` = all of DSS
@@ -65,6 +65,10 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
   verdict is `article_topics.status`; `article_topics.override`
   (`include` / `exclude`, set in the admin site) wins over it, so always test
   `COALESCE(override, status) IN ('selected', 'include')`.
+- Renaming a slug in `topics.md` alone creates a new, empty topic (and
+  deactivates the old one): rename it only together with a `db/` migration that
+  updates `topics.slug` (see `db/005_rename_topic_slugs.sql`), and rename the
+  directory under `config/topics/`.
 - A new topic scores only articles fetched in the last `SCORE_WINDOW_DAYS`
   (14). An article can appear in the digests of several topics, but only once
   per topic.
