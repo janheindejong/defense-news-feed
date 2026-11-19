@@ -1,5 +1,6 @@
 <!--
-Focus of the Luchtmacht topic. Included after the shared config/context.md
+Focus of the Luchtmacht topic. Included after the shared config/context.md and the
+Autonomous Systems & Decision Support division context (config/divisions/asds/)
 in the triage and digest prompts of this topic.
 -->
 ## This topic: Autonomous Systems - Luchtmacht

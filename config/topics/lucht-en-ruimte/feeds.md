@@ -1,7 +1,7 @@
 # Extra feeds: Autonomous Systems - Luchtmacht
 
-Feeds specific to this feed's domain, in the same format as `config/feeds.md`
-(`| Name | URL | Notes |`). They join the shared pool, so the other feeds
+Feeds specific to this topic's domain, in the same format as `config/feeds.md`
+(`| Name | URL | Notes |`). They join the shared pool, so the other topics
 score these articles too. A URL may appear only once across all feed files.
 Keep `when:7d` in Google News searches.
 

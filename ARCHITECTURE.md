@@ -20,7 +20,7 @@ Requirements:
 
 ```
             ┌──────────── config/ (Markdown) ─────────────┐
-            │ feeds.md  topics.md  topics/*/  prompts/    │
+            │ feeds.md topics.md divisions/ topics/ prompts│
             └───────────────┬─────────────────────────────┘
                             │ read at runtime
   cron ──► run_pipeline ──► [1 Fetch] → [2 Triage] → [3 Extract] → [4 Summarize] → [5 Email]
@@ -57,13 +57,13 @@ Each stage is **idempotent**: it only processes rows still in the right state.
 If a run crashes, the next run resumes where it stopped.
 
 1. **Fetch**
-   - Read `config/feeds.md` and pull each feed.
+   - Read `config/feeds.md` plus each division's and topic's `feeds.md` and pull each feed.
    - Insert new items keyed on a normalized URL hash, so duplicates are skipped.
    - Status → `new`.
 
 2. **Triage**
    - Send titles and RSS snippets of `new` items to Haiku in batches of about 20,
-     together with the topic's `context.md` and `triage.md` (once per topic).
+     together with the topic's context (shared, division, topic) and triage prompt (once per topic).
    - Haiku returns JSON per item: relevance score (0–10), reason, and tags
      (e.g. UAS, UUV, C-UAS, swarming, policy, contracts).
    - Items above a threshold → `selected`; the rest → `rejected`.
@@ -163,11 +163,15 @@ once if any topic selected it, and may appear in the digests of several topics.
 
 ```
 config/
-  feeds.md                  # shared feeds: name, URL, notes
-  topics.md                 # one row per topic: slug, name, email subject, active
-  context.md                # shared context: readers, markets, TNO capabilities
+  feeds.md                  # shared, generic defence feeds: name, URL, notes
+  topics.md                 # one row per topic: slug, name, email subject, division, active
+  context.md                # shared context: TNO DSS, its divisions, markets
+  divisions/<division>/     # optional layer shared by a division's topics
+    context.md              # the division's readers, capabilities and focus
+    triage.md, digest.md    # optional: replace the shared prompts for its topics
+    feeds.md                # optional extra feeds (join the shared pool)
   topics/<slug>/
-    context.md              # the topic's focus (appended to the shared context)
+    context.md              # the topic's focus (appended after shared and division)
     triage.md               # optional: own scoring prompt + tag list
     digest.md               # optional: own digest prompt
     feeds.md                # optional extra feeds (join the shared pool)
@@ -177,15 +181,20 @@ config/
     article_summary.md      # per-article summary instructions
 ```
 
-The current topics are Autonomous Systems - Marine, - Landmacht and
-- Luchtmacht (one per armed service); they share the triage and digest prompts
-and differ only in their `context.md` and their extra `feeds.md` (domain trade
-press and targeted Google News searches).
+The shared level is TNO Defence, Safety & Security as a whole, so a topic for
+any DSS division can be added. The current topics are Autonomous Systems -
+Marine, - Landmacht and - Luchtmacht (one per armed service), all in the
+Autonomous Systems & Decision Support division (`divisions/asds/`): they share
+its context, unmanned triage prompt and unmanned feed searches, and differ only
+in their `context.md` and their extra `feeds.md` (domain trade press and
+targeted Google News searches).
 
 - Prompts use simple `{{placeholders}}` (`{{context}}`, `{{today}}`,
   `{{period}}`) that are filled at runtime.
-- `{{context}}` is the shared `context.md` followed by the topic's own, so
-  what all feeds share is defined once and each feed only adds its focus.
+- `{{context}}` is the shared `context.md`, then the division's, then the
+  topic's own, so what all topics (or a division's topics) share is defined
+  once and each topic only adds its focus. Prompts come from the most specific
+  layer that has them.
 - The feed and topic files use a strict, parseable Markdown table, one row
   per entry, so non-developers can edit them safely.
 - Secrets (API key, SMTP credentials) live in `.env`, never in Markdown files.

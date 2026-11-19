@@ -17,6 +17,7 @@ import os
 import re
 import secrets
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -27,7 +28,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
 from app import db, llm, triage
-from app.topics import SHARED_CONTEXT, TOPICS_DIR, Topic
+from app.topics import SHARED_CONTEXT, configured_topic
 from web import common
 from web.admin import jobs
 
@@ -244,17 +245,19 @@ def topic_detail(request: Request, slug: str, conn: sqlite3.Connection = Depends
     row = conn.execute("SELECT * FROM topics WHERE slug = ?", (slug,)).fetchone()
     if row is None:
         raise HTTPException(404, "No such topic")
-    topic = Topic(row["slug"], row["name"], row["subject"], bool(row["active"]), row["id"])
+    topic = replace(configured_topic(slug), name=row["name"], subject=row["subject"], active=bool(row["active"]), id=row["id"])
 
     # (label, file shown in the page, text) in the order the prompts use them.
     def shown(path: Path) -> tuple[str, str | None]:
         return str(path.relative_to(db.ROOT)), (llm.read_markdown(path) if path.exists() else None)
 
     files = [
-        ("Shared context", *shown(SHARED_CONTEXT)),
-        ("Feed focus", *shown(TOPICS_DIR / slug / "context.md")),
+        ("Shared context (TNO DSS)", *shown(SHARED_CONTEXT)),
+        *([("Division context", *shown(topic.division_dir / "context.md"))] if topic.division_dir else []),
+        ("Topic focus", *shown(topic.dir / "context.md")),
         ("Triage prompt", *shown(topic.prompt_path("triage"))),
         ("Digest prompt", *shown(topic.prompt_path("digest"))),
+        *([("Division feeds", *shown(topic.division_dir / "feeds.md"))] if topic.division_dir else []),
         ("Extra feeds", *shown(topic.feeds_path)),
     ]
 

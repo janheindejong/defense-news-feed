@@ -1,8 +1,9 @@
 # Defense news digest
 
-Weekly Dutch-language email digests for TNO, one per **topic** (the first is
-defence autonomous and unmanned systems for the business development team of
-the Autonomous Systems division). Topics share feed collection and text
+Weekly Dutch-language email digests for the business developers of TNO
+Defence, Safety & Security (DSS), one per **topic**. The current topics cover
+unmanned and autonomous systems for the BD team of the Autonomous Systems &
+Decision Support division. Topics share feed collection and text
 extraction; triage, digest and subscribers are per topic. Runs on
 a Raspberry Pi with systemd timers. Design and decisions: `ARCHITECTURE.md`.
 Deployment: `deploy/README.md`.
@@ -34,24 +35,28 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 
 ## Topics
 
-- `config/topics.md` lists the topics (slug, name, email subject, active).
+- `config/topics.md` lists the topics (slug, name, email subject, division, active).
   The active ones are **Autonomous Systems - Marine** (`marine`),
   **- Landmacht** (`landmacht`) and **- Luchtmacht** (`lucht-en-ruimte`; the
   slug predates the name, never change a slug), one per armed service, for the
-  same BD team, each with its own extra `feeds.md`. The original all-domain
-  `autonomous-systems` is inactive (history only).
-- A topic's prompts are shared parts plus its own focus (`app/topics.py`):
-  `{{context}}` = `config/context.md` (TNO, markets, capabilities) followed by
-  `config/topics/<slug>/context.md` (the topic's focus, required). Triage and
-  digest use the topic's own `triage.md` / `digest.md` if present, otherwise
-  the shared `config/prompts/triage.md` / `digest.md`. `{{topic}}` is the
-  topic's name. Change what all topics share in the shared files; put domain
-  specifics in the topic's `context.md`.
+  same BD team (division `asds`), each with its own extra `feeds.md`. The
+  original all-domain `autonomous-systems` is inactive (history only).
+- Config has three layers (`app/topics.py`): **shared** `config/` = all of DSS
+  (its divisions, markets; generic defence feeds only), **division**
+  `config/divisions/<division>/` (optional per topic: the division's readers,
+  capabilities, focus) and **topic** `config/topics/<slug>/`.
+  `{{context}}` = the `context.md` of each layer, general first (the topic's is
+  required). Triage and digest use the most specific `triage.md` / `digest.md`:
+  topic, else division, else `config/prompts/`. The AS&DS topics use
+  `config/divisions/asds/triage.md` (unmanned rubric and tags); the shared
+  `config/prompts/triage.md` is DSS-wide with its own tags. `{{topic}}` is the
+  topic's name. Put things at the most general layer they hold for, never
+  repeat them in each topic.
 - Words: a **topic** (*onderwerp*) is a weekly digest; a **feed** is an RSS
   source (`feeds.md`). Use these in config, prompts and docs. (The reader site
   still calls a topic a *nieuwsfeed*.)
-- Optional `config/topics/<slug>/feeds.md` adds feeds; they join the shared
-  pool: **every topic scores every article**, and news relevant to several
+- Optional `feeds.md` in a division or topic directory adds feeds; they join
+  the shared pool: **every topic scores every article**, and news relevant to several
   services may appear in several topics. `config/prompts/article_summary.md` is
   shared.
 - `articles.status` is the shared lifecycle: `new` until every active topic

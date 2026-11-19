@@ -1,6 +1,7 @@
 <!--
-Focus of the Marine topic. Included after the shared config/context.md in the
-triage and digest prompts of this topic.
+Focus of the Marine topic. Included after the shared config/context.md and the
+Autonomous Systems & Decision Support division context (config/divisions/asds/)
+in the triage and digest prompts of this topic.
 -->
 ## This topic: Autonomous Systems - Marine
 

@@ -1,4 +1,4 @@
-"""Parse the Markdown tables in config/: feeds.md and each topic's feeds.md."""
+"""Parse the Markdown tables in config/: feeds.md and each division's and topic's feeds.md."""
 
 from __future__ import annotations
 
@@ -68,16 +68,26 @@ def load_feeds(path: Path = FEEDS_PATH, topic: str | None = None, required: bool
 
 
 def load_all_feeds(topics: list[Topic], shared_path: Path = FEEDS_PATH) -> list[Feed]:
-    """The shared pool plus each topic's extra feeds. A URL may appear only once overall."""
-    feeds = load_feeds(shared_path)
+    """The shared pool plus the extra feeds of each topic's division and of each topic.
+
+    All of them join one pool that every topic scores. A URL may appear only once overall.
+    """
+    files: list[tuple[str, list[Feed]]] = [("feeds.md", load_feeds(shared_path))]
+    divisions = sorted({t.division for t in topics if t.division})
+    for division in divisions:
+        path = shared_path.parent / "divisions" / division / "feeds.md"
+        if path.exists():
+            files.append((f"divisions/{division}/feeds.md", load_feeds(path, required=False)))
     for topic in topics:
         if topic.feeds_path.exists():
-            feeds += load_feeds(topic.feeds_path, topic=topic.slug, required=False)
+            files.append((f"topics/{topic.slug}/feeds.md", load_feeds(topic.feeds_path, topic=topic.slug, required=False)))
 
-    seen: dict[str, Feed] = {}
-    for feed in feeds:
-        if feed.url in seen:
-            where = lambda f: f"topics/{f.topic}/feeds.md" if f.topic else "feeds.md"  # noqa: E731
-            raise ValueError(f"feed URL {feed.url} is in both {where(seen[feed.url])} and {where(feed)}")
-        seen[feed.url] = feed
+    seen: dict[str, str] = {}
+    feeds: list[Feed] = []
+    for where, rows in files:
+        for feed in rows:
+            if feed.url in seen:
+                raise ValueError(f"feed URL {feed.url} is in both {seen[feed.url]} and {where}")
+            seen[feed.url] = where
+            feeds.append(feed)
     return feeds

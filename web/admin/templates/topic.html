@@ -8,8 +8,8 @@
   <a href="/articles?topic={{ topic.slug }}&verdict=selected">selected articles</a> ·
   <a href="/digests?topic={{ topic.slug }}">digests</a></p>
 <p class="small muted">Read-only, shown as the model gets it (HTML comments removed). The context the model sees is the
-  shared context followed by the feed focus. Triage and digest prompts are the feed's own if it has them, otherwise the
-  shared ones in <code>config/prompts/</code>. Edit the files in the repository.</p>
+  shared context, then the division's (if the topic has one), then the topic focus. Triage and digest prompts are the
+  topic's own if it has them, otherwise the division's, otherwise the shared ones in <code>config/prompts/</code>. Edit the files in the repository.</p>
 {% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
 
 <h2>Tags <span class="muted small">(from triage.md; selection threshold: score ≥ {{ threshold }})</span></h2>

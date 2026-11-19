@@ -24,7 +24,7 @@ from markupsafe import Markup
 
 from app import db, llm, triage
 from app.digest import DUTCH_MONTHS
-from app.topics import Topic
+from app.topics import configured_topic
 
 WEB_DIR = Path(__file__).resolve().parent
 STATIC_DIR = WEB_DIR / "static"
@@ -136,7 +136,7 @@ def topics(conn: sqlite3.Connection, include_inactive: bool = False) -> list[sql
 
 def topic_tags(slug: str) -> list[str]:
     """The tag list from the topic's triage prompt (empty if the file is missing or has none)."""
-    path = Topic(slug, slug, slug).prompt_path("triage")
+    path = configured_topic(slug).prompt_path("triage")
     if not path.exists():
         return []
     return triage.TAG_LINE.findall(llm.read_markdown(path))

@@ -42,15 +42,35 @@ def test_real_topic_tags_come_from_prompt(topic):
     assert tags and len(tags) == len(set(tags))
 
 
-def test_shared_prompts_are_used_and_know_the_topic():
+def test_prompts_know_the_topic_and_get_every_context_layer():
     for topic in ACTIVE:
-        if not (topic.dir / "triage.md").exists():
-            assert topic.prompt_path("triage") == llm.PROMPTS_DIR / "triage.md"
         prompt = topic.render("triage", today="2 November 2026")
         assert f"**{topic.name}**" in prompt
-        assert "## This topic" in prompt and "## Who the readers are" in prompt  # shared + own context
+        assert "## Who the readers are" in prompt and "## This topic" in prompt  # shared + own context
+        if topic.division:
+            assert "## This division" in prompt
 
 
-def test_shared_tags():
+def test_autonomy_topics_use_the_division_triage_prompt():
+    for topic in ACTIVE:
+        if topic.division == "asds" and not (topic.dir / "triage.md").exists():
+            assert topic.prompt_path("triage") == llm.CONFIG_DIR / "divisions" / "asds" / "triage.md"
+
+
+def test_shared_tags_are_dss_wide():
     tags = triage.parse_tags(llm.read_markdown(llm.PROMPTS_DIR / "triage.md"))
+    assert {"netherlands", "ukraine", "space", "electronic-warfare", "cbrn", "unmanned"} <= set(tags)
+
+
+def test_division_tags():
+    tags = triage.parse_tags(llm.read_markdown(llm.CONFIG_DIR / "divisions" / "asds" / "triage.md"))
     assert {"tevv", "netherlands", "ukraine", "counter-uas", "space"} <= set(tags)
+
+
+def test_shared_prompts_render_for_a_dss_wide_topic():
+    topic = topics.Topic("dss", "Defensie", "Defensie")  # no division, no topic files: shared prompts only
+    assert topic.prompt_path("triage") == llm.PROMPTS_DIR / "triage.md"
+    for name, values in [("triage", {"today": "2 November 2026"}), ("digest", {"period": "26 okt – 1 nov 2026"})]:
+        prompt = llm.render_file(topic.prompt_path(name), context=llm.read_markdown(topics.SHARED_CONTEXT),
+                                 topic=topic.name, **values)
+        assert "{{" not in prompt and "<!--" not in prompt

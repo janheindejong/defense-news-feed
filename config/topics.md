@@ -1,26 +1,39 @@
 # Topics
 
 Each topic is a separate weekly digest with its own readers, prompts and
-subscribers. All topics share the feeds in `feeds.md`: every topic scores every
-article. The pipeline reads every table row below (`| Slug | Name | Subject | Active |`).
+subscribers. All topics share one pool of feeds: every topic scores every
+article. The pipeline reads every table row below
+(`| Slug | Name | Subject | Division | Active |`).
 
 - **Slug**: the directory under `config/topics/` that holds the topic's files.
   Never change it once digests exist; it is how the database knows the topic.
 - **Name**: shown in the front-ends and in the email header.
 - **Subject**: start of the email subject, followed by the week number and the
   headline, e.g. "Autonomous Systems Digest, week 47: …".
+- **Division**: the TNO DSS division whose business developers read the topic:
+  a directory under `config/divisions/`. Leave it empty for a topic for all of
+  DSS.
 - **Active**: `yes` or `no`. An inactive topic is not scored, written or sent;
   its history is kept.
 
-Each topic directory contains:
+Configuration has three layers, from general to specific:
 
-- `context.md`: the topic's focus. The prompts get the shared
-  `config/context.md` (TNO, markets, capabilities) followed by this file
+1. **Shared** (`config/`): TNO Defence, Safety & Security as a whole.
+   `context.md` (DSS, its divisions, markets), `prompts/triage.md` and
+   `prompts/digest.md`, and `feeds.md` with generic defence news feeds.
+2. **Division** (`config/divisions/<division>/`, optional): the readers,
+   capabilities and focus of one DSS division, shared by its topics.
+3. **Topic** (`config/topics/<slug>/`): the topic's own focus.
+
+Each division and topic directory can contain:
+
+- `context.md`: the division's or topic's focus (required for a topic). The
+  prompts get the shared context, then the division's, then the topic's
   (`{{context}}`).
-- `triage.md` (optional): the topic's own scoring prompt, including its tag
-  list. Without it, the shared `config/prompts/triage.md` is used.
-- `digest.md` (optional): the topic's own digest prompt. Without it, the shared
-  `config/prompts/digest.md` is used.
+- `triage.md` (optional): an own scoring prompt, including its tag list.
+- `digest.md` (optional): an own digest prompt.
+  For both prompts the most specific one is used: the topic's, else the
+  division's, else the shared one in `config/prompts/`.
 - `feeds.md` (optional): extra feeds, same table format as `config/feeds.md`.
   They are added to the shared pool, so other topics score them too.
 
@@ -29,9 +42,9 @@ is kept inactive so its editions stay in the archive; its prompts became the
 shared files. The slug `lucht-en-ruimte` stays although the topic is now called
 Luchtmacht: changing a slug creates a new topic.
 
-| Slug | Name | Subject | Active |
-|------|------|---------|--------|
-| autonomous-systems | Autonomous Systems | Autonomous Systems Digest | no |
-| marine | Autonomous Systems - Marine | Autonomous Systems - Marine | yes |
-| landmacht | Autonomous Systems - Landmacht | Autonomous Systems - Landmacht | yes |
-| lucht-en-ruimte | Autonomous Systems - Luchtmacht | Autonomous Systems - Luchtmacht | yes |
+| Slug | Name | Subject | Division | Active |
+|------|------|---------|----------|--------|
+| autonomous-systems | Autonomous Systems | Autonomous Systems Digest | asds | no |
+| marine | Autonomous Systems - Marine | Autonomous Systems - Marine | asds | yes |
+| landmacht | Autonomous Systems - Landmacht | Autonomous Systems - Landmacht | asds | yes |
+| lucht-en-ruimte | Autonomous Systems - Luchtmacht | Autonomous Systems - Luchtmacht | asds | yes |

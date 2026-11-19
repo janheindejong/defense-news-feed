@@ -4,12 +4,16 @@ from app import feeds, topics
 from app.topics import Topic
 from tests.conftest import apply_schema
 
-HEADER = "| Slug | Name | Subject | Active |\n|---|---|---|---|\n"
+HEADER = "| Slug | Name | Subject | Division | Active |\n|---|---|---|---|---|\n"
 
 
 @pytest.fixture
 def topic_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(topics, "TOPICS_DIR", tmp_path / "topics")
+    monkeypatch.setattr(topics, "DIVISIONS_DIR", tmp_path / "divisions")
+    (tmp_path / "divisions" / "div").mkdir(parents=True)
+    (tmp_path / "divisions" / "div" / "context.md").write_text("<!-- note -->div context")
+    (tmp_path / "divisions" / "div" / "triage.md").write_text("div triage")
     for slug in ("alpha", "beta"):
         d = tmp_path / "topics" / slug
         d.mkdir(parents=True)
@@ -29,6 +33,14 @@ def test_context_is_shared_plus_own(topic_dir, monkeypatch):
     monkeypatch.setattr(topics, "SHARED_CONTEXT", topic_dir / "shared.md")
     (topic_dir / "shared.md").write_text("<!-- note -->Shared part")
     assert Topic("beta", "Beta", "B").context() == "Shared part\n\nbeta context"
+    assert Topic("beta", "Beta", "B", division="div").context() == "Shared part\n\ndiv context\n\nbeta context"
+
+
+def test_prompts_come_from_the_most_specific_layer(topic_dir):
+    alpha, beta = Topic("alpha", "A", "A", division="div"), Topic("beta", "B", "B", division="div")
+    assert alpha.prompt_path("triage") == topic_dir / "topics" / "alpha" / "triage.md"  # topic beats division
+    assert beta.prompt_path("triage") == topic_dir / "divisions" / "div" / "triage.md"
+    assert beta.prompt_path("digest") == topics.llm.PROMPTS_DIR / "digest.md"
 
 
 def write(path, text):
@@ -37,7 +49,7 @@ def write(path, text):
 
 
 def test_load_topics(topic_dir):
-    path = write(topic_dir / "topics.md", HEADER + "| alpha | Alpha | Alpha Digest | yes |\n| beta | Beta | B | no |\n")
+    path = write(topic_dir / "topics.md", HEADER + "| alpha | Alpha | Alpha Digest |  | yes |\n| beta | Beta | B |  | no |\n")
     loaded = topics.load_topics(path)
     assert [(t.slug, t.active) for t in loaded] == [("alpha", True), ("beta", False)]
 
@@ -45,12 +57,15 @@ def test_load_topics(topic_dir):
 @pytest.mark.parametrize(
     "rows, message",
     [
-        ("| Alpha | A | A | yes |\n", "lowercase"),
-        ("| alpha | A | A | yes |\n| alpha | A | A | yes |\n", "duplicate"),
-        ("| alpha | A | A | maybe |\n", "yes' or 'no"),
-        ("| gamma | G | G | yes |\n", "missing config/topics/gamma/context.md"),
-        ("| gamma | G | G | no |\n| alpha | A | A | yes |\n", None),  # inactive: files not needed
-        ("| alpha | A | A | no |\n", "no active topics"),
+        ("| Alpha | A | A |  | yes |\n", "lowercase"),
+        ("| alpha | A | A |  | yes |\n| alpha | A | A |  | yes |\n", "duplicate"),
+        ("| alpha | A | A |  | maybe |\n", "yes' or 'no"),
+        ("| gamma | G | G |  | yes |\n", "missing config/topics/gamma/context.md"),
+        ("| gamma | G | G |  | no |\n| alpha | A | A |  | yes |\n", None),  # inactive: files not needed
+        ("| alpha | A | A |  | no |\n", "no active topics"),
+        ("| alpha | A | A | nope | yes |\n", "missing directory config/divisions/nope/"),
+        ("| alpha | A | A | Div | yes |\n", "division 'Div' must be lowercase"),
+        ("| alpha | A | A | div | yes |\n", None),
     ],
 )
 def test_load_topics_rejects_bad_rows(topic_dir, rows, message):
@@ -63,8 +78,9 @@ def test_load_topics_rejects_bad_rows(topic_dir, rows, message):
 
 
 def test_real_topics_file_parses():
-    loaded = {t.slug: t.active for t in topics.load_topics()}
-    assert loaded == {"autonomous-systems": False, "marine": True, "landmacht": True, "lucht-en-ruimte": True}
+    loaded = {t.slug: (t.active, t.division) for t in topics.load_topics()}
+    assert loaded == {"autonomous-systems": (False, "asds"), "marine": (True, "asds"),
+                      "landmacht": (True, "asds"), "lucht-en-ruimte": (True, "asds")}
 
 
 def test_migration_004_subscribes_current_readers_to_the_three_feeds():
@@ -96,6 +112,19 @@ def test_topic_feeds_are_added_and_must_be_unique(topic_dir):
 
     write(beta.feeds_path, FEEDS + "| Again | https://s.example/feed | |\n")
     with pytest.raises(ValueError, match="both feeds.md and topics/beta/feeds.md"):
+        feeds.load_all_feeds([alpha, beta], shared)
+
+
+def test_division_feeds_are_added_once(topic_dir):
+    shared = write(topic_dir / "feeds.md", FEEDS + "| S | https://s.example/feed | |\n")
+    write(topic_dir / "divisions" / "div" / "feeds.md", FEEDS + "| D | https://d.example/feed | |\n")
+    alpha, beta = Topic("alpha", "A", "A", division="div"), Topic("beta", "B", "B", division="div")
+    loaded = feeds.load_all_feeds([alpha, beta], shared)
+    assert [(f.url, f.topic) for f in loaded] == [("https://s.example/feed", None), ("https://d.example/feed", None)]
+    assert [f.url for f in feeds.load_all_feeds([Topic("gamma", "G", "G")], shared)] == ["https://s.example/feed"]
+
+    write(alpha.feeds_path, FEEDS + "| Again | https://d.example/feed | |\n")
+    with pytest.raises(ValueError, match="both divisions/div/feeds.md and topics/alpha/feeds.md"):
         feeds.load_all_feeds([alpha, beta], shared)
 
 
