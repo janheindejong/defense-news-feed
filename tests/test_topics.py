@@ -108,7 +108,8 @@ def test_real_topics_file_parses():
     assert loaded == {"autonomous-systems": (False, "asds"), "autonomous-systems-marine": (True, "asds"),
                       "autonomous-systems-landmacht": (True, "asds"), "autonomous-systems-luchtmacht": (True, "asds"),
                       "modelling-simulation": (True, "asds"), "navigation-pnt": (True, "asds"),
-                      "unmanned-systems-c2": (True, "asds")}
+                      "unmanned-systems-c2": (True, "asds"), "isr": (True, "asds"),
+                      "decision-support": (True, "asds"), "ai-for-defence": (True, "asds")}
 
 
 def test_migration_005_renames_slugs_and_keeps_subscriptions():

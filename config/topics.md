@@ -54,3 +54,6 @@ is kept inactive so its editions stay in the archive.
 | modelling-simulation | Modelling & Simulation | Modelling & Simulation | asds | yes |
 | navigation-pnt | Navigation & PNT | Navigation & PNT | asds | yes |
 | unmanned-systems-c2 | Unmanned Systems C2 | Unmanned Systems C2 | asds | yes |
+| isr | ISR | ISR | asds | yes |
+| decision-support | Decision Support | Decision Support | asds | yes |
+| ai-for-defence | AI for Defence | AI for Defence | asds | yes |
