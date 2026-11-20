@@ -5,7 +5,7 @@ context (config/divisions/asds/) in the triage and digest prompts of this topic.
 -->
 ## This topic: Modelling & Simulation
 
-This is a **subject topic**: it covers **modelling, simulation, wargaming and
+This topic covers **modelling, simulation, wargaming and
 synthetic environments for defence and security**, for all branches of the
 Dutch armed forces and for all domains. The link to unmanned and autonomous
 systems is welcome but not required. Read every article with one question in

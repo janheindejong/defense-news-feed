@@ -17,6 +17,8 @@ Core subjects:
   units and experiments.
 - Small drones used by ground forces: reconnaissance quadcopters, FPV drones,
   loitering munitions, and drone units and their training.
+- Long-range drone strikes from the ground: one-way attack drones and other
+  unmanned systems for deep strike, and how ground forces use them.
 - Counter-UAS for ground units: short-range air defence against drones,
   jamming, interceptor drones, and protection of troops, vehicles and camps.
 - Manned-unmanned teaming of vehicles and soldiers, and human-machine teaming
@@ -34,6 +36,9 @@ makers count as partners or competitors.
 
 Cross-domain news (EU funding, NATO, policy, TEVV, general Ukraine lessons)
 belongs in this topic when it concerns land use or is clearly relevant to the
-Army. News about naval or air systems without a land angle does not;
-counter-drone protection of air bases belongs in the Luchtmacht topic
-unless ground units are involved.
+Army. News about naval or air systems without a land angle does not, nor
+does counter-drone protection of air bases unless ground units are involved.
+
+General defence news without an unmanned or autonomy angle, for example about
+tanks, artillery or other conventional vehicles and weapons, is not relevant,
+unless unmanned systems are a significant part of the story.

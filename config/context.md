@@ -64,7 +64,9 @@ where one of them can offer something:
   surveillance, space propulsion, countering home-made explosives); explosions,
   terminal ballistics and munition effects; protection of vehicles, personnel
   and infrastructure; performance analysis of weapon systems (for example guns,
-  air-defence missiles, hit and kill probability).
+  air-defence missiles, hit and kill probability); and CBRN protection (detection, identification,
+  protective equipment, decontamination and medical countermeasures, with a
+  high-toxicity laboratory designated by the OPCW).
 - **Autonomous Systems & Decision Support (AS&DS):** intelligent autonomous
   systems (perception, planning, robust navigation, integration of unmanned
   systems in command and control, ship automation); intelligent imaging
@@ -81,10 +83,6 @@ where one of them can offer something:
   whole-of-society resilience, civil-military preparedness, protection of vital
   sectors); and strategic defence and security analysis (foresight, scenarios,
   strategy, organisational transformation, policy options).
-
-DSS also has a **CBRN protection** group (detection, identification,
-protective equipment, decontamination and medical countermeasures, with a
-high-toxicity laboratory designated by the OPCW).
 
 ## Markets
 
@@ -120,11 +118,6 @@ high-toxicity laboratory designated by the OPCW).
      investments, and NATO-wide standards. Not relevant: NATO experiments,
      trials and exercises, national exercises that carry a NATO label, a
      company testing its product "with NATO", speeches, and routine meetings.
-   - National programmes and procurement in other European countries,
-     especially neighbouring and partner nations (Germany, Belgium, the Nordics,
-     the UK, France, Poland, the Baltics), but only when they are concretely
-     about the topic's area. General agreements, cooperation announcements or
-     budgets of another country's MoD without that focus are not relevant.
    - European companies and research institutes that could be partners or
      competitors in consortia, such as other RTOs (Fraunhofer, FFI, FOI,
      ONERA, Dstl and similar), primes, mid-sized companies and start-ups, and

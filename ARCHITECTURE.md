@@ -199,6 +199,10 @@ unmanned feed searches, and differ only in their `context.md` and their extra
   topic's own, so what all topics (or a division's topics) share is defined
   once and each topic only adds its focus. Prompts come from the most specific
   layer that has them.
+- A layer knows only the layers above it: a topic never refers to other
+  topics, and a division's context never refers to its topics or kinds of
+  topics. A rule that holds for only some of a division's topics is repeated
+  in each of them, so topics can be added or removed independently.
 - The feed and topic files use a strict, parseable Markdown table, one row
   per entry, so non-developers can edit them safely.
 - Secrets (API key, SMTP credentials) live in `.env`, never in Markdown files.

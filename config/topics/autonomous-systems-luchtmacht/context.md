@@ -37,3 +37,7 @@ Cross-domain news (EU funding, NATO, policy, TEVV, general Ukraine lessons)
 belongs in this topic when it concerns air or space use or is clearly relevant
 to the Air and Space Force. News about naval or land systems without an air or
 space angle does not.
+
+General defence news without an unmanned or autonomy angle, for example about
+fighter aircraft, helicopters or other crewed aircraft, is not relevant, unless
+unmanned systems are a significant part of the story.

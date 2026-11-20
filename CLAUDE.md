@@ -42,9 +42,8 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
   `autonomous-systems-marine` etc.: the name, slugified). Three are per subject,
   across all services: **Modelling & Simulation** (`modelling-simulation`),
   **Navigation & PNT** (`navigation-pnt`) and **Unmanned Systems C2**
-  (`unmanned-systems-c2`). Rules for only one kind go in the matching section
-  of `config/divisions/asds/context.md`. The
-  original all-domain `autonomous-systems` is inactive (history only).
+  (`unmanned-systems-c2`). The original all-domain `autonomous-systems` is
+  inactive (history only).
 - Config has three layers (`app/topics.py`): **shared** `config/` = all of DSS
   (its divisions, markets; generic defence feeds only), **division**
   `config/divisions/<division>/` (optional per topic: the division's readers,
@@ -55,8 +54,14 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
   `config/prompts/`. There is one generic triage and digest prompt; a
   division's or topic's specifics go in its `context.md` (focus and scoring
   rules) and `tags.md` (the AS&DS topics have `config/divisions/asds/tags.md`).
-  `{{topic}}` is the topic's name, `{{tags}}` the tag list. Put things at the most general layer they hold for, never
-  repeat them in each topic.
+  `{{topic}}` is the topic's name, `{{tags}}` the tag list.
+- **A layer knows only the layers above it.** A topic never mentions other
+  topics, and a division's `context.md` never mentions its topics (or kinds of
+  topics): it holds only what is true for the whole division. Put a rule at the
+  most general layer it holds for entirely; a rule for only some of a
+  division's topics is repeated in each of those topics' `context.md`. This
+  keeps topics independent, so one can be added or removed without editing
+  the others.
 - Words: a **topic** (*onderwerp*) is a weekly digest; a **feed** is an RSS
   source (`feeds.md`). Use these in config, prompts and docs. (The reader site
   still calls a topic a *nieuwsfeed*.)

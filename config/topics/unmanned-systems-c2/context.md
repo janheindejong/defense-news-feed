@@ -5,7 +5,7 @@ context (config/divisions/asds/) in the triage and digest prompts of this topic.
 -->
 ## This topic: Unmanned Systems C2
 
-This is a **subject topic**: it covers **command and control (C2) software for
+This topic covers **command and control (C2) software for
 unmanned and autonomous systems**, for all branches of the Dutch armed forces
 and for all domains. Read every article with one question in mind: does this
 change how people plan, task, control and coordinate unmanned systems, alone,
@@ -40,4 +40,4 @@ other RTOs. Defence-tech companies count as partners or competitors.
 Relevant across the domains: drones in the air, at sea and on land all count,
 as long as the article says something about how they are controlled,
 coordinated or integrated. An article that is only about the vehicle itself
-(airframe, range, payload) belongs in the topics per branch, not here.
+(airframe, range, payload) is not relevant here.

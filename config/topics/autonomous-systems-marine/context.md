@@ -35,3 +35,7 @@ competitors.
 Cross-domain news (EU funding, NATO, policy, TEVV, general Ukraine lessons)
 belongs in this topic when it concerns maritime use or is clearly relevant to
 the Navy. News about land or air systems without a maritime angle does not.
+
+General defence news without an unmanned or autonomy angle, for example about
+frigates, submarines or other conventional ships, is not relevant, unless
+unmanned systems are a significant part of the story.

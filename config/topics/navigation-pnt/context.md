@@ -5,7 +5,7 @@ context (config/divisions/asds/) in the triage and digest prompts of this topic.
 -->
 ## This topic: Navigation & PNT
 
-This is a **subject topic**: it covers **positioning, navigation and timing
+This topic covers **positioning, navigation and timing
 (PNT) for defence and security**, for all branches of the Dutch armed forces
 and for all domains, with the **navigation of unmanned and autonomous systems
 in contested environments** at its core. Read every article with one question
