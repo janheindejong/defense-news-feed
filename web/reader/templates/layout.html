@@ -1,5 +1,12 @@
 {% extends "base.html" %}
+{% block header_end %}
+{# Opens the subscription pop-up; on a feed page that feed is ticked already. Without htmx it is a link to the page. #}
+<a class="subscribe-button" href="/abonneren{% if topic is defined and topic %}?nieuwsfeed={{ topic.slug }}{% endif %}"
+   hx-get="/abonneren{% if topic is defined and topic %}?nieuwsfeed={{ topic.slug }}{% endif %}"
+   hx-target="#subscribe-dialog" hx-swap="innerHTML">Abonneren</a>
+{% endblock %}
 {% block footer %}
+<dialog id="subscribe-dialog" aria-label="Abonneren"></dialog>
 <footer class="site-footer">
   {{ site_name }} · Automatisch samengesteld uit openbare nieuwsbronnen. Selectie en samenvattingen zijn gemaakt met AI;
   controleer details altijd in het originele artikel.

@@ -26,6 +26,8 @@ from web import common
 HERE = Path(__file__).resolve().parent
 SITE_NAME = "AI Nieuws Analist"
 NAV = [("/nieuwsfeeds", "Nieuwsfeeds"), ("/artikelen", "Artikelen")]
+# "Abonneren" opens an email to this address with the chosen feeds (mailto:, the site itself stores nothing).
+SUBSCRIBE_EMAIL = "janhein.dejong@tno.nl"
 
 templates = common.templates(HERE)
 app = FastAPI(title=SITE_NAME, docs_url=None, redoc_url=None, openapi_url=None)
@@ -36,7 +38,7 @@ get_db = common.connection(readonly=True)
 def page(request: Request, name: str, active: str, **context) -> HTMLResponse:
     return templates.TemplateResponse(request, name, {
         "site_name": SITE_NAME, "site_tag": None, "nav": NAV, "active": active, "lang": "nl",
-        "stylesheets": ["reader.css"], "home_url": "/nieuwsfeeds", **context})
+        "stylesheets": ["reader.css"], "scripts": ["reader.js"], "home_url": "/nieuwsfeeds", **context})
 
 
 # --- data -------------------------------------------------------------------------
@@ -129,6 +131,16 @@ def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
         return templates.TemplateResponse(request, "_article_results.html", context)
     options = common.filter_options(conn, f, lambda d: f"Laatste {d} dagen", "Alles")
     return page(request, "articles.html", "/artikelen", options=options, **context)
+
+
+@app.get("/abonneren", response_class=HTMLResponse)
+def subscribe(request: Request, nieuwsfeed: str = "", conn: sqlite3.Connection = Depends(get_db)):
+    """The feeds to choose from for a subscription request: the pop-up's content (htmx), else a page."""
+    context = {"groups": common.by_division(common.topics(conn)), "chosen": nieuwsfeed,
+               "subscribe_email": SUBSCRIBE_EMAIL, "site_name": SITE_NAME}
+    if request.headers.get("HX-Request") == "true":
+        return templates.TemplateResponse(request, "_subscribe.html", context)
+    return page(request, "subscribe.html", "", **context)
 
 
 # --- old URLs -----------------------------------------------------------------------

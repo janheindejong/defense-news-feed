@@ -8,6 +8,8 @@
 {% for sheet in stylesheets | default([]) %}<link rel="stylesheet" href="{{ url_for('static', path=sheet) }}">
 {% endfor %}
 <script src="{{ url_for('static', path='htmx.min.js') }}" defer></script>
+{% for script in scripts | default([]) %}<script src="{{ url_for('static', path=script) }}" defer></script>
+{% endfor %}
 </head>
 <body>
 <header class="topbar">
@@ -19,6 +21,7 @@
       <a href="{{ href }}" {% if active == href %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
+    {% block header_end %}{% endblock %}
   </div>
 </header>
 <main>

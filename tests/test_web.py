@@ -128,6 +128,20 @@ def test_feeds_and_topics_are_grouped_per_division(reader, admin, db):
     assert topics_page.index(">Electromagnetics<") < topics_page.index(">All of DSS<")
 
 
+def test_subscribe_popup_lists_active_feeds_and_mails_the_choice(reader, db):
+    assert 'hx-get="/abonneren"' in reader.get("/nieuwsfeeds").text
+    assert 'hx-get="/abonneren?nieuwsfeed=space"' in reader.get("/nieuwsfeeds/space").text  # this feed ticked
+
+    popup = reader.get("/abonneren?nieuwsfeed=space", headers=HTMX).text
+    assert "<html" not in popup and 'data-to="janhein.dejong@tno.nl"' in popup
+    assert 'value="Space" checked' in popup and 'value="Autonomous Systems" >' in popup
+    db.execute("UPDATE topics SET active = 0 WHERE id = 1")
+    db.commit()
+    page = reader.get("/abonneren").text  # without htmx: a normal page
+    assert "<html" in page and 'value="Space"' in page and 'value="Autonomous Systems"' not in page
+    assert reader.post("/abonneren").status_code == 405
+
+
 def test_old_digest_urls_redirect(reader, db):
     sent = add_digest(db, topic_id=2, status="sent")
     response = reader.get(f"/digests/{sent}", follow_redirects=False)

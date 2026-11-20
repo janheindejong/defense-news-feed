@@ -106,7 +106,10 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   and a sent digest an *editie*; don't use the word "digest" in its UI. It
   opens the database read-only (`db.connect(readonly=True)`), has no write
   routes, and must never show `full_text`, rejected or excluded articles, or
-  draft digests. Reader-only styles are in `web/static/reader.css`.
+  draft digests. Reader-only styles and script are in `web/static/reader.css`
+  and `reader.js`. Its "Abonneren" button only opens an email (`mailto:` to
+  `SUBSCRIBE_EMAIL` in `web/reader/app.py`) with the chosen feeds; the admin
+  adds the subscriber by hand.
 - The admin needs `ADMIN_USER` / `ADMIN_PASSWORD` in `.env` (503 without).
   Every write must be an HTMX request (`HX-Request` header, CSRF guard). Jobs
   started from the admin (`web/admin/jobs.py`) run `run_pipeline.py` under
