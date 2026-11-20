@@ -24,7 +24,21 @@ Google returns results that are years old.
 |------|-----|-------|
 | Defensie.nl | https://news.google.com/rss/search?q=site:defensie.nl+when:7d&hl=nl&gl=NL&ceid=NL:nl | Dutch MoD news; defensie.nl has no RSS feed |
 | Dutch Defence Press | https://feeds.feedburner.com/dutchdefencepress/DDPNL | Dutch defence news site; low volume |
+| Marineschepen.nl | https://news.google.com/rss/search?q=site:marineschepen.nl+when:7d&hl=nl&gl=NL&ceid=NL:nl | Dutch navy news (ships, programmes, rMCM, Damen); no RSS feed of its own; low volume |
 | Google News: TNO | https://news.google.com/rss/search?q=TNO+(defence+OR+defense+OR+military)+when:7d&hl=en-US&gl=US&ceid=US:en | TNO itself in the news |
+
+## Dutch business press
+
+Only FD's defence news (Dutch defence industry, budgets and procurement): a
+Google News search with Dutch defence keywords, because its own RSS feed would
+add hundreds of unrelated articles a week. General Dutch news outlets (NOS,
+NU.nl, NRC, de Volkskrant) are left out on purpose: the readers see their big
+stories anyway. FD is partly behind a paywall, so the full text of a selected
+article may not be extracted.
+
+| Name | URL | Notes |
+|------|-----|-------|
+| Het Financieele Dagblad | https://news.google.com/rss/search?q=site:fd.nl+(defensie+OR+krijgsmacht+OR+%22Koninklijke+Marine%22+OR+landmacht+OR+luchtmacht+OR+mariniers+OR+NAVO+OR+defensie-industrie+OR+drone+OR+drones)+when:7d&hl=nl&gl=NL&ceid=NL:nl | Defence industry and budgets; paywall |
 
 ## Europe, EU and NATO
 
