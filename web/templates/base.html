@@ -12,6 +12,7 @@
 <body>
 <header class="topbar">
   <div class="inner">
+    <img class="org-logo" src="{{ url_for('static', path='tno-logo.svg') }}" alt="TNO" width="71" height="24">
     <a class="brand" href="{{ home_url | default('/') }}">{{ site_name }}{% if site_tag %}<small>{{ site_tag }}</small>{% endif %}</a>
     <nav>
       {% for href, label in nav %}

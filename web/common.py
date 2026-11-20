@@ -130,8 +130,32 @@ def query_string(params: dict, **changes) -> str:
 # --- topics -------------------------------------------------------------------
 
 def topics(conn: sqlite3.Connection, include_inactive: bool = False) -> list[sqlite3.Row]:
-    where = "" if include_inactive else "WHERE active = 1"
-    return conn.execute(f"SELECT id, slug, name, subject, active FROM topics {where} ORDER BY id").fetchall()
+    """Topics grouped per division (in the order of divisions.md), topics for all of DSS last.
+
+    division / division_name are NULL for a topic for all of DSS.
+    """
+    where = "" if include_inactive else "WHERE t.active = 1"
+    return conn.execute(
+        f"""
+        SELECT t.id, t.slug, t.name, t.subject, t.active, t.division, d.name AS division_name
+        FROM topics t LEFT JOIN divisions d ON d.slug = t.division {where}
+        ORDER BY d.position IS NULL, d.position, t.id
+        """
+    ).fetchall()
+
+
+def by_division(items: list, topic=lambda item: item) -> list[dict]:
+    """Split items (in common.topics order) into groups per division: [{"name", "items"}].
+
+    topic: how to get the topic row of an item. The name of a group for all of DSS is None.
+    """
+    groups: list[dict] = []
+    for item in items:
+        row = topic(item)
+        if not groups or groups[-1]["division"] != row["division"]:
+            groups.append({"division": row["division"], "name": row["division_name"], "items": []})
+        groups[-1]["items"].append(item)
+    return groups
 
 
 def topic_tags(slug: str) -> list[str]:

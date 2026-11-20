@@ -237,7 +237,7 @@ def set_override(request: Request, article_id: int, topic_id: int = Form(...), v
 
 @app.get("/topics", response_class=HTMLResponse)
 def topic_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
-    return page(request, "topics.html", "/topics", topics=common.topics(conn, include_inactive=True))
+    return page(request, "topics.html", "/topics", groups=common.by_division(common.topics(conn, include_inactive=True)))
 
 
 @app.get("/topics/{slug}", response_class=HTMLResponse)

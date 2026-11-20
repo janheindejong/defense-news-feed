@@ -1,5 +1,5 @@
 [Unit]
-Description=Defense news: reader site (TNO AI Nieuws Analist) on port 8000
+Description=Defense news: reader site (AI Nieuws Analist) on port 8000
 Wants=network-online.target
 After=network-online.target
 

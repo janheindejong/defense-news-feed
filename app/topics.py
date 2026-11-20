@@ -1,9 +1,12 @@
 """Topics: one weekly digest each, defined in config/topics.md and config/topics/<slug>/.
 
+Divisions (config/divisions.md) are the TNO DSS divisions; a topic belongs to
+one of them or to none. The front-ends group the topics per division.
+
 Configuration has three layers, from general to specific:
 1. shared (config/): TNO Defence, Safety & Security as a whole;
-2. division (config/divisions/<slug>/, optional per topic): the DSS division
-   whose business developers read the topic;
+2. division (config/divisions/<slug>/, optional, also when the topic has a
+   division): the DSS division whose business developers read the topic;
 3. topic (config/topics/<slug>/): the topic's own focus.
 
 - context: the context.md of every layer, general first (the division's is optional).
@@ -23,10 +26,17 @@ from app.feeds import table_rows
 
 TOPICS_PATH = llm.CONFIG_DIR / "topics.md"
 TOPICS_DIR = llm.CONFIG_DIR / "topics"
+DIVISIONS_PATH = llm.CONFIG_DIR / "divisions.md"
 DIVISIONS_DIR = llm.CONFIG_DIR / "divisions"
 SHARED_CONTEXT = llm.CONFIG_DIR / "context.md"
 PROMPTS = ("triage", "digest", "tags")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+
+
+@dataclass(frozen=True)
+class Division:
+    slug: str
+    name: str
 
 
 @dataclass(frozen=True)
@@ -36,7 +46,7 @@ class Topic:
     subject: str
     active: bool = True
     id: int | None = None  # set once synced with the database
-    division: str = ""  # slug of a directory in config/divisions/, or "" for none
+    division: str = ""  # slug from config/divisions.md, or "" for a topic for all of DSS
 
     @property
     def dir(self) -> Path:
@@ -44,10 +54,12 @@ class Topic:
 
     @property
     def division_dir(self) -> Path | None:
-        return DIVISIONS_DIR / self.division if self.division else None
+        """The division's config directory, if the topic has a division and the directory exists."""
+        path = DIVISIONS_DIR / self.division if self.division else None
+        return path if path is not None and path.is_dir() else None
 
     def layers(self) -> list[Path]:
-        """The division's and the topic's directories, general first."""
+        """The division's (if any) and the topic's directories, general first."""
         return [d for d in (self.division_dir, self.dir) if d is not None]
 
     @property
@@ -76,8 +88,28 @@ class Topic:
         return llm.render_file(self.prompt_path(name), **(defaults | values))
 
 
-def load_topics(path: Path = TOPICS_PATH) -> list[Topic]:
-    """Read config/topics.md (| Slug | Name | Subject | Division | Active |), active and inactive."""
+def load_divisions(path: Path | None = None) -> list[Division]:
+    """Read config/divisions.md (| Slug | Name |), in table order."""
+    path = path or DIVISIONS_PATH
+    divisions: list[Division] = []
+    for lineno, (slug, name) in table_rows(path, 2):
+        where = f"{path.name}:{lineno}"
+        if not SLUG.match(slug):
+            raise ValueError(f"{where}: slug {slug!r} must be lowercase letters, digits and dashes")
+        if any(d.slug == slug for d in divisions):
+            raise ValueError(f"{where}: duplicate slug {slug}")
+        if not name:
+            raise ValueError(f"{where}: needs a name")
+        divisions.append(Division(slug, name))
+    return divisions
+
+
+def load_topics(path: Path = TOPICS_PATH, divisions: list[Division] | None = None) -> list[Topic]:
+    """Read config/topics.md (| Slug | Name | Subject | Division | Active |), active and inactive.
+
+    divisions: the known divisions (default: config/divisions.md).
+    """
+    known = {d.slug for d in (load_divisions() if divisions is None else divisions)}
     topics: list[Topic] = []
     for lineno, (slug, name, subject, division, active) in table_rows(path, 5):
         where = f"{path.name}:{lineno}"
@@ -89,12 +121,10 @@ def load_topics(path: Path = TOPICS_PATH) -> list[Topic]:
             raise ValueError(f"{where}: needs a name and a subject")
         if active.lower() not in ("yes", "no"):
             raise ValueError(f"{where}: Active must be 'yes' or 'no'")
-        if division and not SLUG.match(division):
-            raise ValueError(f"{where}: division {division!r} must be lowercase letters, digits and dashes")
+        if division and division not in known:
+            raise ValueError(f"{where}: division {division!r} is not in divisions.md")
         topic = Topic(slug, name, subject, active.lower() == "yes", division=division)
         if topic.active:
-            if topic.division_dir and not topic.division_dir.is_dir():
-                raise ValueError(f"{where}: missing directory config/divisions/{division}/")
             if not (topic.dir / "context.md").exists():
                 raise ValueError(f"{where}: missing config/topics/{slug}/context.md")
             for name in PROMPTS:
@@ -107,17 +137,29 @@ def load_topics(path: Path = TOPICS_PATH) -> list[Topic]:
     return topics
 
 
-def sync_topics(conn: sqlite3.Connection, topics: list[Topic]) -> None:
-    """Make the topics table match topics.md. Topics are never deleted, only deactivated."""
+def sync_topics(conn: sqlite3.Connection, topics: list[Topic], divisions: list[Division] | None = None) -> None:
+    """Make the divisions and topics tables match divisions.md and topics.md.
+
+    Neither is ever deleted: topics are deactivated, divisions only keep their last name and order.
+    """
+    divisions = load_divisions() if divisions is None else divisions
     with conn:
+        for position, division in enumerate(divisions, start=1):
+            conn.execute(
+                """
+                INSERT INTO divisions (slug, name, position) VALUES (?, ?, ?)
+                ON CONFLICT (slug) DO UPDATE SET name = excluded.name, position = excluded.position
+                """,
+                (division.slug, division.name, position),
+            )
         for topic in topics:
             conn.execute(
                 """
-                INSERT INTO topics (slug, name, subject, active) VALUES (?, ?, ?, ?)
+                INSERT INTO topics (slug, name, subject, active, division) VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (slug) DO UPDATE SET name = excluded.name, subject = excluded.subject,
-                                                 active = excluded.active
+                                                 active = excluded.active, division = excluded.division
                 """,
-                (topic.slug, topic.name, topic.subject, int(topic.active)),
+                (topic.slug, topic.name, topic.subject, int(topic.active), topic.division or None),
             )
         slugs = [t.slug for t in topics]
         conn.execute(f"UPDATE topics SET active = 0 WHERE slug NOT IN ({','.join('?' * len(slugs))})", slugs)

@@ -2,12 +2,15 @@
 {% block title %}Topics{% endblock %}
 {% block content %}
 <h1>Topics</h1>
-<p class="small muted">Topics are defined in <code>config/topics.md</code> and <code>config/topics/&lt;slug&gt;/</code>; edit them there. Changes apply from the next pipeline run.</p>
+<p class="small muted">Topics are defined in <code>config/topics.md</code> and <code>config/topics/&lt;slug&gt;/</code>; edit them there. Divisions are in <code>config/divisions.md</code>. Changes apply from the next pipeline run.</p>
 <div class="table-wrap"><table>
   <tr><th>Topic</th><th>Slug</th><th>Email subject</th><th>Active</th></tr>
-  {% for t in topics %}
+  {% for group in groups %}
+  <tr class="group"><th colspan="4">{{ group.name or "All of DSS" }}</th></tr>
+  {% for t in group["items"] %}
   <tr><td><a href="/topics/{{ t.slug }}">{{ t.name }}</a></td><td><code>{{ t.slug }}</code></td><td>{{ t.subject }}</td>
       <td>{% if t.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %}</td></tr>
+  {% endfor %}
   {% endfor %}
 </table></div>
 {% endblock %}

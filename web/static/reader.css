@@ -1,16 +1,6 @@
 /* Reader site only, on top of style.css. */
 
 .brand { font-size: 1.05rem; letter-spacing: -.01em; }
-.brand::before {
-  content: "";
-  display: inline-block;
-  width: .7rem;
-  height: .7rem;
-  margin-right: .55rem;
-  border-radius: 3px;
-  background: var(--accent);
-  flex: none;
-}
 
 /* Feed cards: the whole card is the link. */
 .feed-grid {

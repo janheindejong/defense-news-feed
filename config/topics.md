@@ -15,8 +15,8 @@ article. The pipeline reads every table row below
 - **Subject**: start of the email subject, followed by the week number and the
   headline, e.g. "Autonomous Systems Digest, week 47: …".
 - **Division**: the TNO DSS division whose business developers read the topic:
-  a directory under `config/divisions/`. Leave it empty for a topic for all of
-  DSS.
+  a slug from `divisions.md`. Leave it empty for a topic for all of DSS. The
+  front-ends show the topics grouped per division.
 - **Active**: `yes` or `no`. An inactive topic is not scored, written or sent;
   its history is kept.
 
@@ -25,8 +25,9 @@ Configuration has three layers, from general to specific:
 1. **Shared** (`config/`): TNO Defence, Safety & Security as a whole.
    `context.md` (DSS, its divisions, markets), `prompts/triage.md` and
    `prompts/digest.md`, and `feeds.md` with generic defence news feeds.
-2. **Division** (`config/divisions/<division>/`, optional): the readers,
-   capabilities and focus of one DSS division, shared by its topics.
+2. **Division** (`config/divisions/<division>/`, optional even when the topic
+   has a division): the readers, capabilities and focus of one DSS division,
+   shared by its topics.
 3. **Topic** (`config/topics/<slug>/`): the topic's own focus.
 
 Each division and topic directory can contain:

@@ -114,8 +114,14 @@ once if any topic selected it, and may appear in the digests of several topics.
 
 ## Data model (SQLite)
 
+**divisions**
+- `slug` (primary key), `name`, `position` (order in `config/divisions.md`)
+- Synced from `config/divisions.md`; never deleted. The front-ends group the
+  topics per division, in this order.
+
 **topics**
 - `id`, `slug` (unique), `name`, `subject`, `active`
+- `division`: slug in `divisions`, or NULL for a topic for all of DSS
 - Synced from `config/topics.md`, keyed by slug.
 
 **sources**
@@ -165,8 +171,9 @@ once if any topic selected it, and may appear in the digests of several topics.
 config/
   feeds.md                  # shared, generic defence feeds: name, URL, notes
   topics.md                 # one row per topic: slug, name, email subject, division, active
+  divisions.md              # one row per DSS division: slug, name (headings in the front-ends)
   context.md                # shared context: TNO DSS, its divisions, markets
-  divisions/<division>/     # optional layer shared by a division's topics
+  divisions/<division>/     # optional layer shared by a division's topics (even when it is listed)
     context.md              # the division's readers, capabilities and focus
     tags.md                 # optional: the division's triage tag list
     triage.md, digest.md    # optional: replace the shared prompts (rarely needed)
@@ -213,7 +220,7 @@ Two separate FastAPI + Jinja + HTMX apps in `web/`, so access to each can be
 managed separately. They share `web/common.py` (database access, filters,
 templates, `web/static/`). Neither calls the AI or sends email itself.
 
-**Reader site** "TNO AI Nieuws Analist" (`web/reader`, Dutch, no login,
+**Reader site** "AI Nieuws Analist" (`web/reader`, Dutch, no login,
 database opened read-only). Readers see a topic as a *nieuwsfeed* and each
 sent digest as an *editie*; the word "digest" isn't used there.
 

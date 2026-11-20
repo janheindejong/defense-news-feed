@@ -35,7 +35,11 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 
 ## Topics
 
-- `config/topics.md` lists the topics (slug, name, email subject, division, active).
+- `config/topics.md` lists the topics (slug, name, email subject, division, active);
+  `config/divisions.md` the DSS divisions (slug, name). A topic's division must
+  be listed there (or empty, for all of DSS); both are synced to the database
+  (`divisions`, `topics.division`), and both front-ends group the topics per
+  division in that file's order.
   All active topics are for the same BD team (division `asds`), each with its
   own extra `feeds.md`. Three are per armed service: **Autonomous Systems -
   Marine**, **- Landmacht** and **- Luchtmacht** (slugs
@@ -46,7 +50,7 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
   inactive (history only).
 - Config has three layers (`app/topics.py`): **shared** `config/` = all of DSS
   (its divisions, markets; generic defence feeds only), **division**
-  `config/divisions/<division>/` (optional per topic: the division's readers,
+  `config/divisions/<division>/` (optional, even for a listed division: its readers,
   capabilities, focus) and **topic** `config/topics/<slug>/`.
   `{{context}}` = the `context.md` of each layer, general first (the topic's is
   required). Triage, digest and the triage tag list use the most specific
@@ -98,7 +102,7 @@ in `web/static/`). On the Pi they run as the services `defense-news-reader`
 DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run against a copy
 ```
 
-- The reader ("TNO AI Nieuws Analist", Dutch) calls a topic a *nieuwsfeed*
+- The reader ("AI Nieuws Analist", Dutch) calls a topic a *nieuwsfeed*
   and a sent digest an *editie*; don't use the word "digest" in its UI. It
   opens the database read-only (`db.connect(readonly=True)`), has no write
   routes, and must never show `full_text`, rejected or excluded articles, or

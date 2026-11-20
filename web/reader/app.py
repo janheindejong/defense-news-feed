@@ -24,7 +24,7 @@ from app.digest import format_period
 from web import common
 
 HERE = Path(__file__).resolve().parent
-SITE_NAME = "TNO AI Nieuws Analist"
+SITE_NAME = "AI Nieuws Analist"
 NAV = [("/nieuwsfeeds", "Nieuwsfeeds"), ("/artikelen", "Artikelen")]
 
 templates = common.templates(HERE)
@@ -64,12 +64,12 @@ def editions(conn: sqlite3.Connection, topic_id: int) -> list[dict]:
 
 
 def feeds(conn: sqlite3.Connection) -> list[dict]:
-    """Every active feed with its latest edition and number of editions."""
+    """Every active feed with its latest edition and number of editions, grouped per division."""
     result = []
     for t in common.topics(conn):
         items = editions(conn, t["id"])
         result.append({"topic": t, "latest": items[0] if items else None, "count": len(items)})
-    return result
+    return common.by_division(result, topic=lambda item: item["topic"])
 
 
 def feed_or_404(conn: sqlite3.Connection, slug: str) -> sqlite3.Row:
@@ -90,7 +90,7 @@ def home():
 
 @app.get("/nieuwsfeeds", response_class=HTMLResponse)
 def feed_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
-    return page(request, "feeds.html", "/nieuwsfeeds", feeds=feeds(conn))
+    return page(request, "feeds.html", "/nieuwsfeeds", groups=feeds(conn))
 
 
 @app.get("/nieuwsfeeds/{slug}", response_class=HTMLResponse)

@@ -5,12 +5,15 @@ from app.topics import Topic
 from tests.conftest import apply_schema
 
 HEADER = "| Slug | Name | Subject | Division | Active |\n|---|---|---|---|---|\n"
+DIVISIONS_HEADER = "| Slug | Name |\n|---|---|\n"
 
 
 @pytest.fixture
 def topic_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(topics, "TOPICS_DIR", tmp_path / "topics")
     monkeypatch.setattr(topics, "DIVISIONS_DIR", tmp_path / "divisions")
+    monkeypatch.setattr(topics, "DIVISIONS_PATH", tmp_path / "divisions.md")
+    (tmp_path / "divisions.md").write_text(DIVISIONS_HEADER + "| div | Division |\n| nodir | No Directory |\n")
     (tmp_path / "divisions" / "div").mkdir(parents=True)
     (tmp_path / "divisions" / "div" / "context.md").write_text("<!-- note -->div context")
     (tmp_path / "divisions" / "div" / "triage.md").write_text("div triage")
@@ -63,9 +66,9 @@ def test_load_topics(topic_dir):
         ("| gamma | G | G |  | yes |\n", "missing config/topics/gamma/context.md"),
         ("| gamma | G | G |  | no |\n| alpha | A | A |  | yes |\n", None),  # inactive: files not needed
         ("| alpha | A | A |  | no |\n", "no active topics"),
-        ("| alpha | A | A | nope | yes |\n", "missing directory config/divisions/nope/"),
-        ("| alpha | A | A | Div | yes |\n", "division 'Div' must be lowercase"),
+        ("| alpha | A | A | nope | yes |\n", "division 'nope' is not in divisions.md"),
         ("| alpha | A | A | div | yes |\n", None),
+        ("| alpha | A | A | nodir | yes |\n", None),  # a division's directory is optional
     ],
 )
 def test_load_topics_rejects_bad_rows(topic_dir, rows, message):
@@ -75,6 +78,29 @@ def test_load_topics_rejects_bad_rows(topic_dir, rows, message):
         return
     with pytest.raises(ValueError, match=message):
         topics.load_topics(path)
+
+
+def test_division_without_directory_has_no_layer(topic_dir):
+    assert Topic("beta", "B", "B", division="nodir").layers() == [topic_dir / "topics" / "beta"]
+
+
+@pytest.mark.parametrize(
+    "rows, message",
+    [
+        ("| Div | D |\n", "lowercase"),
+        ("| div | D |\n| div | E |\n", "duplicate"),
+        ("| div |  |\n", "needs a name"),
+    ],
+)
+def test_load_divisions_rejects_bad_rows(topic_dir, rows, message):
+    with pytest.raises(ValueError, match=message):
+        topics.load_divisions(write(topic_dir / "bad.md", DIVISIONS_HEADER + rows))
+
+
+def test_real_divisions_file_parses():
+    divisions = topics.load_divisions()
+    assert [d.slug for d in divisions] == ["emo", "auw", "pmw", "asds", "hoe"]
+    assert divisions[3].name == "Autonomous Systems & Decision Support"
 
 
 def test_real_topics_file_parses():
@@ -152,6 +178,27 @@ def test_sync_topics_deactivates_removed(conn):
     topics.sync_topics(conn, [Topic("autonomous-systems", "AS", "AS Digest"), Topic("new", "New", "New Digest")])
     rows = {r["slug"]: (r["name"], r["active"]) for r in conn.execute("SELECT * FROM topics")}
     assert rows == {"autonomous-systems": ("AS", 1), "space": ("Space", 0), "new": ("New", 1)}
+
+
+def test_sync_topics_stores_divisions_and_their_order(conn):
+    divisions = [topics.Division("b", "Bravo"), topics.Division("asds", "AS&DS")]
+    topics.sync_topics(conn, [Topic("autonomous-systems", "AS", "AS", division="b"), Topic("new", "New", "New")],
+                       divisions)
+    assert [tuple(r) for r in conn.execute("SELECT slug, name, position FROM divisions ORDER BY position")] == [
+        ("b", "Bravo", 1), ("asds", "AS&DS", 2)]
+    rows = dict(conn.execute("SELECT slug, division FROM topics").fetchall())
+    assert rows["autonomous-systems"] == "b" and rows["new"] is None
+
+
+def test_migration_006_puts_existing_topics_in_asds():
+    import sqlite3
+    db = sqlite3.connect(":memory:")
+    apply_schema(db, up_to=5)
+    db.executescript((topics.llm.CONFIG_DIR.parent / "db" / "006_divisions.sql").read_text())
+    assert set(r[0] for r in db.execute("SELECT division FROM topics")) == {"asds"}
+    assert db.execute("SELECT name FROM divisions WHERE slug = 'asds'").fetchone()[0] == \
+        next(d.name for d in topics.load_divisions() if d.slug == "asds")
+    assert db.execute("PRAGMA user_version").fetchone()[0] == 6
 
 
 def test_migration_003_moves_scores_to_topic_one():

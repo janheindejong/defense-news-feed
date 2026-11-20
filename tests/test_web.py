@@ -96,8 +96,9 @@ def test_reader_feed_pages(reader, db):
     db.commit()
     assert reader.get("/", follow_redirects=False).headers["location"] == "/nieuwsfeeds"
     overview = reader.get("/nieuwsfeeds").text
-    assert 'href="/nieuwsfeeds/space"' in overview and "TNO AI Nieuws Analist" in overview
+    assert 'href="/nieuwsfeeds/space"' in overview and "AI Nieuws Analist" in overview
     assert ">Overzicht<" not in overview
+    assert "<h2>Autonomous Systems &amp; Decision Support</h2>" in overview  # grouped per division
     feed = reader.get("/nieuwsfeeds/space").text
     assert f'href="/nieuwsfeeds/space/{second}" class="current"' in feed  # newest edition shown
     assert f'/nieuwsfeeds/space/{first}">Oudere editie' in feed
@@ -110,6 +111,21 @@ def test_inactive_feed_is_hidden_but_its_editions_stay_reachable(reader, db):
     db.commit()
     assert 'href="/nieuwsfeeds/autonomous-systems"' not in reader.get("/nieuwsfeeds").text
     assert reader.get(f"/nieuwsfeeds/autonomous-systems/{sent}").status_code == 200
+
+
+def test_feeds_and_topics_are_grouped_per_division(reader, admin, db):
+    # Topic 1 is in asds (from the migration); topic 2 becomes a topic for all of DSS, listed last.
+    db.execute("INSERT INTO divisions (slug, name, position) VALUES ('emo', 'Electromagnetics', 1)")
+    db.execute("UPDATE topics SET division = NULL WHERE id = 2")
+    db.execute("INSERT INTO topics (slug, name, subject, division) VALUES ('radar', 'Radar', 'Radar', 'emo')")
+    db.commit()
+    html = reader.get("/nieuwsfeeds").text
+    order = [html.index(s) for s in ("<h2>Electromagnetics</h2>", "/nieuwsfeeds/radar",
+                                     "<h2>Autonomous Systems &amp; Decision Support</h2>",
+                                     "/nieuwsfeeds/autonomous-systems", "<h2>Alle divisies</h2>", "/nieuwsfeeds/space")]
+    assert order == sorted(order)
+    topics_page = admin.get("/topics").text
+    assert topics_page.index(">Electromagnetics<") < topics_page.index(">All of DSS<")
 
 
 def test_old_digest_urls_redirect(reader, db):
