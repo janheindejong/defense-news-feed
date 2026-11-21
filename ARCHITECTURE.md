@@ -229,7 +229,7 @@ managed separately. They share `web/common.py` (database access, filters,
 templates, `web/static/`). Neither calls the AI or sends email itself.
 
 **Reader site** "AI Nieuws Analist" (`web/reader`, Dutch, no login,
-database opened read-only). Readers see a topic as a *nieuwsbrief* and each
+`news.db` opened read-only; its only write is a vote, into `votes.db`). Readers see a topic as a *nieuwsbrief* and each
 sent digest as an *editie*; the word "digest" isn't used there.
 
 1. **Nieuwsbrieven** (`/nieuwsfeeds`, a name kept from before; `/` redirects here): a card per feed
@@ -243,6 +243,15 @@ sent digest as an *editie*; the word "digest" isn't used there.
    call; `digests.articles_read`, estimated for editions from before that
    column) and news sources (distinct sites, using the publisher in the title
    for unresolved Google News links).
+   After each top story and short item is a like button (thumbs up, no thumbs
+   down) with the number of readers who liked it (`app/votes.py`).
+   Votes are anonymous (a random id in a `lezer` cookie, one vote per browser
+   per article per topic, changeable) and go to a separate `data/votes.db`
+   (schema in `db/votes/`), so the public site never needs write access to
+   `news.db`. Liking is only on the site; the email has no like links. The
+   admin's **Votes** page sets the
+   votes against the triage tags of the voted articles (and how often each
+   tag was in an edition), to learn which kinds of news readers like.
 2. **Artikelen** (`/artikelen`): articles chosen by at least one topic, filterable by topic,
    tag, source, period, minimum score and title. Shows title, source, date,
    our summary, topic scores and tags, and links to the publisher. Never the
@@ -262,8 +271,8 @@ password `ADMIN_PASSWORD` from `.env`; the session cookie is signed with it):
    overrides.
 3. **Topics:** the topic's context, prompts, tags and extra feeds, read-only
    (edit the files in `config/`).
-4. **Feeds**, **Digests** (with the email as sent and per-recipient sends) and
-   **Recipients** (add, rename, (de)activate, subscriptions per topic).
+4. **Feeds**, **Digests** (with the email as sent and per-recipient sends),
+   **Votes** (readers' votes per tag and per article) and **Recipients** (add, rename, (de)activate, subscriptions per topic).
 
 Every write in the admin site is an HTMX request, and the app rejects writes
 without the `HX-Request` header, so other sites can't use the browser's saved
@@ -281,16 +290,18 @@ defense-news/
     extract.py
     summarize.py
     mailer.py
+    votes.py           # readers' likes (thumbs up, data/votes.db)
     llm.py             # Claude client, prompt loading/templating, JSON parsing + retries
     pipeline.py        # orchestrates the stages — the "simple script"
   web/
     common.py          # shared: DB access, article filters, Jinja setup
-    reader/app.py      # reader site (Dutch, read-only) + templates/
+    reader/app.py      # reader site (Dutch, read-only but for votes) + templates/
     admin/app.py       # admin site (password login) + jobs.py + templates/
     templates/         # shared base layout and macros
     static/            # style.css, htmx.min.js (vendored)
   db/
-    001_init.sql ...   # numbered schema files
+    001_init.sql ...   # numbered schema files of news.db
+    votes/             # schema files of votes.db
     migrate.sh         # applies pending schema files with the sqlite3 tool
   deploy/
     install.sh         # install/update on the Raspberry Pi (see deploy/README.md)
@@ -375,7 +386,7 @@ API; the AI runs at Anthropic, so a Pi 4 or 5 has plenty of power.
   (e.g. `http://raspberrypi.local:8000`). For access from outside, use
   Tailscale rather than opening a port on your router.
 - **SD-card wear and backups:** use a decent SD card or, better, a USB SSD.
-  Back up `news.db` weekly (`sqlite3 news.db ".backup ..."`) to another machine
+  Back up `news.db` (and `votes.db`) weekly (`sqlite3 news.db ".backup ..."`) to another machine
   or cloud storage.
 - **Logs:** write to `journald` (systemd) or rotating log files, so they can't
   fill the disk.

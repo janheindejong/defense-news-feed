@@ -3,7 +3,8 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import add_article, add_digest, add_recipient, add_score, apply_schema, two_test_topics
+from tests.conftest import (add_article, add_digest, add_recipient, add_score, apply_schema, apply_votes_schema,
+                            two_test_topics)
 from web.admin import app as admin_module
 from web import common
 from web.admin import jobs
@@ -37,10 +38,47 @@ def db(tmp_path, monkeypatch):
                  "summary = 'A summary.'")
     conn.commit()
 
+    votes_conn = sqlite3.connect(tmp_path / "votes.db")
+    apply_votes_schema(votes_conn)
+    votes_conn.close()
+
     monkeypatch.setenv("DEFENSE_NEWS_DB", str(path))
     monkeypatch.setenv("ADMIN_PASSWORD", "secret")
     yield conn
     conn.close()
+
+
+def stored_votes(tmp_db_conn) -> list[tuple]:
+    path = common.db_path().with_name("votes.db")
+    with sqlite3.connect(path) as votes_conn:
+        return votes_conn.execute("SELECT article_id, topic_id, digest_id, vote, via FROM votes").fetchall()
+
+
+EDITION_BODY = """# Kop
+
+Inleiding met [een link](https://example.com/1) in de tekst.
+
+## Belangrijkste nieuws
+
+**[Drone story](https://example.com/1).** Wat er gebeurde.
+
+> **Waarom mogelijk relevant:** Daarom.
+
+## Kort
+
+- **[Space story](https://example.com/4?a=1&b=2)**: een zin. *(Test feed)*
+- **[Niet in de editie](https://other.example/9)**: een zin."""
+
+
+def edition_with_votes(db, status="sent") -> int:
+    """A sent edition of topic 1 with article 1 as top story and article 4 as short item."""
+    db.execute("UPDATE articles SET url = 'https://example.com/4?a=1&b=2' WHERE id = 4")
+    digest_id = add_digest(db, topic_id=1, status=status)
+    db.execute("UPDATE digests SET body_md = ? WHERE id = ?", (EDITION_BODY, digest_id))
+    db.executemany("INSERT INTO digest_articles (digest_id, article_id, position) VALUES (?, ?, ?)",
+                   [(digest_id, 1, 1), (digest_id, 4, 2)])
+    db.commit()
+    return digest_id
 
 
 @pytest.fixture
@@ -209,6 +247,85 @@ def test_reader_has_no_writes_and_opens_read_only(reader, db):
     with pytest.raises(sqlite3.OperationalError, match="readonly"):
         conn.execute("DELETE FROM articles")
     conn.close()
+
+
+# --- votes -----------------------------------------------------------------------
+
+def test_edition_has_like_buttons_after_stories_and_items(reader, db):
+    edition = edition_with_votes(db)
+    html = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text
+    assert html.count('class="vote"') == 2  # top story and the short item; not the lead, not an unknown link
+    story = html.split("<strong><a href=\"https://example.com/1\"")[1].split("</p>")[0]
+    assert 'id="stem-1"' in story
+    item = html.split("Space story")[1].split("</li>")[0]
+    assert 'id="stem-4"' in item and f'"editie": {edition}' in item
+    assert '"waarde": "op"' in item and 'aria-pressed="false"' in item
+    assert "vote-count" not in item and "neer" not in html  # no likes yet, and no thumbs down
+
+
+def test_liking_stores_it_counts_it_and_remembers_the_voter(reader, db):
+    edition = edition_with_votes(db)
+    like = {"editie": edition, "artikel": 4, "waarde": "op"}
+    response = reader.post("/stem", data=like, headers=HTMX)
+    assert response.status_code == 200
+    assert 'aria-pressed="true"' in response.text and '"waarde": "geen"' in response.text  # pressing again withdraws
+    assert '<span class="vote-count" aria-hidden="true">1</span>' in response.text
+    voter = response.cookies.get("lezer")
+    assert voter and len(voter) >= 16
+    assert stored_votes(db) == [(4, 1, edition, 1, "site")]
+
+    # Another browser likes it too: both see the total, only the first as their own like.
+    other = TestClient(reader_app)
+    assert 'vote-count" aria-hidden="true">2</span>' in other.post("/stem", data=like, headers=HTMX).text
+    page = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text.split('id="stem-4"')[1].split("</span>\n</span>")[0]
+    assert 'aria-pressed="true"' in page and ">2</span>" in page and "2 keer gegeven" in page
+
+    reader.post("/stem", data=like | {"waarde": "geen"}, headers=HTMX)
+    assert len(stored_votes(db)) == 1
+    page = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text.split('id="stem-4"')[1]
+    assert 'aria-pressed="false"' in page.split("</button>")[0] and ">1</span>" in page.split("</button>")[0]
+    assert reader.post("/stem", data=like | {"waarde": "neer"}, headers=HTMX).status_code == 400
+
+
+def test_voting_is_checked(reader, db):
+    edition = edition_with_votes(db)
+    vote = {"editie": edition, "artikel": 1, "waarde": "op"}
+    assert reader.post("/stem", data=vote).status_code == 403  # not from the page (no HX-Request)
+    assert reader.post("/stem", data=vote | {"waarde": "super"}, headers=HTMX).status_code == 400
+    assert reader.post("/stem", data=vote | {"artikel": 3}, headers=HTMX).status_code == 404  # not in it
+    draft = edition_with_votes(db, status="draft")
+    assert reader.post("/stem", data=vote | {"editie": draft}, headers=HTMX).status_code == 404
+    reader.cookies.set("lezer", "bad cookie!")
+    assert reader.post("/stem", data=vote, headers=HTMX).cookies.get("lezer") != "bad cookie!"
+    assert stored_votes(db) == [(1, 1, edition, 1, "site")]
+
+
+def test_without_votes_db_editions_show_without_buttons(reader, db):
+    edition = edition_with_votes(db)
+    common.db_path().with_name("votes.db").unlink()
+    html = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text
+    assert "Drone story" in html and 'class="vote"' not in html
+    vote = {"editie": edition, "artikel": 1, "waarde": "op"}
+    assert reader.post("/stem", data=vote, headers=HTMX).status_code == 503
+
+
+def test_admin_votes_page_counts_votes_per_tag(admin, reader, db):
+    edition = edition_with_votes(db)
+    for client, article, value in ((reader, 1, "op"), (TestClient(reader_app), 1, "op"), (reader, 4, "op")):
+        client.post("/stem", data={"editie": edition, "artikel": article, "waarde": value}, headers=HTMX)
+    from app import votes
+    votes.attach(db, common.db_path())
+    rows = {r["tag"]: dict(r) for r in votes.tag_summary(db)}
+    assert rows["ukraine"] == {"tag": "ukraine", "shown": 1, "articles": 1, "up": 2, "down": 0, "net": 2}
+    assert rows["aerial"]["up"] == 2 and rows["aerial"]["articles"] == 1  # article 4 isn't scored in topic 1
+    assert votes.totals(db)["voters"] == 2
+    db.execute("DETACH DATABASE v")
+
+    html = admin.get("/votes").text
+    assert ">ukraine</span>" in html and "<strong>+2</strong>" in html and "Selected drone story" in html
+    assert admin.get("/votes?topic=space").status_code == 200
+    common.db_path().with_name("votes.db").unlink()
+    assert "doesn't exist yet" in admin.get("/votes").text
 
 
 # --- admin -----------------------------------------------------------------------

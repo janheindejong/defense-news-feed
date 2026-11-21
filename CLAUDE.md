@@ -109,9 +109,15 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   and a sent digest an *editie*; don't use the words "digest" or "feed" in its
   UI. Its URLs and code keep "nieuwsfeed" (`/nieuwsfeeds/<slug>`), so links
   already sent around keep working. It
-  opens the database read-only (`db.connect(readonly=True)`), has no write
-  routes, and must never show `full_text`, rejected or excluded articles, or
-  draft digests. Reader-only styles and script are in `web/static/reader.css`
+  opens `news.db` read-only (`db.connect(readonly=True)`) and must never show
+  `full_text`, rejected or excluded articles, or draft digests. Its only write
+  route is `POST /stem`: a reader's like (thumbs up; there is no thumbs down)
+  on an article in a sent edition (`app/votes.py`), shown with the number of
+  likes, stored in the separate `data/votes.db` so `news.db`
+  stays read-only. Votes are anonymous (random id in the `lezer` cookie), need
+  the `HX-Request` header, and are keyed per article *and topic*, so they can be
+  set against that topic's tags (admin page **Votes**). Liking is only on the
+  site, not in the email. Reader-only styles and script are in `web/static/reader.css`
   and `reader.js`. Its "Abonneren" button only opens an email (`mailto:` to
   `SUBSCRIBE_EMAIL` in `web/reader/app.py`) with the chosen feeds; the admin
   adds the subscriber by hand.
@@ -144,7 +150,7 @@ user and the project directory (normally `~/defense-news`), copies them to
 |---|---|---|---|
 | `defense-news-collect.timer` | 00:15, 06:15, 12:15, 18:15 (± 5 min random delay) | `defense-news-collect.service` | `run_pipeline.py daily` |
 | `defense-news-weekly.timer` | Monday 07:00 | `defense-news-weekly.service` | `run_pipeline.py weekly` (sends every topic to its subscribers) |
-| `defense-news-backup.timer` | Sunday 03:30 | `defense-news-backup.service` | `deploy/backup.sh` (gzipped copies in `data/backups/`, newest 8 kept) |
+| `defense-news-backup.timer` | Sunday 03:30 | `defense-news-backup.service` | `deploy/backup.sh` (gzipped copies of `news.db` and `votes.db` in `data/backups/`, newest 8 of each kept) |
 
 Two long-running services (no timer) serve the front-ends:
 
@@ -203,6 +209,8 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
 - **Don't read or print `.env`** (Anthropic API key, Gmail app password).
 - **Schema changes only through a new `db/NNN_*.sql` file** that ends with
   `PRAGMA user_version = NNN`, plus bumping `SCHEMA_VERSION` in `app/db.py`.
+  `votes.db` has its own files in `db/votes/` and `VOTES_SCHEMA_VERSION`;
+  `db/migrate.sh` without arguments migrates both.
   Never create or alter tables from Python, and never edit an applied SQL file.
   The user applies migrations with `db/migrate.sh` (sqlite3 tool). `sqlite3` is
   not installed on the dev machine (WSL); apply with Python's `executescript`

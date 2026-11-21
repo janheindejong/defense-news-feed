@@ -15,7 +15,7 @@
     <article class="card edition">
       <p class="edition-meta"><span class="week">Week {{ current.week }}</span> {{ current.period }}</p>
       <h2 class="edition-headline">{{ current.headline or current.subject }}</h2>
-      <div class="prose">{{ current.body | md }}</div>
+      <div class="prose">{{ body }}</div>
       {% if stats %}
       <dl class="edition-stats" aria-label="Zo is deze editie gemaakt">
         <div title="Artikelen uit deze periode die op relevantie voor deze nieuwsbrief zijn beoordeeld (titel en inleiding)">

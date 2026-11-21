@@ -8,20 +8,25 @@ Words on this site: a "nieuwsbrief" is a topic from config/topics.md, an
 "editie" is one weekly digest of it. The URLs and code still say "nieuwsfeed"
 (/nieuwsfeeds/<slug>): links already sent around keep working.
 
-Read-only by construction: the database is opened with mode=ro and there are no
-write routes. It never shows full article text (copyright): only title, source,
-date, our summary, feed scores, and a link to the publisher. Draft digests and
-rejected articles are not shown.
+Read-only by construction: news.db is opened with mode=ro. The only write is a
+reader's vote on an article in an edition (POST /stem), which goes to the
+separate votes.db (app.votes). It never shows full article text (copyright):
+only title, source, date, our summary, feed scores, and a link to the
+publisher. Draft digests and rejected articles are not shown.
 """
 
+import html
+import re
+import secrets
 import sqlite3
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from markupsafe import Markup
 
-from app import stats
+from app import db, stats, votes
 from app.digest import format_period
 from web import common
 
@@ -35,6 +40,11 @@ templates = common.templates(HERE)
 app = FastAPI(title=SITE_NAME, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=common.STATIC_DIR), name="static")
 get_db = common.connection(readonly=True)
+
+# The anonymous voter id (app.votes): a random string, kept for two years.
+VOTER_COOKIE = "lezer"
+VOTER_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+VOTER_COOKIE_DAYS = 730
 
 
 def page(request: Request, name: str, active: str, **context) -> HTMLResponse:
@@ -125,10 +135,94 @@ def feed_page(request: Request, conn: sqlite3.Connection, topic, items: list[dic
     index = items.index(current) if current else 0
     return page(
         request, "feed.html", "/nieuwsfeeds", topic=topic, editions=items, current=current,
+        body=edition_body(request, conn, topic["id"], current) if current else "",
         stats=edition_stats(conn, topic["id"], current) if current else None,
         newer=items[index - 1] if current and index > 0 else None,
         older=items[index + 1] if current and index + 1 < len(items) else None,
     )
+
+
+# --- votes ------------------------------------------------------------------------
+
+def voter_id(request: Request) -> str | None:
+    value = request.cookies.get(VOTER_COOKIE, "")
+    return value if VOTER_ID.match(value) else None
+
+
+def edition_body(request: Request, conn: sqlite3.Connection, topic_id: int, edition: dict) -> Markup:
+    """The edition's text as HTML, with a like button (and the number of likes) after each top story and short item.
+
+    Without votes.db (not created yet) the edition shows without buttons.
+    """
+    body = common.render_markdown(edition["body"])
+    if not votes.available(common.db_path()):
+        return body
+    voter = voter_id(request)
+    votes_conn = db.connect_votes(common.db_path(), readonly=True)
+    try:
+        mine = votes.voter_votes(votes_conn, voter, topic_id) if voter else {}
+        counts = votes.likes(votes_conn, topic_id)
+    finally:
+        votes_conn.close()
+    return add_vote_buttons(body, votes.edition_links(conn, edition["id"]), edition["id"], mine, counts)
+
+
+# A top story ("**[Title](url).** ...") and a short item ("- **[Title](url)**: ...")
+# both start with a bold link; the buttons go at the end of that paragraph or item.
+ITEM_START = re.compile(r'<(p|li)><strong><a href="([^"]+)"')
+
+
+def add_vote_buttons(body: str, links: dict[str, int], digest_id: int, mine: dict[int, int],
+                     counts: dict[int, int]) -> Markup:
+    """Insert _vote.html at the end of each story or item that links an article of the edition (once per article)."""
+    vote_template = templates.env.get_template("_vote.html")
+    out, position, seen = [], 0, set()
+    for match in ITEM_START.finditer(body):
+        article_id = links.get(html.unescape(match[2]))
+        if article_id is None or article_id in seen or match.start() < position:
+            continue
+        end = body.find(f"</{match[1]}>", match.end())
+        if end < 0:
+            continue
+        seen.add(article_id)
+        out += [body[position:end], vote_template.render(digest_id=digest_id, article_id=article_id,
+                                                         liked=mine.get(article_id) == 1,
+                                                         count=counts.get(article_id, 0))]
+        position = end
+    out.append(body[position:])
+    return Markup("".join(out))
+
+
+@app.post("/stem", response_class=HTMLResponse)
+def vote(request: Request, editie: int = Form(...), artikel: int = Form(...), waarde: str = Form(...),
+         conn: sqlite3.Connection = Depends(get_db)):
+    """Like ("op") or withdraw the like ("geen"); answers with the button in its new state and count (htmx).
+
+    Only htmx requests: a page on another site can't add the HX-Request header,
+    so it can't vote on someone's behalf.
+    """
+    if request.headers.get("HX-Request") != "true":
+        return PlainTextResponse("Stemmen kan alleen via de knoppen op de site.", 403)
+    if waarde not in votes.VALUES:
+        return PlainTextResponse("Onbekende stem.", 400)
+    topic_id = votes.edition_article(conn, editie, artikel)
+    if topic_id is None:
+        return PlainTextResponse("Dit artikel staat niet in een verschenen editie.", 404)
+    if not votes.available(common.db_path()):
+        return PlainTextResponse("Stemmen is (nog) niet mogelijk.", 503)
+
+    voter = voter_id(request) or secrets.token_urlsafe(16)
+    votes_conn = db.connect_votes(common.db_path())
+    try:
+        votes.cast(votes_conn, voter=voter, article_id=artikel, topic_id=topic_id, digest_id=editie,
+                   vote=votes.VALUES[waarde])
+        count = votes.likes(votes_conn, topic_id, artikel).get(artikel, 0)
+    finally:
+        votes_conn.close()
+    response = templates.TemplateResponse(request, "_vote.html", {
+        "digest_id": editie, "article_id": artikel, "liked": waarde == "op", "count": count})
+    response.set_cookie(VOTER_COOKIE, voter, max_age=VOTER_COOKIE_DAYS * 86400, httponly=True, samesite="lax")
+    return response
 
 
 @app.get("/artikelen", response_class=HTMLResponse)

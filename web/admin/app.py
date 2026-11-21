@@ -32,7 +32,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import db, llm, triage
+from app import db, llm, triage, votes
 from app.topics import SHARED_CONTEXT, configured_topic
 from web import common
 from web.admin import jobs
@@ -44,7 +44,7 @@ HERE = Path(__file__).resolve().parent
 templates = common.templates(HERE)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 NAV = [("/", "Dashboard"), ("/articles", "Articles"), ("/topics", "Topics"), ("/feeds", "Feeds"),
-       ("/digests", "Digests"), ("/recipients", "Recipients")]
+       ("/digests", "Digests"), ("/votes", "Votes"), ("/recipients", "Recipients")]
 
 
 SESSION_COOKIE = "admin_session"
@@ -408,6 +408,25 @@ def digest_email(digest_id: int, conn: sqlite3.Connection = Depends(get_db)):
     # Shown in a sandboxed iframe on the digest page: the email exactly as sent.
     return HTMLResponse(digest_or_404(conn, digest_id)["body_html"],
                         headers={"Content-Security-Policy": "script-src 'none'"})
+
+
+# --- votes ----------------------------------------------------------------------------
+
+@app.get("/votes", response_class=HTMLResponse)
+def vote_overview(request: Request, topic: str = "", conn: sqlite3.Connection = Depends(get_db)):
+    """Readers' votes (app.votes, in votes.db) against the triage tags of the voted articles."""
+    topic_list = common.topics(conn, include_inactive=True)
+    chosen = next((t for t in topic_list if t["slug"] == topic), None)
+    context = {"topics": topic_list, "topic": chosen["slug"] if chosen else ""}
+    if not votes.available(common.db_path()):
+        return page(request, "votes.html", "/votes", **context, missing=True)
+    topic_id = chosen["id"] if chosen else None
+    votes.attach(conn, common.db_path())
+    try:
+        return page(request, "votes.html", "/votes", **context, missing=False, totals=votes.totals(conn, topic_id),
+                    tags=votes.tag_summary(conn, topic_id), articles=votes.article_summary(conn, topic_id))
+    finally:
+        conn.execute("DETACH DATABASE v")
 
 
 # --- recipients -----------------------------------------------------------------------

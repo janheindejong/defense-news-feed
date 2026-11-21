@@ -3,6 +3,10 @@
 The schema lives in db/*.sql and is applied by hand with the sqlite3 tool.
 This module never creates or changes tables; it refuses to run against a
 database whose schema version doesn't match SCHEMA_VERSION.
+
+Readers' votes are in a second database, votes.db next to news.db, with its
+own schema files in db/votes/ (VOTES_SCHEMA_VERSION): the reader site writes
+only there and keeps news.db read-only.
 """
 
 import sqlite3
@@ -14,19 +18,26 @@ DB_PATH = ROOT / "data" / "news.db"
 
 # Bump together with a new db/NNN_*.sql file that sets PRAGMA user_version.
 SCHEMA_VERSION = 7
+# Bump together with a new db/votes/NNN_*.sql file.
+VOTES_SCHEMA_VERSION = 1
 
 
 class SchemaError(RuntimeError):
     pass
 
 
-def connect(path: Path = DB_PATH, readonly: bool = False) -> sqlite3.Connection:
-    """Open the database. readonly=True (the reader site) refuses every write."""
+def votes_path(news_path: Path = DB_PATH) -> Path:
+    """votes.db lives next to news.db (so a copy of data/ brings both)."""
+    return news_path.with_name("votes.db")
+
+
+def connect(path: Path = DB_PATH, readonly: bool = False, schema_version: int = SCHEMA_VERSION) -> sqlite3.Connection:
+    """Open the database. readonly=True (the reader site) refuses every write.
+
+    For votes.db, pass schema_version=VOTES_SCHEMA_VERSION (see connect_votes).
+    """
     if not path.exists():
-        raise SchemaError(
-            f"Database {path} not found. Create it with:\n"
-            f"  sqlite3 {path} < db/001_init.sql"
-        )
+        raise SchemaError(f"Database {path} not found. Create it with: db/migrate.sh")
 
     # mode=rw: never create an empty database by accident.
     # check_same_thread=False: the web apps open a connection per request, which
@@ -38,13 +49,17 @@ def connect(path: Path = DB_PATH, readonly: bool = False) -> sqlite3.Connection:
     conn.execute("PRAGMA busy_timeout = 5000")
 
     version = conn.execute("PRAGMA user_version").fetchone()[0]
-    if version != SCHEMA_VERSION:
+    if version != schema_version:
         conn.close()
         raise SchemaError(
-            f"Database is at schema version {version}, code expects {SCHEMA_VERSION}. "
-            f"Apply the missing db/*.sql files."
+            f"Database {path.name} is at schema version {version}, code expects {schema_version}. "
+            f"Apply the missing schema files with db/migrate.sh."
         )
     return conn
+
+
+def connect_votes(news_path: Path = DB_PATH, readonly: bool = False) -> sqlite3.Connection:
+    return connect(votes_path(news_path), readonly=readonly, schema_version=VOTES_SCHEMA_VERSION)
 
 
 def utc_now() -> str:
