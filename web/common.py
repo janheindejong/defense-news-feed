@@ -110,7 +110,7 @@ def number_nl(value: int) -> str:
 
 
 def render_markdown(text: str | None) -> Markup:
-    """Digest Markdown, rendered exactly like the email (app.mailer.render_email).
+    """Digest Markdown as HTML for the sites (the email lays out the same Markdown itself, app.mailer.email_body).
 
     Only used for digests: their text is validated by app.digest.validate, the
     same trust level as the emails themselves. Never use it for feed content.

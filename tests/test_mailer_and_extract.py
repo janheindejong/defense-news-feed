@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 import pytest
@@ -32,13 +33,51 @@ def test_build_message_requires_sender(monkeypatch):
         mailer.build_message({"subject": "s", "body_md": "m", "body_html": "h"}, "x@example.com")
 
 
-def test_render_email_escapes_headline_and_renders_markdown():
+EDITION = """Deze week draaide om drones.
+
+## Belangrijkste nieuws
+
+**[Eerste verhaal](https://a.example/1).** Wat er gebeurde.
+
+> **Waarom relevant:** Daarom.
+
+**[Tweede verhaal](https://a.example/2?x=1&y=2).** Meer nieuws.
+
+> **Waarom relevant:** Ook daarom.
+
+## Kort
+
+- **[Kort item](https://a.example/3)**: een zin. *(Bron)*
+- **[Nog een](https://a.example/4)**: nog een zin. *(Bron)*"""
+
+
+def test_render_email_escapes_headline_and_shows_week():
     html = mailer.render_email(subject="S & P", title="Space Digest", headline="<script>",
-                               period="26 okt – 1 nov 2026", body_md="**[Titel](https://a.example)**")
+                               period="26 okt – 1 nov 2026", body_md="Alleen een zin.", week=44)
     assert "&lt;script&gt;" in html and "<script>" not in html
-    assert "Space Digest &middot; 26 okt" in html
-    assert '<a href="https://a.example">Titel</a>' in html
-    assert 'lang="nl"' in html
+    assert "Space Digest</span>" in html and "Week 44</span>" in html and "26 okt – 1 nov 2026" in html
+    assert 'lang="nl"' in html and "Alleen een zin." in html
+
+
+def test_email_lays_out_the_edition_like_the_reader():
+    html = mailer.email_body(EDITION)
+    assert html.count("Waarom relevant</div>") == 2  # the quote became the labelled block
+    assert ">01</td>" in html and ">02</td>" in html
+    assert 'href="https://a.example/2?x=1&amp;y=2"' in html  # attribute safely escaped
+    assert "Eerste verhaal" in html and "**" not in html and "&gt; " not in html
+    assert html.count('width="20"') == 2  # two short items with a bullet
+    assert ">Belangrijkste nieuws</td>" in html and ">Kort</td>" in html
+    assert all("style=" in tag for tag in re.findall(r"<a [^>]*>", html))  # every link carries inline styles
+    assert 'style="margin:0 0 6px;' in html.split("Deze week")[0]  # the first paragraph is the lead
+
+
+def test_email_handles_older_editions_and_quiet_weeks():
+    older = "Intro.\n\n## Belangrijkste nieuws\n\n**[Oud](https://a.example).** Tekst. *Waarom relevant:* Reden."
+    html = mailer.email_body(older)
+    assert "Waarom relevant</div>" in html and "Reden." in html and ">01</td>" in html
+    quiet = "Deze week waren er weinig relevante artikelen.\n\nDe artikelen:\n\n- [Een](https://a.example) *(S)*"
+    html = mailer.email_body(quiet)
+    assert "weinig relevante artikelen" in html and html.count('width="20"') == 1
 
 
 @pytest.mark.parametrize(

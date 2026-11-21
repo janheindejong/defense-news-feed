@@ -1,35 +1,49 @@
 <!doctype html>
-<html lang="nl">
+<html lang="nl" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
 <title>$subject</title>
+<!--[if mso]><style>table, td, p, a, span, li { font-family: Segoe UI, Arial, sans-serif !important; }</style><![endif]-->
 <style>
-  body { margin: 0; padding: 0; background: #f3f4f6; font-family: Segoe UI, Helvetica, Arial, sans-serif; color: #1f2937; }
-  .wrapper { max-width: 680px; margin: 0 auto; padding: 24px 16px; }
-  .card { background: #ffffff; border-radius: 8px; padding: 28px 32px; }
-  .meta { font-size: 13px; color: #6b7280; margin: 0 0 4px; text-transform: uppercase; letter-spacing: 0.04em; }
-  h1 { font-size: 24px; line-height: 1.3; margin: 0 0 16px; color: #111827; }
-  h2 { font-size: 18px; margin: 28px 0 10px; padding-bottom: 6px; border-bottom: 2px solid #e5e7eb; color: #111827; }
-  h3 { font-size: 16px; margin: 20px 0 6px; }
-  p, li { font-size: 15px; line-height: 1.55; }
-  ul { padding-left: 20px; }
-  li { margin-bottom: 8px; }
-  blockquote { margin: 6px 0 18px; padding: 8px 14px; background: #eff6ff; border-left: 3px solid #1d4ed8; border-radius: 0 4px 4px 0; }
-  blockquote p { margin: 0; }
-  a { color: #1d4ed8; text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .footer { font-size: 12px; color: #6b7280; text-align: center; margin-top: 16px; }
+  /* Only what inline styles can't do; every client also gets the inline styles. */
+  body { margin: 0 !important; padding: 0 !important; }
+  a { text-decoration: none; }
+  @media (max-width: 620px) {
+    .px { padding-left: 20px !important; padding-right: 20px !important; }
+    .headline { font-size: 23px !important; }
+  }
 </style>
 </head>
-<body>
-<div class="wrapper">
-  <div class="card">
-    <p class="meta">$title &middot; $period</p>
-    <h1>$headline</h1>
-    $body
-  </div>
-  <p class="footer">Automatisch samengesteld uit openbare nieuwsbronnen voor TNO.<br>Samenvattingen zijn gemaakt met AI; controleer details in de gelinkte artikelen.<br>Geen interesse meer? Beantwoord deze e-mail met &lsquo;afmelden&rsquo;.</p>
-</div>
+<body style="margin:0; padding:0; background:#f4f5f7; -webkit-text-size-adjust:100%;">
+<div style="display:none; max-height:0; overflow:hidden; mso-hide:all;">$preheader</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f5f7;">
+<tr><td align="center" style="padding:24px 12px;">
+  <!--[if mso]><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:640px; width:100%;">
+    <tr><td class="px" style="background:#0c1422; padding:18px 32px; border-radius:12px 12px 0 0;">
+      <span style="font-family:Segoe UI, Helvetica, Arial, sans-serif; font-size:20px; font-weight:800; letter-spacing:-0.5px; color:#ffffff;">TNO</span>
+      <span style="font-family:Segoe UI, Helvetica, Arial, sans-serif; font-size:15px; color:#5b6678; padding:0 10px;">|</span>
+      <span style="font-family:Segoe UI, Helvetica, Arial, sans-serif; font-size:15px; font-weight:600; color:#f3f5f9;">$title</span>
+    </td></tr>
+    <tr><td class="px" style="background:#ffffff; padding:30px 32px 8px; border-left:1px solid #e4e7ec; border-right:1px solid #e4e7ec;">
+      <p style="margin:0 0 12px; font-family:Segoe UI, Helvetica, Arial, sans-serif; font-size:12px; line-height:18px; color:#5e6a7b;">$week_label$period</p>
+      <h1 class="headline" style="margin:0 0 18px; font-family:Segoe UI, Helvetica, Arial, sans-serif; font-size:27px; line-height:1.2; font-weight:700; letter-spacing:-0.4px; color:#0c1422;">$headline</h1>
+      $body
+    </td></tr>
+    <tr><td class="px" style="background:#ffffff; padding:8px 32px 28px; border:1px solid #e4e7ec; border-top:0; border-radius:0 0 12px 12px;">
+      <p style="margin:0; padding-top:16px; border-top:1px solid #e4e7ec; font-family:Segoe UI, Helvetica, Arial, sans-serif; font-size:12px; line-height:18px; color:#5e6a7b;">Samengesteld met AI uit openbare nieuwsbronnen; controleer details in de gelinkte artikelen.</p>
+    </td></tr>
+    <tr><td style="padding:18px 32px 0; text-align:center; font-family:Segoe UI, Helvetica, Arial, sans-serif; font-size:12px; line-height:18px; color:#8c96a5;">
+      AI Nieuws Analist &middot; TNO Defence, Safety &amp; Security<br>
+      Geen interesse meer? Beantwoord deze e-mail met &lsquo;afmelden&rsquo;.
+    </td></tr>
+  </table>
+  <!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
 </body>
 </html>

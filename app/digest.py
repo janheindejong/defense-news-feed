@@ -169,7 +169,7 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
 
     subject = f"{topic.subject}, week {now.isocalendar().week}: {headline}"
     body_html = mailer.render_email(subject=subject, title=topic.subject, headline=headline,
-                                    period=period, body_md=body_md)
+                                    period=period, body_md=body_md, week=now.isocalendar().week)
 
     with conn:
         digest_id = conn.execute(

@@ -10,6 +10,7 @@ The sends table records every attempt; a re-run only sends to recipients that
 haven't received the digest yet.
 """
 
+import html
 import logging
 import os
 import re
@@ -28,6 +29,31 @@ from app.topics import Topic
 log = logging.getLogger(__name__)
 
 TEMPLATE_PATH = ROOT / "app" / "templates" / "digest_email.html"
+
+# The email's look, as inline styles: email clients (Outlook above all) ignore
+# most stylesheets, so every element carries its own. Colours follow the reader
+# site (web/static/style.css).
+FONT = "font-family:Segoe UI, Helvetica, Arial, sans-serif;"
+INK, TEXT, MUTED, LINE, ACCENT, ACCENT_SOFT = "#0c1422", "#2c3545", "#5e6a7b", "#e4e7ec", "#2753c9", "#edf2fd"
+STYLE = {
+    "lead": f"margin:0 0 6px; {FONT} font-size:17px; line-height:26px; color:{INK};",
+    "p": f"margin:0 0 14px; {FONT} font-size:15px; line-height:24px; color:{TEXT};",
+    "label": f"{FONT} font-size:11px; line-height:16px; font-weight:700; letter-spacing:1.2px; "
+             f"text-transform:uppercase; color:{MUTED};",
+    "number": f"{FONT} font-size:13px; line-height:24px; font-weight:700; color:{ACCENT};",
+    "title": f"{FONT} font-size:17px; line-height:24px; font-weight:700; color:{INK}; text-decoration:none;",
+    "why": f"background:{ACCENT_SOFT}; border-left:3px solid {ACCENT}; padding:10px 14px;",
+    "why_label": f"{FONT} font-size:11px; line-height:16px; font-weight:700; letter-spacing:1px; "
+                 f"text-transform:uppercase; color:{ACCENT};",
+    "why_text": f"margin:4px 0 0; {FONT} font-size:14px; line-height:22px; color:{INK};",
+    "item": f"{FONT} font-size:14px; line-height:22px; color:{TEXT};",
+    "bullet": f"width:6px; height:6px; background:{ACCENT}; font-size:0; line-height:0;",
+    "a": f"color:{ACCENT}; text-decoration:none;",
+    "strong_a": f"color:{INK}; text-decoration:none; font-weight:700;",
+    "em": f"color:{MUTED};",
+}
+TOP_STORY = re.compile(r"^\*\*\[(?P<title>[^\]]+)\]\((?P<url>[^)\s]+)\)\.?\*\*\.?\s*(?P<rest>.*)$", re.S)
+WHY = re.compile(r"^\**\s*\*?Waarom relevant:\*?\**\s*", re.I)
 
 
 class MailConfigError(RuntimeError):
@@ -111,12 +137,105 @@ def send_topic(conn: sqlite3.Connection, topic: Topic, to: str | None, dry_run: 
     return stats
 
 
-def render_email(*, subject: str, title: str, headline: str, period: str, body_md: str) -> str:
-    """title: the digest's name in the email header, e.g. 'Autonomous Systems Digest'."""
-    body = markdown.markdown(body_md, extensions=["extra", "sane_lists"])
+def render_email(*, subject: str, title: str, headline: str, period: str, body_md: str,
+                 week: int | None = None) -> str:
+    """The digest as an HTML email, laid out like the reader site's edition page.
+
+    title: the digest's name in the email header, e.g. 'Autonomous Systems Digest'.
+    The body is the digest's Markdown (validated by app.digest, links already real
+    URLs): a lead paragraph, "## Belangrijkste nieuws" with top stories
+    (**[Title](url).** text, then "> **Waarom relevant:** ..."), and "## Kort" with
+    a list. email_body lays that out with tables and inline styles; anything else
+    still renders, as plain styled paragraphs and lists.
+    """
     template = Template(TEMPLATE_PATH.read_text(encoding="utf-8"))
+    lead = next((b for b in body_md.split("\n\n") if b.strip() and not b.lstrip().startswith(("#", "-", ">"))), "")
+    week_label = (f'<span style="font-weight:700; letter-spacing:1px; color:{ACCENT}; text-transform:uppercase;">'
+                  f"Week {week}</span>&nbsp;&nbsp;&middot;&nbsp;&nbsp;") if week else ""
     return template.substitute(subject=escape(subject), title=escape(title), headline=escape(headline),
-                               period=escape(period), body=body)
+                               period=escape(period), week_label=week_label, body=email_body(body_md),
+                               preheader=escape(plain_text(lead).split("\n\n--")[0].strip()[:150]))
+
+
+def inline(md: str, link_style: str = "a") -> str:
+    """Markdown of one paragraph or list item as inline HTML, every tag styled."""
+    html = markdown.markdown(md.strip(), extensions=["extra", "sane_lists"])
+    html = re.sub(r"^<p>(.*)</p>$", r"\1", html.strip(), flags=re.S)
+    html = re.sub(r"<strong><a ", f'<strong><a style="{STYLE["strong_a"]}" ', html)
+    html = re.sub(r"<a (?!style=)", f'<a style="{STYLE[link_style]}" ', html)
+    return html.replace("<em>", f'<em style="{STYLE["em"]}">')
+
+
+def section_label(text: str) -> str:
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+            f'style="margin:26px 0 14px;"><tr><td style="{STYLE["label"]} padding-bottom:8px; '
+            f'border-bottom:1px solid {LINE};">{escape(text)}</td></tr></table>')
+
+
+def top_story(number: int, title: str, url: str, text: str, why: str | None) -> str:
+    why_html = ""
+    if why:
+        why_html = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+                    f'style="margin:12px 0 0;"><tr><td style="{STYLE["why"]}">'
+                    f'<div style="{STYLE["why_label"]}">Waarom relevant</div>'
+                    f'<p style="{STYLE["why_text"]}">{inline(why)}</p></td></tr></table>')
+    border = f"border-top:1px solid {LINE}; " if number > 1 else ""
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
+            f'<tr><td width="34" valign="top" style="{border}padding:{18 if number > 1 else 2}px 0 18px; {STYLE["number"]}">'
+            f'{number:02d}</td>'
+            f'<td valign="top" style="{border}padding:{18 if number > 1 else 2}px 0 18px;">'
+            f'<a href="{html.escape(url, quote=True)}" style="{STYLE["title"]}">{inline(title, "strong_a")}</a>'
+            f'<p style="{STYLE["p"]} margin:6px 0 0;">{inline(text)}</p>{why_html}</td></tr></table>')
+
+
+def short_items(items: list[str]) -> str:
+    rows = []
+    for n, item in enumerate(items):
+        border = f"border-top:1px solid {LINE}; " if n else ""
+        pad = "10px 0" if n else "0 0 10px"
+        rows.append(f'<tr><td width="20" valign="top" style="{border}padding:{pad};">'
+                    f'<div style="{STYLE["bullet"]} margin-top:9px;">&nbsp;</div></td>'
+                    f'<td valign="top" style="{border}padding:{pad}; {STYLE["item"]}">{inline(item)}</td></tr>')
+    return ('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
+            + "".join(rows) + "</table>")
+
+
+def email_body(body_md: str) -> str:
+    """The edition's Markdown as email HTML: see render_email."""
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", body_md.strip()) if b.strip()]
+    out: list[str] = []
+    first_paragraph, story = True, 0
+    i = 0
+    while i < len(blocks):
+        block = blocks[i]
+        if block.startswith("#"):
+            out.append(section_label(block.lstrip("#").strip()))
+        elif block.startswith("- ") or block.startswith("* "):
+            items = [m.strip() for m in re.split(r"^[-*] ", block, flags=re.M) if m.strip()]
+            out.append(short_items([" ".join(line.strip() for line in item.splitlines()) for item in items]))
+        elif block.startswith(">"):
+            text = re.sub(r"^>\s?", "", block, flags=re.M)
+            out.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+                       f'style="margin:0 0 14px;"><tr><td style="{STYLE["why"]}">'
+                       f'<p style="{STYLE["why_text"]} margin:0;">{inline(text)}</p></td></tr></table>')
+        elif match := TOP_STORY.match(block):
+            story += 1
+            why = None
+            rest = match["rest"]
+            old_style = re.split(r"\*Waarom relevant:\*", rest, maxsplit=1)  # older editions: in the paragraph
+            if len(old_style) == 2:
+                rest, why = old_style[0].strip(), old_style[1].strip()
+            elif i + 1 < len(blocks) and blocks[i + 1].startswith(">"):
+                quote = re.sub(r"^>\s?", "", blocks[i + 1], flags=re.M)
+                if WHY.match(quote):
+                    why, i = WHY.sub("", quote, count=1), i + 1
+            out.append(top_story(story, match["title"], match["url"], rest, why))
+        else:
+            style = STYLE["lead"] if first_paragraph and not out else STYLE["p"]
+            out.append(f'<p style="{style}">{inline(block)}</p>')
+        first_paragraph = False
+        i += 1
+    return "\n".join(out)
 
 
 def build_message(digest: sqlite3.Row, to: str) -> EmailMessage:

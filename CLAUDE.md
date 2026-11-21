@@ -211,6 +211,10 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   `{{placeholders}}` are filled by `app/llm.render_prompt`; HTML comments are
   stripped. The allowed tags are parsed from the rendered triage prompt (its
   `{{tags}}` comes from the most specific `tags.md`).
+- **The email is laid out like the reader's edition page** by
+  `mailer.email_body`: it recognises the digest structure (lead, top stories
+  with "Waarom relevant", "Kort") and writes tables with inline styles, since
+  Outlook ignores most CSS. Keep both in step when the digest format changes.
 - **The digest is Dutch and short** (250–400 words, 3 top stories, at most 6
   short items). Triage reasons and article summaries are English.
 - **Links in the digest come only from the database:** the model writes
