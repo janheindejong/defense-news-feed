@@ -39,6 +39,7 @@ from urllib.parse import urlsplit
 import anthropic
 
 from app import gnews, llm, mailer, topics
+from app import stats as edition_numbers
 from app.db import ROOT, to_iso
 from app.topics import Topic
 
@@ -168,8 +169,10 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
         model_used, usage = MODEL, [plan_usage, write_usage]
 
     subject = f"{topic.subject}, week {now.isocalendar().week}: {headline}"
+    numbers = edition_numbers.edition_stats(conn, topic.id, to_iso(start), to_iso(now),
+                                  len(plan.read) if plan else 0, model_used)
     body_html = mailer.render_email(subject=subject, title=topic.subject, headline=headline,
-                                    period=period, body_md=body_md, week=now.isocalendar().week)
+                                    period=period, body_md=body_md, week=now.isocalendar().week, stats=numbers)
 
     with conn:
         digest_id = conn.execute(

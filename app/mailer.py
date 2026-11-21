@@ -23,7 +23,7 @@ from string import Template
 
 import markdown
 
-from app import topics
+from app import stats as edition_stats, topics
 from app.db import ROOT, utc_now
 from app.topics import Topic
 
@@ -74,7 +74,7 @@ def run(conn: sqlite3.Connection, topic: str | None = None, to: str | None = Non
 def send_topic(conn: sqlite3.Connection, topic: Topic, to: str | None, dry_run: bool) -> dict:
     digest = conn.execute(
         """
-        SELECT id, subject, body_md, body_html, period_start, period_end FROM digests
+        SELECT id, subject, body_md, body_html, period_start, period_end, articles_read, model_used FROM digests
         WHERE topic_id = ? AND status = 'draft' ORDER BY id DESC LIMIT 1
         """,
         (topic.id,),
@@ -141,7 +141,7 @@ def send_topic(conn: sqlite3.Connection, topic: Topic, to: str | None, dry_run: 
 
 
 def render_email(*, subject: str, title: str, headline: str, period: str, body_md: str,
-                 week: int | None = None) -> str:
+                 week: int | None = None, stats: dict | None = None) -> str:
     """The digest as an HTML email, laid out like the reader site's edition page.
 
     title: the digest's name in the email header, e.g. 'Autonomous Systems Digest'.
@@ -149,7 +149,8 @@ def render_email(*, subject: str, title: str, headline: str, period: str, body_m
     URLs): a lead paragraph, "## Belangrijkste nieuws" with top stories
     (**[Title](url).** text, then "> **Waarom relevant:** ..."), and "## Kort" with
     a list. email_body lays that out with tables and inline styles; anything else
-    still renders, as plain styled paragraphs and lists.
+    still renders, as plain styled paragraphs and lists. stats (app.stats) adds the
+    strip with how much went into the edition, as on the reader site.
     """
     template = Template(TEMPLATE_PATH.read_text(encoding="utf-8"))
     lead = next((b for b in body_md.split("\n\n") if b.strip() and not b.lstrip().startswith(("#", "-", ">"))), "")
@@ -157,6 +158,7 @@ def render_email(*, subject: str, title: str, headline: str, period: str, body_m
                   f"Week {week}</span>&nbsp;&nbsp;&middot;&nbsp;&nbsp;") if week else ""
     return template.substitute(subject=escape(subject), title=escape(title), headline=escape(headline),
                                period=escape(period), week_label=week_label, body=email_body(body_md),
+                               stats=stats_strip(stats) if stats else "",
                                preheader=escape(plain_text(lead).split("\n\n--")[0].strip()[:150]))
 
 
@@ -176,13 +178,32 @@ def refresh_html(conn: sqlite3.Connection, digest: sqlite3.Row, topic: Topic) ->
 
     start, end = (datetime.fromisoformat(digest[k].replace("Z", "+00:00")) for k in ("period_start", "period_end"))
     first_line, _, body = digest["body_md"].partition("\n")
+    numbers = edition_stats.edition_stats(conn, topic.id, digest["period_start"], digest["period_end"],
+                                          digest["articles_read"], digest["model_used"])
     html_body = render_email(subject=digest["subject"], title=topic.subject, headline=first_line.removeprefix("# "),
-                             period=format_period(start, end), body_md=body.strip(), week=end.isocalendar().week)
+                             period=format_period(start, end), body_md=body.strip(), week=end.isocalendar().week,
+                             stats=numbers)
     if html_body != digest["body_html"]:
         with conn:
             conn.execute("UPDATE digests SET body_html = ? WHERE id = ?", (html_body, digest["id"]))
         log.info("%s: digest #%d re-rendered with the current email template", topic.slug, digest["id"])
     return digest | {"body_html": html_body}
+
+
+def stats_strip(stats: dict) -> str:
+    """Four numbers in a row, each above its label (like the reader's strip)."""
+    cells = [(stats["scanned"], "artikelen gescand"), (stats["selected"], "geselecteerd"),
+             (stats["read"], "volledig gelezen"), (stats["sources"], "nieuwsbronnen")]
+    tds = "".join(
+        f'<td width="25%" valign="top" style="padding:12px {0 if n == 3 else 10}px 12px {0 if n == 0 else 12}px;'
+        f'{" border-left:1px solid " + LINE + ";" if n else ""}">'
+        f'<div style="{FONT} font-size:20px; line-height:26px; font-weight:700; color:{INK};">'
+        f"{edition_stats.number_nl(value)}</div>"
+        f'<div style="{FONT} font-size:12px; line-height:16px; color:{MUTED};">{label}</div></td>'
+        for n, (value, label) in enumerate(cells))
+    return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
+            f'style="margin:24px 0 0; border-top:1px solid {LINE};">'  # the disclaimer's line closes it
+            f"<tr>{tds}</tr></table>")
 
 
 def inline(md: str, link_style: str = "a") -> str:

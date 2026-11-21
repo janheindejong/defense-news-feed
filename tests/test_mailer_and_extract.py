@@ -71,6 +71,15 @@ def test_email_lays_out_the_edition_like_the_reader():
     assert 'style="margin:0 0 6px;' in html.split("Deze week")[0]  # the first paragraph is the lead
 
 
+def test_email_shows_how_much_went_into_the_edition():
+    numbers = {"scanned": 1281, "selected": 46, "read": 8, "sources": 425}
+    html = mailer.render_email(subject="s", title="T", headline="K", period="p", body_md="Tekst.", stats=numbers)
+    for value, label in (("1.281", "artikelen gescand"), ("46", "geselecteerd"), ("8", "volledig gelezen"),
+                         ("425", "nieuwsbronnen")):
+        assert f"{value}</div>" in html and f"{label}</div>" in html
+    assert "gescand" not in mailer.render_email(subject="s", title="T", headline="K", period="p", body_md="Tekst.")
+
+
 def test_email_handles_older_editions_and_quiet_weeks():
     older = "Intro.\n\n## Belangrijkste nieuws\n\n**[Oud](https://a.example).** Tekst. *Waarom relevant:* Reden."
     html = mailer.email_body(older)
@@ -179,6 +188,7 @@ def test_drafts_are_sent_with_the_current_template(conn, smtp):
     mailer.run(conn, topic="space", to="me@example.com")
     html = conn.execute("SELECT body_html FROM digests WHERE id = ?", (draft,)).fetchone()[0]
     assert "<p>h</p>" not in html and "Space Digest</span>" in html and "Week 44</span>" in html and "Kop" in html
+    assert "artikelen gescand</div>" in html  # the numbers are added too
 
     partly = add_digest(conn, topic_id=2)
     conn.execute("UPDATE digests SET status = 'sent' WHERE id = ?", (draft,))

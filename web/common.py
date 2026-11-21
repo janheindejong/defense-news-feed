@@ -22,7 +22,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, FileSystemLoader
 from markupsafe import Markup
 
-from app import db, llm, triage
+from app import db, llm, stats, triage
 from app.digest import DUTCH_MONTHS
 from app.topics import configured_topic
 
@@ -34,7 +34,7 @@ PERIODS = (7, 30, 90, 365)
 
 # An article counts as chosen for a topic when the topic selected it or it was
 # included by hand, and it wasn't excluded by hand.
-WANTED = "COALESCE(t.override, t.status) IN ('selected', 'include')"
+WANTED = stats.WANTED
 
 
 def db_path() -> Path:
@@ -104,9 +104,7 @@ def asset_version(path: str) -> int:
         return 0
 
 
-def number_nl(value: int) -> str:
-    """1240 → "1.240" (Dutch thousands separator)."""
-    return f"{value:,}".replace(",", ".")
+number_nl = stats.number_nl
 
 
 def render_markdown(text: str | None) -> Markup:

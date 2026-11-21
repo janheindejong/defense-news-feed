@@ -16,13 +16,13 @@ rejected articles are not shown.
 
 import sqlite3
 from pathlib import Path
-from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.digest import format_period, url_date
+from app import stats
+from app.digest import format_period
 from web import common
 
 HERE = Path(__file__).resolve().parent
@@ -30,9 +30,6 @@ SITE_NAME = "AI Nieuws Analist"
 NAV = [("/nieuwsfeeds", "Nieuwsbrieven"), ("/artikelen", "Artikelen")]
 # "Abonneren" opens an email to this address with the chosen feeds (mailto:, the site itself stores nothing).
 SUBSCRIBE_EMAIL = "janhein.dejong@tno.nl"
-# Editions written before the digest stage recorded digests.articles_read gave
-# the model the full texts of (at most) this many selected articles.
-LEGACY_MAX_ARTICLES = 20
 
 templates = common.templates(HERE)
 app = FastAPI(title=SITE_NAME, docs_url=None, redoc_url=None, openapi_url=None)
@@ -70,51 +67,10 @@ def editions(conn: sqlite3.Connection, topic_id: int) -> list[dict]:
     return [edition_info(r) for r in rows]
 
 
-def publisher(url: str, final_url: str | None, title: str) -> str:
-    """The news site an article came from: its web address, or for an unresolved
-    Google News link the publisher name Google puts at the end of the title."""
-    host = urlsplit(final_url or url).hostname or ""
-    if host == "news.google.com" and " - " in title:
-        return title.rsplit(" - ", 1)[1].strip().lower()
-    return host.removeprefix("www.")
-
-
 def edition_stats(conn: sqlite3.Connection, topic_id: int, edition: dict) -> dict:
-    """How much went into an edition, for the strip below it:
-
-    - scanned: articles of the edition's period that this newsletter scored (title and snippet);
-    - selected: those it selected (or were included by hand): their summaries went to the model;
-    - read: articles whose full text the model read to write it (see legacy_read for older editions);
-    - sources: distinct news sites among the scanned articles.
-    """
-    rows = conn.execute(
-        f"""
-        SELECT a.url, a.final_url, a.title, a.status, a.published_at, a.full_text IS NOT NULL AS has_text,
-               t.score, t.override, {common.WANTED} AS wanted
-        FROM article_topics t JOIN articles a ON a.id = t.article_id
-        WHERE t.topic_id = ?
-          AND COALESCE(a.published_at, a.fetched_at) >= ? AND COALESCE(a.published_at, a.fetched_at) < ?
-        """,
-        (topic_id, edition["period_start"], edition["period_end"]),
-    ).fetchall()
-    read = edition["articles_read"]
-    if read is None:
-        read = 0 if edition["model_used"] is None else legacy_read(rows, edition["period_start"])
-    return {"scanned": len(rows), "selected": sum(r["wanted"] for r in rows), "read": read,
-            "sources": len({publisher(r["url"], r["final_url"], r["title"]) for r in rows})}
-
-
-def legacy_read(rows: list[sqlite3.Row], period_start: str) -> int:
-    """Full texts read for an edition from before articles_read was recorded: the
-    digest stage then took the first LEGACY_MAX_ARTICLES downloaded (or failed)
-    selected articles, hand-included first, then by score and date, without
-    those whose URL is dated before the period, and read the ones with a text."""
-    start = common.parse_iso(period_start).date()
-    rows = [r for r in rows if r["wanted"] and r["status"] in ("extracted", "failed")]
-    rows.sort(key=lambda r: r["published_at"] or "", reverse=True)
-    rows.sort(key=lambda r: (r["override"] != "include", -r["score"]))
-    rows = [r for r in rows if not ((d := url_date(r["final_url"] or r["url"])) and d < start)]
-    return sum(r["has_text"] for r in rows[:LEGACY_MAX_ARTICLES])
+    """The numbers in the strip below an edition (app.stats, shared with the email)."""
+    return stats.edition_stats(conn, topic_id, edition["period_start"], edition["period_end"],
+                               edition["articles_read"], edition["model_used"])
 
 
 def feeds(conn: sqlite3.Connection) -> list[dict]:

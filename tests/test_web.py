@@ -7,7 +7,7 @@ from tests.conftest import add_article, add_digest, add_recipient, add_score, ap
 from web.admin import app as admin_module
 from web import common
 from web.admin import jobs
-from web.reader import app as app_module
+from app import stats
 from web.reader.app import app as reader_app
 
 HTMX = {"HX-Request": "true"}
@@ -142,7 +142,7 @@ def test_legacy_read_takes_the_first_twenty_selected_then_counts_texts():
     rows.append(dict(rows[0], score=0, override="include", has_text=1, status="extracted"))  # hand-included: first
     rows.append(dict(rows[1], score=99, url="https://x.example/2025/01/05/old"))  # dated before the period
     # First 20: the included one (text) and articles 0..18, of which the odd ones (9) have a text.
-    assert app_module.legacy_read(rows, "2026-10-26T00:00:00Z") == 10
+    assert stats.legacy_read(rows, "2026-10-26T00:00:00Z") == 10
 
 
 def test_reader_has_a_tab_bar_for_phones(reader, db):
