@@ -359,8 +359,9 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 @media (max-width: 720px) {
   .edition { padding: 1.4rem 1.2rem 1.25rem; }
   .edition h2.edition-headline { font-size: 1.5rem; }
-  /* Three equal columns, each label under its number. */
-  .edition-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Two by two, each label under its number. */
+  .edition-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: .7rem; }
+  .edition-stats > div:nth-child(odd) { padding-left: 0; border-left: 0; }
   .edition-stats > div { flex-direction: column; align-items: flex-start; gap: .1rem; padding: 0 .75rem; }
   .edition-stats dd { font-size: 1.1rem; }
   .edition-stats dt { font-size: .76rem; line-height: 1.3; }

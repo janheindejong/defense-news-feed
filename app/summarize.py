@@ -1,7 +1,10 @@
-"""Stage 4: a short summary of each extracted article.
+"""Stage 4: a factual summary of each extracted article (4 to 6 sentences).
 
-The summaries are shown in the front-end. The weekly digest works from the full
-text, so a missing summary never blocks the digest.
+The weekly digest plans each edition from these summaries and reads the full
+text only of the articles it picks as top stories; the front-ends show them
+too. An article without a summary (it failed here) still reaches the digest,
+with its RSS snippet instead. One summary serves every topic, so the prompt
+(config/prompts/article_summary.md) keeps it neutral.
 """
 
 import logging

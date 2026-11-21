@@ -2,15 +2,25 @@
 
 Per active topic: takes the articles of the past PERIOD_DAYS that the topic
 selected (or that were included by hand), highest score first, that haven't
-been in an earlier digest of that topic, and has Claude write the newsletter
-from their full text with the topic's digest prompt. The same article can
-appear in the digests of several topics.
+been in an earlier digest of that topic. The same article can appear in the
+digests of several topics. Claude writes the newsletter in two calls:
+
+1. Plan (digest_plan.md): from the summary of every candidate (or its RSS
+   snippet), choose the week's themes, up to MAX_TOP top stories and
+   MAX_SHORT short items, and at most MAX_FULL_TEXTS articles to read in full.
+   The answer is JSON in PLAN_SCHEMA, checked by parse_plan.
+2. Write (digest.md): from that plan, the full texts it chose and the
+   summaries of the other articles in it.
+
+So the model sees the whole week, while the request stays about as large as
+when it read twenty full texts.
 
 Safeguards, since nobody approves the digest before it's sent:
 - Fewer than MIN_ARTICLES articles: a short "quiet week" digest without AI.
 - The output is validated: it must have a headline, a minimum length, and may
   only link to input articles as (article:ID). Links are then replaced with the
-  real URLs, so the digest can't contain invented links.
+  real URLs, so the digest can't contain invented links. Top stories may only
+  link to articles whose full text the model read.
 - Re-running in the same week replaces an unsent digest, but never one that
   has (partly) been sent.
 - Articles whose URL contains a date before the period are left out: Google
@@ -18,9 +28,11 @@ Safeguards, since nobody approves the digest before it's sent:
 """
 
 import calendar
+import json
 import logging
 import re
 import sqlite3
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
@@ -34,7 +46,12 @@ log = logging.getLogger(__name__)
 
 MODEL = "claude-sonnet-5-5"
 PERIOD_DAYS = 7
-MAX_ARTICLES = 20
+# The plan sees at most this many candidates (as summaries), highest score first.
+MAX_CANDIDATES = 120
+# The writing call reads at most this many full texts.
+MAX_FULL_TEXTS = 8
+MAX_TOP = 3
+MAX_SHORT = 6
 MIN_ARTICLES = 3
 # A digest created less than this long ago counts as this week's digest.
 SAME_WEEK_DAYS = 6
@@ -59,8 +76,57 @@ URL_DATE_DMY = re.compile(r"(?<!\d)(\d{2})([-.])(\d{2})\2(20\d{2})(?!\d)")
 URL_DATE_YM = re.compile(r"(?<!\d)(20\d{2})/(\d{2})(?=/)")
 
 
+# The plan's answer (structured output). Counts are checked in parse_plan.
+PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "themes": {"type": "array", "items": {"type": "string"}},
+        "top_stories": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "article_ids": {"type": "array", "items": {"type": "integer"}},
+                    "angle": {"type": "string"},
+                },
+                "required": ["article_ids", "angle"],
+                "additionalProperties": False,
+            },
+        },
+        "short_items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"article_ids": {"type": "array", "items": {"type": "integer"}}},
+                "required": ["article_ids"],
+                "additionalProperties": False,
+            },
+        },
+        "read_full_text": {"type": "array", "items": {"type": "integer"}},
+    },
+    "required": ["themes", "top_stories", "short_items", "read_full_text"],
+    "additionalProperties": False,
+}
+
+
 class DigestError(RuntimeError):
     pass
+
+
+@dataclass
+class Plan:
+    themes: list[str]
+    top: list[tuple[list[int], str]]  # article ids (main one first) and the angle to take
+    short: list[list[int]]            # article ids per short item, main one first
+    read: list[int]                   # articles to read in full
+
+    def article_ids(self) -> list[int]:
+        """Every article in the plan, in plan order."""
+        ids = [i for ids, _ in self.top for i in ids] + [i for ids in self.short for i in ids]
+        return list(dict.fromkeys(ids))
+
+    def as_stats(self) -> dict:
+        return {"themes": self.themes, "top": [ids for ids, _ in self.top], "short": self.short, "read": self.read}
 
 
 def run(conn: sqlite3.Connection, topic: str | None = None) -> dict:
@@ -90,13 +156,16 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
     articles = candidates(conn, topic.id, start, now)
     period = format_period(start, now)
 
+    plan, usage = None, []
     if len(articles) < MIN_ARTICLES:
         headline, body_md, used = quiet_week(articles)
-        model_used, usage = None, None
+        model_used = None
     else:
         covered = previous_articles(conn, topic.id)
-        headline, body_md, used, usage = write_digest(topic, articles, period, covered)
-        model_used = MODEL
+        by_id = {a["id"]: a for a in articles}
+        plan, plan_usage = plan_digest(topic, articles, period, covered)
+        headline, body_md, used, write_usage = write_digest(topic, plan, by_id, period, covered)
+        model_used, usage = MODEL, [plan_usage, write_usage]
 
     subject = f"{topic.subject}, week {now.isocalendar().week}: {headline}"
     body_html = mailer.render_email(subject=subject, title=topic.subject, headline=headline,
@@ -110,7 +179,7 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (topic.id, to_iso(start), to_iso(now), subject, f"# {headline}\n\n{body_md}", body_html, model_used,
-             articles_read(articles) if model_used else 0),  # a quiet week isn't written by the model
+             len(plan.read) if plan else 0),  # a quiet week isn't written by the model
         ).lastrowid
         conn.executemany(
             "INSERT INTO digest_articles (digest_id, article_id, position) VALUES (?, ?, ?)",
@@ -123,8 +192,10 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
     log.info("%s: digest #%d: %r, preview at %s", topic.slug, digest_id, subject, preview)
 
     stats = {"digest_id": digest_id, "candidates": len(articles), "articles_used": len(used), "preview": str(preview)}
-    if usage:
-        stats |= {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens}
+    if plan:
+        stats |= {"full_texts": len(plan.read), "plan": plan.as_stats(),
+                  "input_tokens": sum(u.input_tokens for u in usage),
+                  "output_tokens": sum(u.output_tokens for u in usage)}
     return stats
 
 
@@ -150,16 +221,12 @@ def already_sent_this_week(conn: sqlite3.Connection, topic_id: int, now: datetim
     return False
 
 
-def articles_read(articles: list[sqlite3.Row]) -> int:
-    """How many candidates went to the model with their full text (shown on the reader site)."""
-    return sum(1 for a in articles if a["full_text"])
-
-
 def candidates(conn: sqlite3.Connection, topic_id: int, start: datetime, end: datetime) -> list[sqlite3.Row]:
     rows = conn.execute(
         """
         SELECT a.id, a.title, a.url, a.final_url, a.published_at, t.score AS relevance_score,
-               t.reason AS relevance_reason, t.tags, a.full_text, a.rss_summary, a.status, s.name AS source
+               t.reason AS relevance_reason, t.tags, a.full_text, a.summary, a.rss_summary, a.status,
+               s.name AS source
         FROM articles a
         JOIN sources s ON s.id = a.source_id
         JOIN article_topics t ON t.article_id = a.id AND t.topic_id = ?
@@ -180,7 +247,7 @@ def candidates(conn: sqlite3.Connection, topic_id: int, start: datetime, end: da
             log.info("leaving out #%d: URL is dated %s (%s)", row["id"], published, row["title"])
         else:
             fresh.append(row)
-    return fresh[:MAX_ARTICLES]
+    return fresh[:MAX_CANDIDATES]
 
 
 def previous_articles(conn: sqlite3.Connection, topic_id: int, now: datetime | None = None,
@@ -231,47 +298,118 @@ def url_date(url: str) -> date | None:
     return next((d for d in candidates if d), None)
 
 
-def write_digest(topic: Topic, articles, period: str, covered=()):
-    system = topic.render("digest", period=period)
-    request = format_request(articles, covered)
-    by_id = {a["id"]: a for a in articles}
-    client = llm.client()
+def ask(client, system: str, request: str, **extra):
+    """One streamed Sonnet call, with server-side fallback on a refusal."""
+    with client.beta.messages.stream(
+        model=MODEL,
+        max_tokens=32000,
+        betas=["server-side-fallback-2026-07-01"],
+        fallbacks="default",
+        system=system,
+        messages=[{"role": "user", "content": request}],
+        **extra,
+    ) as stream:
+        return stream.get_final_message()
 
+
+def with_attempts(step: str, call):
+    """Run call() up to ATTEMPTS times; retry on temporary API errors and on DigestError."""
     last_error = None
     for attempt in range(1, ATTEMPTS + 1):
         try:
-            with client.beta.messages.stream(
-                model=MODEL,
-                max_tokens=32000,
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",
-                output_config={"effort": "high"},
-                system=system,
-                messages=[{"role": "user", "content": request}],
-            ) as stream:
-                response = stream.get_final_message()
+            return call()
         except anthropic.APIError as e:
             if not llm.is_temporary(e):
                 raise
             last_error = e
-            log.warning("digest attempt %d failed: %s", attempt, e)
-            continue
-
-        try:
-            if response.stop_reason != "end_turn":
-                raise DigestError(f"stop_reason {response.stop_reason}")
-            headline, body_md, used = validate(llm.response_text(response), by_id)
+            log.warning("%s attempt %d failed: %s", step, attempt, e)
         except DigestError as e:
             last_error = e
-            log.warning("digest attempt %d rejected: %s", attempt, e)
-            continue
+            log.warning("%s attempt %d rejected: %s", step, attempt, e)
+    raise DigestError(f"no valid {step} after {ATTEMPTS} attempts: {last_error}")
 
+
+def plan_digest(topic: Topic, articles, period: str, covered=()) -> tuple[Plan, object]:
+    """Call 1: choose the edition's stories from the summaries of all candidates."""
+    system = topic.render("digest_plan", period=period, max_full_texts=str(MAX_FULL_TEXTS))
+    request = format_plan_request(articles, covered)
+    by_id = {a["id"]: a for a in articles}
+    client = llm.client()
+
+    def call():
+        response = ask(client, system, request, output_config={
+            "effort": "high", "format": {"type": "json_schema", "schema": PLAN_SCHEMA}})
+        if response.stop_reason != "end_turn":
+            raise DigestError(f"plan stop_reason {response.stop_reason}")
+        plan = parse_plan(llm.response_text(response), by_id)
+        log.info("%s: plan %s", topic.slug, json.dumps(plan.as_stats()))
+        return plan, response.usage
+
+    return with_attempts("plan", call)
+
+
+def parse_plan(text: str, by_id: dict) -> Plan:
+    """Check the plan against the candidates: known ids, counts, a full text for each top story."""
+    try:
+        data = json.loads(text)
+        top_items, short_items = data["top_stories"], data["short_items"]
+        themes, wanted_reads = [str(t) for t in data["themes"]], data["read_full_text"]
+    except (ValueError, KeyError, TypeError) as e:
+        raise DigestError(f"plan isn't valid JSON in the schema: {e}") from e
+
+    if not 1 <= len(top_items) <= MAX_TOP:
+        raise DigestError(f"plan has {len(top_items)} top stories (1 to {MAX_TOP})")
+    if len(short_items) > MAX_SHORT:
+        raise DigestError(f"plan has {len(short_items)} short items (at most {MAX_SHORT})")
+
+    seen: set[int] = set()
+
+    def item_ids(item) -> list[int]:
+        ids = list(dict.fromkeys(int(i) for i in item["article_ids"]))
+        if not ids:
+            raise DigestError("plan has an item without articles")
+        for i in ids:
+            if i not in by_id:
+                raise DigestError(f"plan uses unknown article {i}")
+            if i in seen:
+                raise DigestError(f"plan puts article {i} in two items")
+            seen.add(i)
+        return ids
+
+    top = [(item_ids(item), str(item["angle"]).strip()) for item in top_items]
+    short = [item_ids(item) for item in short_items]
+
+    def has_text(i: int) -> bool:
+        return bool(by_id.get(i) is not None and by_id[i]["full_text"])
+
+    mains = [ids[0] for ids, _ in top]
+    for i in mains:
+        if not has_text(i):
+            raise DigestError(f"top story article {i} has no full text")
+    # The main article of every top story is always read; then the plan's other choices, up to the limit.
+    extra = [int(i) for i in wanted_reads if int(i) in seen and has_text(int(i))]
+    read = list(dict.fromkeys(mains + extra))[:max(MAX_FULL_TEXTS, len(mains))]
+    return Plan(themes=themes, top=top, short=short, read=read)
+
+
+def write_digest(topic: Topic, plan: Plan, by_id: dict, period: str, covered=()):
+    """Call 2: write the edition from the plan, its full texts and the other articles' summaries."""
+    system = topic.render("digest", period=period)
+    request = format_write_request(plan, by_id, covered)
+    in_plan = {i: by_id[i] for i in plan.article_ids()}
+    client = llm.client()
+
+    def call():
+        response = ask(client, system, request, output_config={"effort": "high"})
+        if response.stop_reason != "end_turn":
+            raise DigestError(f"stop_reason {response.stop_reason}")
+        headline, body_md, used = validate(llm.response_text(response), in_plan, full_texts=set(plan.read))
         return headline, body_md, used, response.usage
 
-    raise DigestError(f"no valid digest after {ATTEMPTS} attempts: {last_error}")
+    return with_attempts("digest", call)
 
 
-def format_request(articles, covered=()) -> str:
+def format_covered(covered) -> str:
     lines = ["# Already covered in earlier editions", ""]
     if covered:
         lines.append("These stories were in the feed's previous editions. Don't report them again (see the rules).")
@@ -284,29 +422,58 @@ def format_request(articles, covered=()) -> str:
             lines.append(line + (f": {summary}" if summary else ""))
     else:
         lines.append("(none: this is the feed's first edition)")
+    return "\n".join(lines)
 
-    parts = ["\n".join(lines), f"# This week's articles ({len(articles)})\n"]
-    for a in articles:
-        if a["status"] == "extracted":
-            content = f"full text:\n{a['full_text']}"
-        else:
-            content = f"snippet only (full text unavailable):\n{a['rss_summary'] or a['title']}"
-        parts.append(
-            f'<article id="{a["id"]}">\n'
-            f"title: {a['title']}\n"
-            f"source: {a['source']}\n"
-            f"published: {(a['published_at'] or 'unknown')[:10]}\n"
-            f"score: {a['relevance_score']}\n"
-            f"screening note: {a['relevance_reason']}\n"
-            f"tags: {a['tags']}\n"
-            f"{content}\n"
-            f"</article>"
-        )
+
+def format_article(a, full_text: bool) -> str:
+    """One article for a request: its facts, then the full text, its summary or the feed's snippet."""
+    if full_text and a["full_text"]:
+        content = f"full text:\n{a['full_text']}"
+    elif a["summary"]:
+        content = f"full text: {'available' if a['full_text'] else 'unavailable'}\nsummary:\n{a['summary']}"
+    else:
+        availability = "available" if a["full_text"] else "unavailable"
+        content = f"full text: {availability}\nsnippet only:\n{a['rss_summary'] or a['title']}"
+    return (
+        f'<article id="{a["id"]}">\n'
+        f"title: {a['title']}\n"
+        f"source: {a['source']}\n"
+        f"published: {(a['published_at'] or 'unknown')[:10]}\n"
+        f"score: {a['relevance_score']}\n"
+        f"screening note: {a['relevance_reason']}\n"
+        f"tags: {a['tags']}\n"
+        f"{content}\n"
+        f"</article>"
+    )
+
+
+def format_plan_request(articles, covered=()) -> str:
+    parts = [format_covered(covered), f"# This week's articles ({len(articles)})\n"]
+    parts += [format_article(a, full_text=False) for a in articles]
     return "\n\n".join(parts)
 
 
-def validate(text: str, by_id: dict) -> tuple[str, str, list[int]]:
-    """Check the model output and replace (article:ID) links with real URLs."""
+def format_write_request(plan: Plan, by_id: dict, covered=()) -> str:
+    lines = ["# The editor's plan", "", "Themes of the week:"]
+    lines += [f"- {t}" for t in plan.themes] or ["- (none given)"]
+    lines += ["", "Top stories (main article first):"]
+    for n, (ids, angle) in enumerate(plan.top, 1):
+        lines.append(f"{n}. articles {', '.join(map(str, ids))}. Angle: {angle}")
+    lines += ["", "Short items (main article first):"]
+    lines += [f"{n}. articles {', '.join(map(str, ids))}" for n, ids in enumerate(plan.short, 1)] or ["(none)"]
+    read = set(plan.read)
+    ids = plan.article_ids()
+    parts = ["\n".join(lines), format_covered(covered), f"# The articles in the plan ({len(ids)})\n"]
+    parts += [format_article(by_id[i], full_text=i in read) for i in ids]
+    return "\n\n".join(parts)
+
+
+def validate(text: str, by_id: dict, full_texts: set[int] | None = None) -> tuple[str, str, list[int]]:
+    """Check the model output and replace (article:ID) links with real URLs.
+
+    With full_texts, the top stories (everything before "## Kort") may only link
+    to those articles: a top story is never written from a summary alone.
+    """
     first_line, _, body = text.partition("\n")
     if not first_line.startswith("# "):
         raise DigestError("output doesn't start with a '# ' headline")
@@ -326,6 +493,11 @@ def validate(text: str, by_id: dict) -> tuple[str, str, list[int]]:
             used.append(article_id)
     if not used:
         raise DigestError("digest doesn't link to any article")
+    if full_texts is not None:
+        top_part = re.split(r"^## Kort\b", body, maxsplit=1, flags=re.M)[0]
+        for match in ARTICLE_LINK.finditer(top_part):
+            if int(match.group(1)) not in full_texts:
+                raise DigestError(f"top story links article {match.group(1)}, whose full text wasn't read")
 
     def real_link(match):
         article = by_id[int(match.group(1))]

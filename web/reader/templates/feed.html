@@ -20,8 +20,10 @@
       <dl class="edition-stats" aria-label="Zo is deze editie gemaakt">
         <div title="Artikelen uit deze periode die op relevantie voor deze nieuwsbrief zijn beoordeeld (titel en inleiding)">
           <dt>artikelen gescand</dt><dd>{{ stats.scanned | number_nl }}</dd></div>
+        <div title="Artikelen die voor deze nieuwsbrief zijn geselecteerd; hun samenvattingen zijn gebruikt om de editie samen te stellen">
+          <dt>geselecteerd</dt><dd>{{ stats.selected | number_nl }}</dd></div>
         <div title="Artikelen waarvan de volledige tekst is gelezen om deze editie te schrijven">
-          <dt>gelezen</dt><dd>{{ stats.read | number_nl }}</dd></div>
+          <dt>volledig gelezen</dt><dd>{{ stats.read | number_nl }}</dd></div>
         <div title="Verschillende nieuwssites waar de gescande artikelen vandaan kwamen">
           <dt>nieuwsbronnen</dt><dd>{{ stats.sources | number_nl }}</dd></div>
       </dl>

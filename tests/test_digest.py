@@ -1,4 +1,6 @@
+import json
 from datetime import date, datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 
@@ -200,19 +202,124 @@ def test_previous_articles_include_inactive_predecessor(conn):
     assert [r["id"] for r in digest.previous_articles(conn, 2)] == [1]
 
 
-def test_format_request_lists_covered_stories_first():
+def make_article(article_id, *, full_text="text", summary="A summary.", rss_summary=None, score=8):
+    return {"id": article_id, "title": f"Story {article_id}", "source": "S", "published_at": "2026-11-16T00:00:00Z",
+            "relevance_score": score, "relevance_reason": "r", "tags": "[]",
+            "status": "extracted" if full_text else "failed", "full_text": full_text, "summary": summary,
+            "rss_summary": rss_summary, "url": f"https://example.com/{article_id}", "final_url": None}
+
+
+def test_format_plan_request_lists_covered_stories_first():
     covered = [{"title": "Earlier USV order", "source": "Naval News", "edition_date": "2026-11-09T06:00:00Z",
                 "summary": "x " * 400, "rss_summary": None}]
-    article = {"id": 7, "title": "New story", "source": "S", "published_at": "2026-11-16T00:00:00Z",
-               "relevance_score": 8, "relevance_reason": "r", "tags": "[]", "status": "extracted",
-               "full_text": "text", "rss_summary": None}
-    text = digest.format_request([article], covered)
+    text = digest.format_plan_request([make_article(7)], covered)
     assert text.index("# Already covered") < text.index("# This week's articles (1)")
     assert "- [2026-11-09 edition] Earlier USV order (Naval News): x x" in text
     assert len(text.split("Naval News): ")[1].split("\n")[0]) <= digest.PREVIOUS_SUMMARY_CHARS + 1
-    assert "first edition" in digest.format_request([article])
+    assert "first edition" in digest.format_plan_request([make_article(7)])
 
 
-def test_articles_read_counts_full_texts():
-    articles = [{"full_text": "text"}, {"full_text": None}, {"full_text": "more"}]
-    assert digest.articles_read(articles) == 2
+def test_plan_request_has_summaries_not_full_texts():
+    text = digest.format_plan_request([
+        make_article(1, full_text="SECRET FULL TEXT"),
+        make_article(2, full_text=None, summary=None, rss_summary="Feed snippet"),
+        make_article(3, summary=None),
+    ])
+    assert "SECRET FULL TEXT" not in text
+    assert "full text: available\nsummary:\nA summary." in text
+    assert "full text: unavailable\nsnippet only:\nFeed snippet" in text
+    assert "full text: available\nsnippet only:\nStory 3" in text  # downloaded, but no summary yet
+
+
+def plan_json(top=((1,),), short=(), read=(), angle="Why it matters"):
+    return json.dumps({"themes": ["Drones"], "short_items": [{"article_ids": list(ids)} for ids in short],
+                       "top_stories": [{"article_ids": list(ids), "angle": angle} for ids in top],
+                       "read_full_text": list(read)})
+
+
+def test_parse_plan_reads_every_top_story_and_caps_the_rest():
+    by_id = {i: make_article(i) for i in range(1, 15)}
+    by_id[9] = make_article(9, full_text=None)
+    plan = digest.parse_plan(plan_json(top=[(1, 2), (3,), (4,)], short=[(5,), (9,)], read=[2, 9, 5, 99]), by_id)
+    assert plan.top == [([1, 2], "Why it matters"), ([3], "Why it matters"), ([4], "Why it matters")]
+    assert plan.short == [[5], [9]]
+    assert plan.read == [1, 3, 4, 2, 5]  # mains first; 9 has no text, 99 isn't in the plan
+    assert plan.article_ids() == [1, 2, 3, 4, 5, 9]
+    many = digest.parse_plan(plan_json(top=[tuple(range(1, 9))], short=[(10,), (11,)], read=range(1, 14)), by_id)
+    assert len(many.read) == digest.MAX_FULL_TEXTS
+
+
+@pytest.mark.parametrize("text, message", [
+    ("not json", "valid JSON"),
+    (plan_json(top=[]), "0 top stories"),
+    (plan_json(top=[(1,), (2,), (3,), (4,)]), "4 top stories"),
+    (plan_json(short=[(i,) for i in range(2, 9)]), "7 short items"),
+    (plan_json(top=[(42,)]), "unknown article 42"),
+    (plan_json(top=[(1,)], short=[(1,)]), "two items"),
+    (plan_json(top=[(9,)]), "no full text"),
+])
+def test_parse_plan_rejects_bad_plans(text, message):
+    by_id = {i: make_article(i) for i in range(1, 10)}
+    by_id[9] = make_article(9, full_text=None)
+    with pytest.raises(digest.DigestError, match=message):
+        digest.parse_plan(text, by_id)
+
+
+def test_write_request_follows_the_plan():
+    by_id = {1: make_article(1, full_text="FULL ONE"), 2: make_article(2, full_text="FULL TWO", summary="Sum two"),
+             3: make_article(3, full_text="FULL THREE", summary="Sum three")}
+    plan = digest.Plan(themes=["Drone walls"], top=[([1, 2], "Angle one")], short=[[3]], read=[1])
+    text = digest.format_write_request(plan, by_id)
+    assert "- Drone walls" in text and "1. articles 1, 2. Angle: Angle one" in text
+    assert "FULL ONE" in text and "FULL TWO" not in text and "Sum two" in text and "Sum three" in text
+    assert text.index('<article id="1">') < text.index('<article id="2">') < text.index('<article id="3">')
+
+
+def test_top_stories_must_link_a_read_full_text():
+    by_id = {1: make_article(1), 2: make_article(2)}
+    body = ("# Kop\n\nIntro.\n\n## Belangrijkste nieuws\n\n**[Een](article:{top}).** " + "x" * 400 +
+            "\n\n## Kort\n\n- **[Twee](article:{short})**: zin. *(S)*")
+    digest.validate(body.format(top=1, short=2), by_id, full_texts={1})
+    with pytest.raises(digest.DigestError, match="full text wasn't read"):
+        digest.validate(body.format(top=2, short=1), by_id, full_texts={1})
+
+
+class FakeResponse:
+    def __init__(self, text):
+        self.stop_reason = "end_turn"
+        self.content = [SimpleNamespace(type="text", text=text)]
+        self.usage = SimpleNamespace(input_tokens=100, output_tokens=10)
+
+
+def test_digest_is_planned_then_written(conn, monkeypatch, tmp_path):
+    for i in (1, 2, 3, 4):
+        add_article(conn, i, status="extracted", full_text=f"FULL {i}")
+        add_score(conn, i, topic_id=1, score=9 - i)
+    conn.execute("UPDATE articles SET published_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 day'), "
+                 "summary = 'Sum ' || id")
+    conn.commit()
+    requests = []
+
+    def fake_ask(client, system, request, **extra):
+        requests.append((system, request, extra))
+        if "format" in extra["output_config"]:
+            return FakeResponse(plan_json(top=[(2, 3)], short=[(4,)], read=[3]))
+        return FakeResponse("# Kop\n\nIntro.\n\n## Belangrijkste nieuws\n\n**[Twee](article:2).** " + "x" * 400 +
+                            "\n\n## Kort\n\n- **[Vier](article:4)**: zin. *(S)*")
+
+    monkeypatch.setattr(digest, "ask", fake_ask)
+    monkeypatch.setattr(digest.llm, "client", lambda: None)
+    monkeypatch.setattr(digest, "PREVIEW_DIR", tmp_path)
+    topic = SimpleNamespace(id=1, slug="t", subject="T Digest", render=lambda name, **v: f"{name} prompt")
+    stats = digest.digest_topic(conn, topic)
+
+    (plan_system, plan_request, _), (write_system, write_request, _) = requests
+    assert plan_system == "digest_plan prompt" and write_system == "digest prompt"
+    assert "FULL" not in plan_request and "Sum 1" in plan_request  # the plan sees every candidate as a summary
+    assert "FULL 2" in write_request and "FULL 3" in write_request and "FULL 4" not in write_request
+    assert "Sum 1" not in write_request  # not in the plan
+    row = conn.execute("SELECT articles_read, model_used FROM digests WHERE id = ?", (stats["digest_id"],)).fetchone()
+    assert row["articles_read"] == 2 and row["model_used"] == digest.MODEL  # 2 is always read (main), 3 asked for
+    used = [r[0] for r in conn.execute("SELECT article_id FROM digest_articles ORDER BY position")]
+    assert used == [2, 4]
+    assert stats["plan"]["read"] == [2, 3] and stats["input_tokens"] == 200

@@ -76,11 +76,17 @@ If a run crashes, the next run resumes where it stopped.
    - Status → `extracted` or `failed`.
 
 4. **Summarize**
-   - *Per article:* a 2–3 sentence summary for each article, stored on the
-     article row (Haiku or Sonnet).
-   - *Digest:* one Sonnet call takes the per-article summaries and writes the
-     newsletter (themes, top stories, links). Stored as a `digests` row with
-     Markdown and rendered HTML.
+   - *Per article:* a factual 4–6 sentence summary of each downloaded article
+     (Haiku), stored on the article row and shared by all topics.
+   - *Digest, per topic, two Sonnet calls:* a **plan** call sees the summary
+     (or RSS snippet) of every article the topic selected this week and
+     returns JSON: the week's themes, up to 3 top stories and 6 short items
+     (with the ids of the articles about each), and at most 8 articles to read
+     in full. A **write** call then gets that plan, those full texts and the
+     summaries of the plan's other articles, and writes the newsletter.
+     Top stories may only link to articles whose full text it read. Stored as
+     a `digests` row with Markdown and rendered HTML; the run's stats keep the
+     plan.
 
 5. **Email**
    - Render the digest into an HTML email and send it to active recipients.
@@ -187,8 +193,9 @@ config/
   prompts/
     triage.md               # shared scoring instructions; {{tags}} from the nearest tags.md
     tags.md                 # shared, DSS-wide tag list
+    digest_plan.md          # shared editor's step: choose the stories from the summaries
     digest.md               # shared tone, structure, language and length
-    article_summary.md      # per-article summary instructions
+    article_summary.md      # per-article summary instructions (neutral, shared by all topics)
 ```
 
 The shared level is TNO Defence, Safety & Security as a whole, so a topic for
@@ -231,8 +238,9 @@ sent digest as an *editie*; the word "digest" isn't used there.
    latest (or chosen) edition, newer/older links and the archive of editions.
    Drafts are never shown. Old `/digests` URLs redirect here.
    Below each edition a strip shows how much went into it: articles scanned
-   (scored by the feed in the edition's period), read (full texts given to the
-   model; `digests.articles_read`, estimated for editions from before that
+   (scored by the newsletter in the edition's period), selected (their
+   summaries went to the plan), fully read (full texts given to the writing
+   call; `digests.articles_read`, estimated for editions from before that
    column) and news sources (distinct sites, using the publisher in the title
    for unresolved Google News links).
 2. **Artikelen** (`/artikelen`): articles chosen by at least one topic, filterable by topic,
@@ -316,9 +324,9 @@ would miss articles. The pipeline is split into two schedules:
 | Weekly (e.g. Mon 07:00)   | summarize → digest → email           | Write the digest for the past 7 days and send it               |
 
 The CLI job keeps the name `daily` for the collection run; only the timer
-interval changes. `summarize` writes the short per-article summaries (Haiku,
-shown in the front-end); `digest` writes the newsletter from the full article
-texts (Sonnet).
+interval changes. `summarize` writes the per-article summaries (Haiku, also
+shown in the front-end); `digest` plans the newsletter from those summaries and
+writes it from the full texts of the articles it picked (Sonnet, two calls).
 
 The digest covers articles that were `extracted` between `period_start` and
 `period_end` and haven't been used in an earlier digest.

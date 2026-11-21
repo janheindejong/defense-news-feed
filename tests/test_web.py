@@ -7,6 +7,7 @@ from tests.conftest import add_article, add_digest, add_recipient, add_score, ap
 from web.admin import app as admin_module
 from web import common
 from web.admin import jobs
+from web.reader import app as app_module
 from web.reader.app import app as reader_app
 
 HTMX = {"HX-Request": "true"}
@@ -122,15 +123,26 @@ def test_edition_shows_how_much_went_into_it(reader, db):
     def numbers():
         html = reader.get("/nieuwsfeeds/space").text
         return [html.split(f"<dt>{label}</dt><dd>")[1].split("<")[0]
-                for label in ("artikelen gescand", "gelezen", "nieuwsbronnen")]
+                for label in ("artikelen gescand", "geselecteerd", "volledig gelezen", "nieuwsbronnen")]
 
-    assert numbers() == ["4", "0", "3"]  # a quiet week (no model) read nothing; a.example, b.example, defense news
+    # A quiet week (no model) read nothing; news sites a.example, b.example and defense news.
+    assert numbers() == ["4", "1", "0", "3"]
     db.execute("UPDATE digests SET model_used = 'm' WHERE id = ?", (edition,))
     db.commit()
-    assert numbers()[1] == "1"  # estimated: the selected article with a full text
+    assert numbers()[2] == "1"  # estimated for an older edition: the selected article with a full text
     db.execute("UPDATE digests SET articles_read = 12 WHERE id = ?", (edition,))
     db.commit()
-    assert numbers()[1] == "12"  # recorded by the digest stage
+    assert numbers()[2] == "12"  # recorded by the digest stage
+
+
+def test_legacy_read_takes_the_first_twenty_selected_then_counts_texts():
+    rows = [{"wanted": 1, "status": "extracted" if i % 2 else "failed", "has_text": i % 2, "score": 30 - i,
+             "override": None, "published_at": "2026-10-28", "url": f"https://x.example/{i}", "final_url": None}
+            for i in range(30)]
+    rows.append(dict(rows[0], score=0, override="include", has_text=1, status="extracted"))  # hand-included: first
+    rows.append(dict(rows[1], score=99, url="https://x.example/2025/01/05/old"))  # dated before the period
+    # First 20: the included one (text) and articles 0..18, of which the odd ones (9) have a text.
+    assert app_module.legacy_read(rows, "2026-10-26T00:00:00Z") == 10
 
 
 def test_number_nl():

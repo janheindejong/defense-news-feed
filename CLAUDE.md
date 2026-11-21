@@ -15,8 +15,8 @@ Pipeline (`app/pipeline.py`), state lives in SQLite `data/news.db`:
 | fetch | `app/fetch.py` | Syncs `topics` from `config/topics.md` and `sources` from the feed files, stores new feed items (`status = new`) |
 | triage | `app/triage.py` | Per topic, Haiku scores title + snippet in batches → `article_topics` (score, reason, tags, duplicate, `selected` / `rejected`); then sets the shared `articles.status` |
 | extract | `app/extract.py`, `app/gnews.py` | Resolves Google News links, downloads text with trafilatura → `extracted` / `failed` |
-| summarize | `app/summarize.py` | Haiku 2–3 sentence summary per article (for the front-end) |
-| digest | `app/digest.py` | Per topic, Sonnet writes the weekly digest from full texts, validated, stored in `digests` |
+| summarize | `app/summarize.py` | Haiku 4–6 sentence factual summary per article (input for the digest plan; also shown in the front-ends) |
+| digest | `app/digest.py` | Per topic, two Sonnet calls: a plan from the summaries of all selected articles (stories, themes, which full texts to read), then the edition from that plan and those full texts; validated, stored in `digests` |
 | email | `app/mailer.py` | Per topic, sends the latest draft digest to its `subscriptions` via SMTP, logs `sends` |
 
 Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi);
@@ -55,9 +55,10 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
   `config/divisions/<division>/` (optional, even for a listed division: its readers,
   capabilities, focus) and **topic** `config/topics/<slug>/`.
   `{{context}}` = the `context.md` of each layer, general first (the topic's is
-  required). Triage, digest and the triage tag list use the most specific
-  `triage.md` / `digest.md` / `tags.md`: topic, else division, else
-  `config/prompts/`. There is one generic triage and digest prompt; a
+  required). Triage, the digest plan, the digest and the triage tag list use
+  the most specific `triage.md` / `digest_plan.md` / `digest.md` / `tags.md`:
+  topic, else division, else `config/prompts/`. There is one generic triage,
+  plan and digest prompt; a
   division's or topic's specifics go in its `context.md` (focus and scoring
   rules) and `tags.md` (the AS&DS topics have `config/divisions/asds/tags.md`).
   `{{topic}}` is the topic's name, `{{tags}}` the tag list.
@@ -209,7 +210,9 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   short items). Triage reasons and article summaries are English.
 - **Links in the digest come only from the database:** the model writes
   `[text](article:ID)`, `digest.validate` rejects anything else and inserts the
-  real URLs. Keep that safeguard.
+  real URLs. Keep that safeguard. Likewise, top stories may only link articles
+  whose full text the writing call read (`full_texts`), and `digest.parse_plan`
+  checks the plan's ids and counts.
 - **Python 3.11 compatible** (the Pi runs Raspberry Pi OS Bookworm): no PEP 701
   f-strings (reusing the outer quote inside `{}`), no 3.12+ stdlib features.
 - **Models:** `claude-haiku-5-5` for triage and summaries, `claude-sonnet-5-5`
