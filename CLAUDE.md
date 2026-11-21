@@ -213,7 +213,7 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   `{{tags}}` comes from the most specific `tags.md`).
 - **The email is laid out like the reader's edition page** by
   `mailer.email_body`: it recognises the digest structure (lead, top stories
-  with "Waarom relevant", "Kort") and writes tables with inline styles, since
+  with a labelled line such as "Waarom mogelijk relevant", "Kort") and writes tables with inline styles, since
   Outlook ignores most CSS. Keep both in step when the digest format changes.
   An unsent draft is rendered again with the current template when it is
   (test-)sent (`mailer.refresh_html`); a partly sent one keeps its HTML.

@@ -39,11 +39,12 @@ EDITION = """Deze week draaide om drones.
 
 **[Eerste verhaal](https://a.example/1).** Wat er gebeurde.
 
-> **Waarom relevant:** Daarom.
+> **Waarom mogelijk relevant:** Daarom.
 
 **[Tweede verhaal](https://a.example/2?x=1&y=2).** Meer nieuws.
 
-> **Waarom relevant:** Ook daarom.
+> **Waarom mogelijk relevant:** Kan ook
+> daarom.
 
 ## Kort
 
@@ -61,7 +62,8 @@ def test_render_email_escapes_headline_and_shows_week():
 
 def test_email_lays_out_the_edition_like_the_reader():
     html = mailer.email_body(EDITION)
-    assert html.count("Waarom relevant</div>") == 2  # the quote became the labelled block
+    assert html.count("Waarom mogelijk relevant</div>") == 2  # the quote became the labelled block
+    assert "Kan ook daarom." in html  # a quote over two lines is one sentence
     assert ">01</td>" in html and ">02</td>" in html
     assert 'href="https://a.example/2?x=1&amp;y=2"' in html  # attribute safely escaped
     assert "Eerste verhaal" in html and "**" not in html and "&gt; " not in html
@@ -83,7 +85,9 @@ def test_email_shows_how_much_went_into_the_edition():
 def test_email_handles_older_editions_and_quiet_weeks():
     older = "Intro.\n\n## Belangrijkste nieuws\n\n**[Oud](https://a.example).** Tekst. *Waarom relevant:* Reden."
     html = mailer.email_body(older)
-    assert "Waarom relevant</div>" in html and "Reden." in html and ">01</td>" in html
+    assert "Waarom relevant</div>" in html and "Reden." in html and ">01</td>" in html  # its own, older label
+    quoted = "Intro.\n\n## Belangrijkste nieuws\n\n**[Oud](https://a.example).** Tekst.\n\n> **Waarom relevant:** Reden."
+    assert "Waarom relevant</div>" in mailer.email_body(quoted)
     quiet = "Deze week waren er weinig relevante artikelen.\n\nDe artikelen:\n\n- [Een](https://a.example) *(S)*"
     html = mailer.email_body(quiet)
     assert "weinig relevante artikelen" in html and html.count('width="20"') == 1

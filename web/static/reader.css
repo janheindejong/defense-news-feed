@@ -182,7 +182,7 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 .edition .prose strong > a { color: var(--ink); text-decoration-color: var(--line-strong); }
 .edition .prose strong > a:hover { color: var(--accent); text-decoration-color: currentColor; }
 .edition .prose p > em { font-style: normal; font-weight: 640; color: var(--accent-ink); }
-/* In a top story, "Waarom relevant:" (the paragraph's last <em>) starts its own line, as a small label. */
+/* Older editions: in a top story, "Waarom relevant:" (the paragraph's last <em>) starts its own line, as a small label. */
 .edition .prose h2 ~ p:has(> strong:first-child > a) > em:last-of-type {
   display: flex;
   align-items: center;
@@ -202,7 +202,7 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   background: var(--accent);
 }
 .edition .prose li em { color: var(--faint); }
-/* "Waarom relevant" as a quote block under a top story (current editions):
+/* "Waarom mogelijk relevant" as a quote block under a top story (current editions):
    indented like the story text, its bold opening as a small label, as in the email. */
 .edition .prose p:has(> strong:first-child > a) + blockquote {
   margin: -.35rem 0 1.1rem 2.6rem;

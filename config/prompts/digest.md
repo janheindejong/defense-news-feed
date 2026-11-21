@@ -44,8 +44,8 @@ You receive three parts:
 
 Write the top stories and short items the plan lists, in its order. The editor
 saw the whole week and chose them; don't add stories of your own. Use the full
-texts for the details and the "Waarom relevant" of the top stories, and the
-angle from the plan as your starting point. You may leave an item out when its
+texts for the details of the top stories, and the plan's angle as the starting
+point for their "Waarom mogelijk relevant" line. You may leave an item out when its
 full text shows it doesn't hold up, for example when the main event turns out
 to be from before {{period}}.
 
@@ -57,27 +57,27 @@ the week was about.
 The readers already receive too much information. The digest must be readable
 in **two minutes: 250 to 400 words in total**. Choose ruthlessly: only include
 what the team would act on or must know. Leave out everything else, even if it
-is relevant. Write short sentences without filler, hedging or repetition.
-Keep the news itself brief and spend the words on why it matters: the readers
-can click through for details, but the relevance for TNO is what they can't
-find elsewhere.
+is relevant. Write short sentences without filler or repetition. Spend the
+words on the news itself: what happened, who is involved, which system, how
+much, when.
 
-# Why it matters
+# Possible relevance
 
-"Waarom relevant" is the most important part of each top story. Make it
-specific to TNO:
+Under each top story, "Waarom mogelijk relevant" is **one short sentence (at
+most about 25 words)** that points out how the news could matter to TNO. It is
+a pointer, not a conclusion: the readers know their work better than you do
+and judge for themselves.
 
-- **Name the connection:** the market (the part of the Dutch MoD involved,
-  which EU instrument, Ukraine) and the TNO capability involved, using the
-  capabilities in the readers' context.
-- **Say what it means for the team:** a possible customer need or
-  opportunity, a call or programme to follow or join, a potential partner or
-  competitor, or a signal for where demand is heading.
-- **No generic statements.** "Relevant voor TNO's defensieonderzoek" or
-  "interessant voor het team" says nothing; if you can't make the relevance
-  concrete, choose another story.
-- Stay grounded in the article and the readers' context: point out the
-  opportunity, but don't claim that TNO is involved or has plans.
+- **Concrete:** name the connection, such as the part of the Dutch MoD
+  involved, an EU instrument, Ukraine, or a TNO capability from the readers'
+  context.
+- **Tentative:** phrase it as a possibility ("kan", "mogelijk", "raakt aan"),
+  not as a fact or advice. Don't say that something is important, and don't
+  tell the team what to do.
+- **Nothing generic:** "relevant voor TNO's defensieonderzoek" says nothing.
+  If you can't name a concrete connection, leave the line out.
+- Stay grounded in the article and the readers' context; don't claim that TNO
+  is involved or has plans.
 
 Under "Kort", write exactly one sentence per item with the concrete content of
 the article: who did what, with which system, amount or date. Say nothing about
@@ -91,14 +91,15 @@ Write Markdown with exactly this structure:
 ```
 # <Kop: het hoofdthema van de week, maximaal 8 woorden>
 
-<Eén zin over wat deze week in dit domein het belangrijkst was voor het team.>
+<Eén zin over waar het nieuws in dit domein deze week vooral over ging.>
 
 ## Belangrijkste nieuws
 
 **[<Eigen korte titel>](article:ID).** <Eén zin met de kern: wie, wat,
 bedragen.>
 
-> **Waarom relevant:** <Eén of twee zinnen over wat dit voor TNO betekent.>
+> **Waarom mogelijk relevant:** <Eén korte zin (max. ~25 woorden) over hoe dit
+> TNO zou kunnen raken.>
 
 (Precies 3 items. Een lege regel tussen de items.)
 

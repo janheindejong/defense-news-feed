@@ -54,7 +54,12 @@ STYLE = {
     "em": f"color:{MUTED};",
 }
 TOP_STORY = re.compile(r"^\*\*\[(?P<title>[^\]]+)\]\((?P<url>[^)\s]+)\)\.?\*\*\.?\s*(?P<rest>.*)$", re.S)
-WHY = re.compile(r"^\**\s*\*?Waarom relevant:\*?\**\s*", re.I)
+# The relevance line under a top story opens with a bold label ending in a colon,
+# "**Waarom mogelijk relevant:**" (older editions: "**Waarom relevant:**"). The
+# email shows the label the edition itself uses.
+LABELLED = re.compile(r"^\*\*(?P<label>[^*:\n]{2,40}):\*\*\s*")
+# Older editions put the line inside the story paragraph: "... *Waarom relevant:* ...".
+INLINE_LABEL = re.compile(r"\*(?P<label>Waarom [^*:\n]{2,40}):\*")
 
 
 class MailConfigError(RuntimeError):
@@ -147,7 +152,7 @@ def render_email(*, subject: str, title: str, headline: str, period: str, body_m
     title: the digest's name in the email header, e.g. 'Autonomous Systems Digest'.
     The body is the digest's Markdown (validated by app.digest, links already real
     URLs): a lead paragraph, "## Belangrijkste nieuws" with top stories
-    (**[Title](url).** text, then "> **Waarom relevant:** ..."), and "## Kort" with
+    (**[Title](url).** text, then "> **Waarom mogelijk relevant:** ..."), and "## Kort" with
     a list. email_body lays that out with tables and inline styles; anything else
     still renders, as plain styled paragraphs and lists. stats (app.stats) adds the
     strip with how much went into the edition, as on the reader site.
@@ -221,13 +226,15 @@ def section_label(text: str) -> str:
             f'border-bottom:1px solid {LINE};">{escape(text)}</td></tr></table>')
 
 
-def top_story(number: int, title: str, url: str, text: str, why: str | None) -> str:
+def top_story(number: int, title: str, url: str, text: str, why: tuple[str, str] | None) -> str:
+    """why: the relevance line as (label, text), or None."""
     why_html = ""
     if why:
+        label, why_text = why
         why_html = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
                     f'style="margin:12px 0 0;"><tr><td style="{STYLE["why"]}">'
-                    f'<div style="{STYLE["why_label"]}">Waarom relevant</div>'
-                    f'<p style="{STYLE["why_text"]}">{inline(why)}</p></td></tr></table>')
+                    f'<div style="{STYLE["why_label"]}">{escape(label)}</div>'
+                    f'<p style="{STYLE["why_text"]}">{inline(why_text)}</p></td></tr></table>')
     border = f"border-top:1px solid {LINE}; " if number > 1 else ""
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
             f'<tr><td width="34" valign="top" style="{border}padding:{18 if number > 1 else 2}px 0 18px; {STYLE["number"]}">'
@@ -271,13 +278,15 @@ def email_body(body_md: str) -> str:
             story += 1
             why = None
             rest = match["rest"]
-            old_style = re.split(r"\*Waarom relevant:\*", rest, maxsplit=1)  # older editions: in the paragraph
-            if len(old_style) == 2:
-                rest, why = old_style[0].strip(), old_style[1].strip()
+            inline_label = INLINE_LABEL.search(rest)  # older editions: in the paragraph
+            if inline_label:
+                why = (inline_label["label"], rest[inline_label.end():].strip())
+                rest = rest[:inline_label.start()].strip()
             elif i + 1 < len(blocks) and blocks[i + 1].startswith(">"):
-                quote = re.sub(r"^>\s?", "", blocks[i + 1], flags=re.M)
-                if WHY.match(quote):
-                    why, i = WHY.sub("", quote, count=1), i + 1
+                quote = " ".join(re.sub(r"^>\s?", "", blocks[i + 1], flags=re.M).split())
+                labelled = LABELLED.match(quote)
+                if labelled:
+                    why, i = (labelled["label"], quote[labelled.end():]), i + 1
             out.append(top_story(story, match["title"], match["url"], rest, why))
         else:
             style = STYLE["lead"] if first_paragraph and not out else STYLE["p"]

@@ -42,9 +42,9 @@ can read the whole article if you ask for it.
 2. **Choose 3 top stories:** the news the team would act on or must know, with
    a concrete meaning for TNO (a customer need, a programme or call, a partner
    or competitor, a signal of where demand is heading). For each, give the ids
-   of all articles about it, **the most informative one first**, and in one or
-   two sentences the angle the writer should take: why it matters to these
-   readers. Choose fewer than 3 only if the week doesn't have 3 worth it.
+   of all articles about it, **the most informative one first**, and in one
+   sentence the angle: how it might be relevant to these readers. This is a
+   pointer for the writer, who turns it into a short, tentative line. Choose fewer than 3 only if the week doesn't have 3 worth it.
 3. **Choose up to 6 short items:** other news worth one sentence. Most
    important first. Leave the list shorter rather than fill it.
 4. **Choose which full texts the writer reads:** at most {{max_full_texts}}. Always
