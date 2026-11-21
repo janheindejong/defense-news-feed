@@ -447,3 +447,56 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   .subscribe-button { order: 1; margin-left: auto; padding: 0 .75rem; }
   #subscribe-dialog { padding: 1.25rem 1.2rem 1.1rem; }
 }
+
+/* Phones: the header is one row (logo, name, light/dark) and the menu plus
+   "Abonneren" move to a tab bar fixed at the bottom. reader.js slides it away
+   while scrolling down and back when scrolling up. env(safe-area-inset-bottom)
+   keeps it clear of the iPhone home bar (needs viewport-fit=cover, base.html). */
+.tabbar { display: none; }
+@media (max-width: 720px) {
+  .topbar nav, .topbar .subscribe-button { display: none; }
+  .topbar .theme-toggle { order: 0; }  /* style.css puts it on the menu row, which the reader doesn't have here */
+  body { padding-bottom: calc(62px + env(safe-area-inset-bottom)); }
+  .tabbar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--surface) 90%, transparent);
+    -webkit-backdrop-filter: saturate(1.4) blur(12px);
+    backdrop-filter: saturate(1.4) blur(12px);
+    border-top: 1px solid var(--line);
+    transition: transform .25s ease;
+  }
+  .tabbar.hidden { transform: translateY(100%); }
+  .tabbar a {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 0 3px;
+    border-radius: var(--radius);
+    font-size: .7rem;
+    font-weight: 560;
+    line-height: 1.1;
+    color: var(--muted);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar a:hover { text-decoration: none; color: var(--text); }
+  .tabbar a:active { background: var(--surface-hover); }
+  .tabbar a.active { color: var(--accent); }
+  .tabbar svg {
+    width: 23px;
+    height: 23px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .tabbar a.active svg { stroke-width: 2.1; }
+}

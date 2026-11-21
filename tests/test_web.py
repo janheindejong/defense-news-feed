@@ -145,6 +145,15 @@ def test_legacy_read_takes_the_first_twenty_selected_then_counts_texts():
     assert app_module.legacy_read(rows, "2026-10-26T00:00:00Z") == 10
 
 
+def test_reader_has_a_tab_bar_for_phones(reader, db):
+    html = reader.get("/artikelen").text
+    tabbar = html.split('<nav class="tabbar"')[1].split("</nav>")[0]
+    assert 'href="/artikelen" class="active"' in tabbar and 'href="/nieuwsfeeds"' in tabbar
+    assert 'hx-get="/abonneren"' in tabbar
+    feed = reader.get("/nieuwsfeeds/space").text.split('<nav class="tabbar"')[1]
+    assert 'href="/abonneren?nieuwsfeed=space"' in feed  # this newsletter is ticked in the pop-up
+
+
 def test_number_nl():
     assert common.number_nl(1240) == "1.240" and common.number_nl(7) == "7"
 

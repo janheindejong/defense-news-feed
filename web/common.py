@@ -60,6 +60,7 @@ def templates(app_dir: Path) -> Jinja2Templates:
     env.filters.update(local_time=local_time, date_nl=date_nl, date_en=date_en, md=render_markdown, number_nl=number_nl,
                        from_json=lambda v: json.loads(v) if v else [])
     env.globals["query_string"] = query_string
+    env.globals["asset_version"] = asset_version
     return env_templates
 
 
@@ -92,6 +93,15 @@ def date_nl(value: str | None) -> str:
 def date_en(value: str | None) -> str:
     dt = parse_iso(value)
     return dt.astimezone(LOCAL_TZ).strftime("%d %b %Y") if dt else ""
+
+
+def asset_version(path: str) -> int:
+    """Version for a static file's URL (?v=...): its modification time. A changed
+    file gets a new URL, so browsers don't keep using a cached old copy."""
+    try:
+        return int((STATIC_DIR / path).stat().st_mtime)
+    except OSError:
+        return 0
 
 
 def number_nl(value: int) -> str:

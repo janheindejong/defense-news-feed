@@ -2,23 +2,23 @@
 <html lang="{{ lang | default('en') }}">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0c1422">
 <script>try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
 <title>{% block title %}{% endblock %} · {{ site_name }}</title>
-<link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
-<link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
-{% for sheet in stylesheets | default([]) %}<link rel="stylesheet" href="{{ url_for('static', path=sheet) }}">
+<link rel="icon" href="{{ url_for('static', path='favicon.svg') }}?v={{ asset_version('favicon.svg') }}" type="image/svg+xml">
+<link rel="stylesheet" href="{{ url_for('static', path='style.css') }}?v={{ asset_version('style.css') }}">
+{% for sheet in stylesheets | default([]) %}<link rel="stylesheet" href="{{ url_for('static', path=sheet) }}?v={{ asset_version(sheet) }}">
 {% endfor %}
-<script src="{{ url_for('static', path='htmx.min.js') }}" defer></script>
-<script src="{{ url_for('static', path='theme.js') }}" defer></script>
-{% for script in scripts | default([]) %}<script src="{{ url_for('static', path=script) }}" defer></script>
+<script src="{{ url_for('static', path='htmx.min.js') }}?v={{ asset_version('htmx.min.js') }}" defer></script>
+<script src="{{ url_for('static', path='theme.js') }}?v={{ asset_version('theme.js') }}" defer></script>
+{% for script in scripts | default([]) %}<script src="{{ url_for('static', path=script) }}?v={{ asset_version(script) }}" defer></script>
 {% endfor %}
 </head>
 <body>
 <header class="topbar">
   <div class="inner">
-    <img class="org-logo" src="{{ url_for('static', path='tno-logo.svg') }}" alt="TNO" width="65" height="22">
+    <img class="org-logo" src="{{ url_for('static', path='tno-logo.svg') }}?v={{ asset_version('tno-logo.svg') }}" alt="TNO" width="65" height="22">
     <a class="brand" href="{{ home_url | default('/') }}">{{ site_name }}{% if site_tag %}<small>{{ site_tag }}</small>{% endif %}</a>
     <nav>
       {% for href, label in nav %}
