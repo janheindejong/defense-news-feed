@@ -17,6 +17,7 @@ import re
 import smtplib
 import sqlite3
 from email.message import EmailMessage
+from datetime import datetime
 from email.utils import formatdate, make_msgid, parseaddr
 from string import Template
 
@@ -73,7 +74,7 @@ def run(conn: sqlite3.Connection, topic: str | None = None, to: str | None = Non
 def send_topic(conn: sqlite3.Connection, topic: Topic, to: str | None, dry_run: bool) -> dict:
     digest = conn.execute(
         """
-        SELECT id, subject, body_md, body_html FROM digests
+        SELECT id, subject, body_md, body_html, period_start, period_end FROM digests
         WHERE topic_id = ? AND status = 'draft' ORDER BY id DESC LIMIT 1
         """,
         (topic.id,),
@@ -85,6 +86,8 @@ def send_topic(conn: sqlite3.Connection, topic: Topic, to: str | None, dry_run: 
     if dry_run:
         log.info("%s: dry run: not sending digest #%d", topic.slug, digest["id"])
         return {"digest_id": digest["id"], "sent": 0, "dry_run": True}
+
+    digest = refresh_html(conn, digest, topic)
 
     if to:
         # Test send: no sends rows, the digest stays a draft.
@@ -155,6 +158,31 @@ def render_email(*, subject: str, title: str, headline: str, period: str, body_m
     return template.substitute(subject=escape(subject), title=escape(title), headline=escape(headline),
                                period=escape(period), week_label=week_label, body=email_body(body_md),
                                preheader=escape(plain_text(lead).split("\n\n--")[0].strip()[:150]))
+
+
+def refresh_html(conn: sqlite3.Connection, digest: sqlite3.Row, topic: Topic) -> dict:
+    """Render a draft's email again with the current template before sending it.
+
+    The HTML is stored when the digest is written, so a draft from before a
+    template change would otherwise go out (or be test-sent) in the old layout.
+    A digest that already reached some recipients keeps its HTML, so everyone
+    gets the same email. The new HTML is saved, so the admin preview matches.
+    """
+    digest = dict(digest)
+    if conn.execute("SELECT 1 FROM sends WHERE digest_id = ? AND status = 'sent' LIMIT 1",
+                    (digest["id"],)).fetchone():
+        return digest
+    from app.digest import format_period  # app.digest imports this module
+
+    start, end = (datetime.fromisoformat(digest[k].replace("Z", "+00:00")) for k in ("period_start", "period_end"))
+    first_line, _, body = digest["body_md"].partition("\n")
+    html_body = render_email(subject=digest["subject"], title=topic.subject, headline=first_line.removeprefix("# "),
+                             period=format_period(start, end), body_md=body.strip(), week=end.isocalendar().week)
+    if html_body != digest["body_html"]:
+        with conn:
+            conn.execute("UPDATE digests SET body_html = ? WHERE id = ?", (html_body, digest["id"]))
+        log.info("%s: digest #%d re-rendered with the current email template", topic.slug, digest["id"])
+    return digest | {"body_html": html_body}
 
 
 def inline(md: str, link_style: str = "a") -> str:

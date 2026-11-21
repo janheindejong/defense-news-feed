@@ -173,6 +173,22 @@ def test_topic_option_and_test_send(conn, smtp):
     assert {r[0] for r in conn.execute("SELECT status FROM digests")} == {"draft"}
 
 
+def test_drafts_are_sent_with_the_current_template(conn, smtp):
+    add_recipient(conn, 1, 2)
+    draft = add_digest(conn, topic_id=2)  # stored with old HTML: <p>h</p>
+    mailer.run(conn, topic="space", to="me@example.com")
+    html = conn.execute("SELECT body_html FROM digests WHERE id = ?", (draft,)).fetchone()[0]
+    assert "<p>h</p>" not in html and "Space Digest</span>" in html and "Week 44</span>" in html and "Kop" in html
+
+    partly = add_digest(conn, topic_id=2)
+    conn.execute("UPDATE digests SET status = 'sent' WHERE id = ?", (draft,))
+    conn.execute("INSERT INTO sends (digest_id, recipient_id, status) VALUES (?, 1, 'sent')", (partly,))
+    conn.commit()
+    mailer.run(conn, topic="space", to="me@example.com")
+    kept = conn.execute("SELECT body_html FROM digests WHERE id = ?", (partly,)).fetchone()[0]
+    assert kept == "<p>h</p>"  # already reached someone: everyone gets the same email
+
+
 def test_topic_without_subscribers_stays_unsent(conn, smtp):
     add_recipient(conn, 1, 1)
     add_digest(conn, topic_id=2)

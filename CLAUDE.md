@@ -215,6 +215,8 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   `mailer.email_body`: it recognises the digest structure (lead, top stories
   with "Waarom relevant", "Kort") and writes tables with inline styles, since
   Outlook ignores most CSS. Keep both in step when the digest format changes.
+  An unsent draft is rendered again with the current template when it is
+  (test-)sent (`mailer.refresh_html`); a partly sent one keeps its HTML.
 - **The digest is Dutch and short** (250–400 words, 3 top stories, at most 6
   short items). Triage reasons and article summaries are English.
 - **Links in the digest come only from the database:** the model writes
