@@ -1,29 +1,56 @@
 {% extends "base.html" %}
 {% block title %}Dashboard{% endblock %}
 {% block content %}
-<h1>Dashboard</h1>
+<header class="page-head">
+  <div><h1>Dashboard</h1></div>
+  <button class="primary" hx-post="/actions/collect" hx-target="#job-result"
+          hx-confirm="Run a collection now (fetch, triage, extract, summarize)? It waits if another run is busy.">
+    Run collection now</button>
+</header>
 
 {% if running %}
 <div class="flash ok">Running now: {% for r in running %}{{ r.job }} (since {{ r.started_at | local_time }}){% if not loop.last %}, {% endif %}{% endfor %}</div>
 {% endif %}
+<div id="job-result"></div>
 
+<h2 class="section-label">Collection</h2>
+<section class="card">
+  <div class="card-head">
+    <h3>Articles by status</h3>
+    {% set total = (extraction.ok or 0) + (extraction.failed or 0) %}
+    {% if total and (extraction.failed or 0) / total > 0.3 %}<span class="badge bad">high failure rate</span>{% endif %}
+  </div>
+  <p class="small">{% for s in statuses %}<span class="chip">{{ s.status }} <strong>{{ s.n }}</strong></span>{% endfor %}</p>
+  <p class="small muted">Extraction, last 7 days: <strong>{{ extraction.ok or 0 }}</strong> ok,
+    <strong>{{ extraction.failed or 0 }}</strong> failed.</p>
+  {% if failed_reasons %}
+  <details class="small"><summary>Failure reasons</summary>
+    <ul>{% for f in failed_reasons %}<li>{{ f.n }}× {{ f.error }}</li>{% endfor %}</ul>
+    <p class="muted">Many "no decoding parameters" or "unexpected batchexecute response" errors mean Google News changed something (app/gnews.py).</p>
+  </details>
+  {% endif %}
+</section>
+
+<h2 class="section-label">Topics <span class="count">last 7 days</span></h2>
 <div class="grid">
   {% for row in topic_rows %}
   <section class="card">
-    <h3 style="margin-top:0"><a href="/topics/{{ row.topic.slug }}">{{ row.topic.name }}</a></h3>
-    <p class="small">
-      Last 7 days: <strong>{{ row.scored }}</strong> scored, <strong>{{ row.selected }}</strong> selected ·
-      <strong>{{ row.subscribers }}</strong> active subscribers
-    </p>
+    <div class="card-head">
+      <h3><a href="/topics/{{ row.topic.slug }}">{{ row.topic.name }}</a></h3>
+      {% if row.last %}<span class="badge {{ 'ok' if row.last.status == 'sent' else 'warn' }}">{{ row.last.status }}</span>{% endif %}
+    </div>
+    <dl class="stats">
+      <div><dt>Scored</dt><dd>{{ row.scored }}</dd></div>
+      <div><dt>Selected</dt><dd>{{ row.selected }}</dd></div>
+      <div><dt>Subscribers</dt><dd>{{ row.subscribers }}</dd></div>
+    </dl>
     {% if row.last %}
-    <p class="small">Last digest: <a href="/digests/{{ row.last.id }}">#{{ row.last.id }}</a>
-      {{ row.last.created_at | local_time }}
-      <span class="badge {{ 'ok' if row.last.status == 'sent' else 'warn' }}">{{ row.last.status }}</span>
-      {% if row.last.sent %}<span class="muted">sent to {{ row.last.sent }}</span>{% endif %}
+    <p class="small muted">Last digest <a href="/digests/{{ row.last.id }}">#{{ row.last.id }}</a>,
+      {{ row.last.created_at | local_time }}{% if row.last.sent %} · sent to {{ row.last.sent }}{% endif %}
       {% if row.last.failed %}<span class="badge bad">{{ row.last.failed }} failed</span>{% endif %}
     </p>
     {% else %}<p class="small muted">No digest yet.</p>{% endif %}
-    <div style="display:flex; gap:.5rem; flex-wrap:wrap">
+    <div class="actions">
       <button class="small" hx-post="/actions/dry-run" hx-vals='{"topic": "{{ row.topic.slug }}"}' hx-target="#job-result"
               hx-confirm="Write a new draft digest for {{ row.topic.name }}? This calls Sonnet and replaces an unsent draft. Nothing is emailed.">
         Dry-run digest</button>
@@ -34,51 +61,30 @@
     </div>
   </section>
   {% endfor %}
-
-  <section class="card">
-    <h3 style="margin-top:0">Collection</h3>
-    <p class="small">{% for s in statuses %}{{ s.status }} <strong>{{ s.n }}</strong>{% if not loop.last %} · {% endif %}{% endfor %}</p>
-    <p class="small">Extraction, last 7 days: <strong>{{ extraction.ok or 0 }}</strong> ok,
-      <strong>{{ extraction.failed or 0 }}</strong> failed
-      {% set total = (extraction.ok or 0) + (extraction.failed or 0) %}
-      {% if total and (extraction.failed or 0) / total > 0.3 %}<span class="badge bad">high failure rate</span>{% endif %}
-    </p>
-    {% if failed_reasons %}
-    <details class="small"><summary>Failure reasons</summary>
-      <ul>{% for f in failed_reasons %}<li>{{ f.n }}× {{ f.error }}</li>{% endfor %}</ul>
-      <p class="muted">Many "no decoding parameters" or "unexpected batchexecute response" errors mean Google News changed something (app/gnews.py).</p>
-    </details>
-    {% endif %}
-    <button class="small primary" hx-post="/actions/collect" hx-target="#job-result"
-            hx-confirm="Run a collection now (fetch, triage, extract, summarize)? It waits if another run is busy.">
-      Run collection now</button>
-  </section>
 </div>
 
-<div id="job-result"></div>
-
 {% if feed_errors %}
-<h2>Feeds with errors</h2>
+<h2 class="section-label">Feeds with errors <span class="count">{{ feed_errors | length }}</span></h2>
 <div class="table-wrap"><table>
   <tr><th>Feed</th><th>Error</th><th>Last success</th></tr>
   {% for f in feed_errors %}
-  <tr><td>{{ f.name }}</td><td class="small">{{ f.last_error }}</td><td class="small">{{ f.last_fetched_at | local_time }}</td></tr>
+  <tr><td style="white-space:nowrap">{{ f.name }}</td><td class="small error-text">{{ f.last_error }}</td><td class="small date">{{ f.last_fetched_at | local_time }}</td></tr>
   {% endfor %}
 </table></div>
 {% endif %}
 
-<h2>Recent runs</h2>
+<h2 class="section-label">Recent runs</h2>
 <div class="table-wrap"><table>
-  <tr><th>#</th><th>Job</th><th>Status</th><th>Started</th><th>Took</th><th>Details</th></tr>
+  <tr><th class="num">#</th><th>Job</th><th>Status</th><th>Started</th><th>Took</th><th>Details</th></tr>
   {% for r in runs %}
   <tr>
-    <td>{{ r.id }}</td>
+    <td class="num muted">{{ r.id }}</td>
     <td><code>{{ r.job }}</code></td>
     <td><span class="badge {{ {'ok': 'ok', 'failed': 'bad'}.get(r.status, 'warn') }}">{{ r.status }}</span></td>
-    <td class="small">{{ r.started_at | local_time }}</td>
-    <td class="small">{{ r.duration }}</td>
+    <td class="date">{{ r.started_at | local_time }}</td>
+    <td class="date">{{ r.duration }}</td>
     <td class="small">
-      {% if r.error %}<div style="color:var(--bad)">{{ r.error[:300] }}</div>{% endif %}
+      {% if r.error %}<div class="error-text">{{ r.error[:300] }}</div>{% endif %}
       {% if r.stats %}<details><summary>stats</summary><pre>{{ r.stats | tojson(indent=2) }}</pre></details>{% endif %}
     </td>
   </tr>
@@ -88,7 +94,7 @@
 </table></div>
 
 {% if logs %}
-<h2>Jobs started here</h2>
+<h2 class="section-label">Jobs started here</h2>
 <ul class="small">{% for p in logs %}<li><a href="/logs/{{ p.name }}">{{ p.name }}</a></li>{% endfor %}</ul>
 {% endif %}
 {% endblock %}

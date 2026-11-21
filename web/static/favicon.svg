@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<!-- Site icon: three stacked bars (a news column) on the header's dark ink. -->
+<rect width="32" height="32" rx="7" fill="#0c1422"/>
+<rect x="8" y="9" width="16" height="3" rx="1.5" fill="#7ea2ff"/>
+<rect x="8" y="15" width="16" height="2.4" rx="1.2" fill="#ffffff" opacity=".9"/>
+<rect x="8" y="20.5" width="10" height="2.4" rx="1.2" fill="#ffffff" opacity=".55"/>
+</svg>

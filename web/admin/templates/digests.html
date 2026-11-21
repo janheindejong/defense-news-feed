@@ -1,19 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Digests{% endblock %}
 {% block content %}
-<h1>Digests</h1>
-<p class="small">
-  <a href="/digests" {% if not topic %}style="font-weight:650"{% endif %}>All</a>
-  {% for t in topics %} · <a href="/digests?topic={{ t.slug }}" {% if topic == t.slug %}style="font-weight:650"{% endif %}>{{ t.name }}</a>{% endfor %}
-</p>
+<header class="page-head"><div><h1>Digests</h1></div></header>
+<nav class="tabs" aria-label="Topic">
+  <a href="/digests" {% if not topic %}class="active" aria-current="page"{% endif %}>All</a>
+  {% for t in topics %}<a href="/digests?topic={{ t.slug }}" {% if topic == t.slug %}class="active" aria-current="page"{% endif %}>{{ t.name }}</a>{% endfor %}
+</nav>
 <div class="table-wrap"><table>
-  <tr><th>#</th><th>Topic</th><th>Created</th><th>Subject</th><th>Status</th><th class="num">Articles</th><th class="num">Sent</th></tr>
+  <tr><th class="num">#</th><th>Topic</th><th>Created</th><th>Subject</th><th>Status</th><th class="num">Articles</th><th class="num">Sent</th></tr>
   {% for d in digests %}
   <tr>
-    <td><a href="/digests/{{ d.id }}">{{ d.id }}</a></td>
+    <td class="num"><a href="/digests/{{ d.id }}">{{ d.id }}</a></td>
     <td class="small">{{ d.topic }}</td>
-    <td class="small">{{ d.created_at | local_time }}</td>
-    <td><a href="/digests/{{ d.id }}">{{ d.subject }}</a>{% if not d.model_used %} <span class="badge">quiet week</span>{% endif %}</td>
+    <td class="date">{{ d.created_at | local_time }}</td>
+    <td><a class="row-title" href="/digests/{{ d.id }}">{{ d.subject }}</a>{% if not d.model_used %} <span class="chip">quiet week</span>{% endif %}</td>
     <td><span class="badge {{ 'ok' if d.status == 'sent' else 'warn' }}">{{ d.status }}</span></td>
     <td class="num">{{ d.articles }}</td>
     <td class="num">{{ d.sent }}{% if d.failed %} <span class="badge bad">{{ d.failed }} failed</span>{% endif %}</td>

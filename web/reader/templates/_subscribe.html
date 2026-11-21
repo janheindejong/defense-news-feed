@@ -1,7 +1,7 @@
 {# The subscription form: in the pop-up (htmx) or on the /abonneren page. reader.js turns it into a mailto:. #}
 <form class="subscribe-form" data-to="{{ subscribe_email }}" data-subject="Aanmelding {{ site_name }}">
   <h2>Abonneren</h2>
-  <p class="muted">Kies de nieuwsfeeds die je elke maandag per e-mail wilt ontvangen. Je mailprogramma opent een
+  <p class="muted">Kies de nieuwsbrieven die je elke maandag per e-mail wilt ontvangen. Je mailprogramma opent een
     bericht aan {{ subscribe_email }} met je keuze; na verzenden word je aangemeld.</p>
   {% for group in groups %}
   <fieldset>
@@ -16,5 +16,5 @@
     <button type="button" data-close>Annuleren</button>
     <button type="submit" class="primary">E-mail opstellen</button>
   </div>
-  <p class="subscribe-hint muted small" hidden>Kies minstens één nieuwsfeed.</p>
+  <p class="subscribe-hint muted small" hidden>Kies minstens één nieuwsbrief.</p>
 </form>

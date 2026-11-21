@@ -70,7 +70,7 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
   the others.
 - Words: a **topic** (*onderwerp*) is a weekly digest; a **feed** is an RSS
   source (`feeds.md`). Use these in config, prompts and docs. (The reader site
-  still calls a topic a *nieuwsfeed*.)
+  calls a topic a *nieuwsbrief*; its URLs still say `/nieuwsfeeds`.)
 - Optional `feeds.md` in a division or topic directory adds feeds; they join
   the shared pool: **every topic scores every article**, and news relevant to several
   services may appear in several topics. `config/prompts/article_summary.md` is
@@ -100,23 +100,30 @@ in `web/static/`). On the Pi they run as the services `defense-news-reader`
 
 ```bash
 .venv/bin/uvicorn web.reader.app:app --host 127.0.0.1 --port 8000   # Dutch reader site, no login
-.venv/bin/uvicorn web.admin.app:app --host 127.0.0.1 --port 8001    # admin, basic auth
+.venv/bin/uvicorn web.admin.app:app --host 127.0.0.1 --port 8001    # admin, password login
 DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run against a copy
 ```
 
-- The reader ("AI Nieuws Analist", Dutch) calls a topic a *nieuwsfeed*
-  and a sent digest an *editie*; don't use the word "digest" in its UI. It
+- The reader ("AI Nieuws Analist", Dutch) calls a topic a *nieuwsbrief*
+  and a sent digest an *editie*; don't use the words "digest" or "feed" in its
+  UI. Its URLs and code keep "nieuwsfeed" (`/nieuwsfeeds/<slug>`), so links
+  already sent around keep working. It
   opens the database read-only (`db.connect(readonly=True)`), has no write
   routes, and must never show `full_text`, rejected or excluded articles, or
   draft digests. Reader-only styles and script are in `web/static/reader.css`
   and `reader.js`. Its "Abonneren" button only opens an email (`mailto:` to
   `SUBSCRIBE_EMAIL` in `web/reader/app.py`) with the chosen feeds; the admin
   adds the subscriber by hand.
-- The admin needs `ADMIN_USER` / `ADMIN_PASSWORD` in `.env` (503 without).
+- The admin needs `ADMIN_PASSWORD` in `.env` (503 without); its login page asks
+  only for that password and sets a session cookie signed with it.
   Every write must be an HTMX request (`HX-Request` header, CSRF guard). Jobs
   started from the admin (`web/admin/jobs.py`) run `run_pipeline.py` under
   `flock` and log to `data/logs/`. Never add a job that emails the recipient
   list; the test send goes only to `ADMIN_EMAIL`.
+- Both sites are light by default; the moon/sun button in the header switches to
+  dark (`web/static/theme.js`, remembered per browser in localStorage, applied
+  through `data-theme` on `<html>`). Dark colours are tokens under
+  `:root[data-theme="dark"]` in `style.css`, not `prefers-color-scheme`.
 - The shared article query and filters are in `web/common.py`
   (`find_articles`); keep both sites on it.
 

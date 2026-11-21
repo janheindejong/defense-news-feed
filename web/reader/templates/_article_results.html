@@ -1,8 +1,8 @@
 {% from "macros.html" import pager %}
-<p class="small muted">{{ result.total }} artikel{{ '' if result.total == 1 else 'en' }}</p>
+<p class="result-count">{{ result.total }} artikel{{ '' if result.total == 1 else 'en' }}</p>
 {% if result.rows %}
 {% with rows = result.rows %}{% include "_article_table.html" %}{% endwith %}
 {% else %}
 <div class="card empty-state">Geen artikelen gevonden met deze filters.</div>
 {% endif %}
-{{ pager(result, params, "/artikelen", "‹ Vorige", "Volgende ›", "Pagina") }}
+{{ pager(result, params, "/artikelen", "← Vorige", "Volgende →", "Pagina") }}

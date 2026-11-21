@@ -7,8 +7,8 @@ After=network-online.target
 Type=exec
 User=@USER@
 WorkingDirectory=@DIR@
-# 0.0.0.0: reachable from the home network. Logins (ADMIN_USER / ADMIN_PASSWORD
-# from .env) travel unencrypted over plain HTTP, so keep it off the internet.
+# 0.0.0.0: reachable from the home network. The login (ADMIN_PASSWORD from
+# .env) and session cookie travel unencrypted over plain HTTP, so keep it off the internet.
 ExecStart=@DIR@/.venv/bin/uvicorn web.admin.app:app --host 0.0.0.0 --port 8010 --no-server-header
 Restart=on-failure
 RestartSec=5

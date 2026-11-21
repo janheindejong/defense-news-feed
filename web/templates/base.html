@@ -3,25 +3,35 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c1422">
+<script>try { if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
 <title>{% block title %}{% endblock %} · {{ site_name }}</title>
+<link rel="icon" href="{{ url_for('static', path='favicon.svg') }}" type="image/svg+xml">
 <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
 {% for sheet in stylesheets | default([]) %}<link rel="stylesheet" href="{{ url_for('static', path=sheet) }}">
 {% endfor %}
 <script src="{{ url_for('static', path='htmx.min.js') }}" defer></script>
+<script src="{{ url_for('static', path='theme.js') }}" defer></script>
 {% for script in scripts | default([]) %}<script src="{{ url_for('static', path=script) }}" defer></script>
 {% endfor %}
 </head>
 <body>
 <header class="topbar">
   <div class="inner">
-    <img class="org-logo" src="{{ url_for('static', path='tno-logo.svg') }}" alt="TNO" width="71" height="24">
+    <img class="org-logo" src="{{ url_for('static', path='tno-logo.svg') }}" alt="TNO" width="65" height="22">
     <a class="brand" href="{{ home_url | default('/') }}">{{ site_name }}{% if site_tag %}<small>{{ site_tag }}</small>{% endif %}</a>
     <nav>
       {% for href, label in nav %}
       <a href="{{ href }}" {% if active == href %}class="active" aria-current="page"{% endif %}>{{ label }}</a>
       {% endfor %}
     </nav>
-    {% block header_end %}{% endblock %}
+    {% set nl = lang | default('en') == 'nl' %}
+    <button class="theme-toggle" type="button" aria-pressed="false"
+            aria-label="{{ 'Donkere modus' if nl else 'Dark mode' }}" title="{{ 'Licht of donker' if nl else 'Light or dark' }}">
+      <svg class="icon-moon" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <svg class="icon-sun" viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g></svg>
+    </button>
+    {% block header_end %}{% if logout %}<button class="logout-button" hx-post="/logout">Log out</button>{% endif %}{% endblock %}
   </div>
 </header>
 <main>

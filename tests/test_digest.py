@@ -211,3 +211,8 @@ def test_format_request_lists_covered_stories_first():
     assert "- [2026-11-09 edition] Earlier USV order (Naval News): x x" in text
     assert len(text.split("Naval News): ")[1].split("\n")[0]) <= digest.PREVIOUS_SUMMARY_CHARS + 1
     assert "first edition" in digest.format_request([article])
+
+
+def test_articles_read_counts_full_texts():
+    articles = [{"full_text": "text"}, {"full_text": None}, {"full_text": "more"}]
+    assert digest.articles_read(articles) == 2

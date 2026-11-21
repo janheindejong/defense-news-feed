@@ -222,21 +222,26 @@ managed separately. They share `web/common.py` (database access, filters,
 templates, `web/static/`). Neither calls the AI or sends email itself.
 
 **Reader site** "AI Nieuws Analist" (`web/reader`, Dutch, no login,
-database opened read-only). Readers see a topic as a *nieuwsfeed* and each
+database opened read-only). Readers see a topic as a *nieuwsbrief* and each
 sent digest as an *editie*; the word "digest" isn't used there.
 
-1. **Nieuwsfeeds** (`/nieuwsfeeds`; `/` redirects here): a card per feed
+1. **Nieuwsbrieven** (`/nieuwsfeeds`, a name kept from before; `/` redirects here): a card per feed
    (the whole card links to the feed) with its latest edition. Each feed has
    its own page (`/nieuwsfeeds/<slug>`, `/nieuwsfeeds/<slug>/<id>`) with its
    latest (or chosen) edition, newer/older links and the archive of editions.
    Drafts are never shown. Old `/digests` URLs redirect here.
+   Below each edition a strip shows how much went into it: articles scanned
+   (scored by the feed in the edition's period), read (full texts given to the
+   model; `digests.articles_read`, estimated for editions from before that
+   column) and news sources (distinct sites, using the publisher in the title
+   for unresolved Google News links).
 2. **Artikelen** (`/artikelen`): articles chosen by at least one topic, filterable by topic,
    tag, source, period, minimum score and title. Shows title, source, date,
    our summary, topic scores and tags, and links to the publisher. Never the
    full text (copyright).
 
-**Admin site** (`web/admin`, English, HTTP basic auth from `ADMIN_USER` /
-`ADMIN_PASSWORD` in `.env`):
+**Admin site** (`web/admin`, English, a login page asking for the single
+password `ADMIN_PASSWORD` from `.env`; the session cookie is signed with it):
 
 1. **Dashboard:** per topic the last digest and its sends, scored and
    selected counts, subscribers; extraction failure rate; feeds with errors;
@@ -273,7 +278,7 @@ defense-news/
   web/
     common.py          # shared: DB access, article filters, Jinja setup
     reader/app.py      # reader site (Dutch, read-only) + templates/
-    admin/app.py       # admin site (basic auth) + jobs.py + templates/
+    admin/app.py       # admin site (password login) + jobs.py + templates/
     templates/         # shared base layout and macros
     static/            # style.css, htmx.min.js (vendored)
   db/

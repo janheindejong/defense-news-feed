@@ -1,4 +1,4 @@
 <div class="flash {{ 'ok' if ok else 'bad' }}">
   {{ message }}
-  {% if log_name %} <a href="/logs/{{ log_name }}">View log</a> · progress also shows under Recent runs (reload).{% endif %}
+  {% if log_name %}<span><a href="/logs/{{ log_name }}">View log</a> · progress also shows under Recent runs (reload).</span>{% endif %}
 </div>

@@ -12,7 +12,7 @@ services:
 | Service | Port | Site |
 |---|---|---|
 | `defense-news-reader` | 8000 | Reader site, `http://<pi>.local:8000` (no login) |
-| `defense-news-admin` | 8010 | Admin site, `http://<pi>.local:8010` (login: `ADMIN_USER` / `ADMIN_PASSWORD` in `.env`) |
+| `defense-news-admin` | 8010 | Admin site, `http://<pi>.local:8010` (login: the password `ADMIN_PASSWORD` in `.env`) |
 
 Both listen on the home network over plain HTTP. Don't forward these ports on
 your router; the admin password is sent unencrypted.

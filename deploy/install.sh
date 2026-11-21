@@ -51,8 +51,8 @@ echo "==> Web sites"
 # Restart (not just start), so a code update takes effect.
 sudo systemctl enable defense-news-reader.service defense-news-admin.service
 sudo systemctl restart defense-news-reader.service defense-news-admin.service
-if ! grep -q '^ADMIN_PASSWORD=.' .env || ! grep -q '^ADMIN_USER=.' .env; then
-    echo "Note: set ADMIN_USER and ADMIN_PASSWORD in .env, then: sudo systemctl restart defense-news-admin" >&2
+if ! grep -q '^ADMIN_PASSWORD=.' .env; then
+    echo "Note: set ADMIN_PASSWORD in .env, then: sudo systemctl restart defense-news-admin" >&2
 fi
 
 echo

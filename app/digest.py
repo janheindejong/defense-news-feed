@@ -105,10 +105,12 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
     with conn:
         digest_id = conn.execute(
             """
-            INSERT INTO digests (topic_id, period_start, period_end, subject, body_md, body_html, model_used)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO digests (topic_id, period_start, period_end, subject, body_md, body_html, model_used,
+                                 articles_read)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (topic.id, to_iso(start), to_iso(now), subject, f"# {headline}\n\n{body_md}", body_html, model_used),
+            (topic.id, to_iso(start), to_iso(now), subject, f"# {headline}\n\n{body_md}", body_html, model_used,
+             articles_read(articles) if model_used else 0),  # a quiet week isn't written by the model
         ).lastrowid
         conn.executemany(
             "INSERT INTO digest_articles (digest_id, article_id, position) VALUES (?, ?, ?)",
@@ -146,6 +148,11 @@ def already_sent_this_week(conn: sqlite3.Connection, topic_id: int, now: datetim
         conn.execute("DELETE FROM sends WHERE digest_id = ?", (recent["id"],))
         conn.execute("DELETE FROM digests WHERE id = ?", (recent["id"],))  # cascades to digest_articles
     return False
+
+
+def articles_read(articles: list[sqlite3.Row]) -> int:
+    """How many candidates went to the model with their full text (shown on the reader site)."""
+    return sum(1 for a in articles if a["full_text"])
 
 
 def candidates(conn: sqlite3.Connection, topic_id: int, start: datetime, end: datetime) -> list[sqlite3.Row]:

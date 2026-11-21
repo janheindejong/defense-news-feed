@@ -1,17 +1,21 @@
 {% extends "layout.html" %}
-{% block title %}Nieuwsfeeds{% endblock %}
+{% block title %}Nieuwsbrieven{% endblock %}
 {% block content %}
-<h1>Nieuwsfeeds</h1>
-<p class="muted">Elke feed volgt een eigen onderwerp en verschijnt wekelijks op maandag. Kies een feed voor de nieuwste
-  editie en het archief.</p>
+<header class="page-head">
+  <div>
+    <h1>Nieuwsbrieven</h1>
+    <p class="lead">Elke nieuwsbrief volgt een eigen onderwerp en verschijnt wekelijks op maandag. Kies een nieuwsbrief voor de nieuwste
+      editie en het archief.</p>
+  </div>
+</header>
 {% for group in groups %}
 <section class="division">
-  <h2>{{ group.name or "Alle divisies" }}</h2>
+  <h2 class="section-label">{{ group.name or "Alle divisies" }} <span class="count">{{ group["items"] | length }}</span></h2>
   <div class="feed-grid">
     {% for item in group["items"] %}{% include "_feed_card.html" %}{% endfor %}
   </div>
 </section>
 {% else %}
-<div class="card empty-state">Er zijn nog geen nieuwsfeeds.</div>
+<div class="card empty-state">Er zijn nog geen nieuwsbrieven.</div>
 {% endfor %}
 {% endblock %}

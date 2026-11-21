@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ topic.name }}{% endblock %}
 {% block content %}
-<p class="small"><a href="/topics">‹ Topics</a></p>
+<a class="backlink" href="/topics">Topics</a>
 <h1>{{ topic.name }}</h1>
 <p class="meta"><code>{{ path }}</code> · email subject "{{ topic.subject }}, week N: …" ·
   {% if topic.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %} ·
@@ -12,20 +12,20 @@
   are the topic's own if it has them, otherwise the division's, otherwise the shared ones in <code>config/prompts/</code>. Edit the files in the repository.</p>
 {% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
 
-<h2>Tags <span class="muted small">(from tags.md; selection threshold: score ≥ {{ threshold }})</span></h2>
+<h2 class="section-label">Tags <span class="count">from tags.md · selected at score ≥ {{ threshold }}</span></h2>
 <p>{% for t in tags %}<span class="chip">{{ t }}</span>{% else %}<span class="muted">No tags found.</span>{% endfor %}</p>
 
 {% for label, file, text in files %}
-<h2>{{ label }} <span class="muted small"><code>{{ file }}</code></span></h2>
+<h2 class="section-label">{{ label }} <span class="count">{{ file }}</span></h2>
 {% if text is none %}<p class="muted">No file.</p>{% else %}<pre>{{ text }}</pre>{% endif %}
 {% endfor %}
 
 {% if full_triage %}
-<details><summary>Full triage system prompt as sent (placeholders filled in)</summary><pre>{{ full_triage }}</pre></details>
+<details style="margin-top:1.5rem"><summary>Full triage system prompt as sent (placeholders filled in)</summary><pre>{{ full_triage }}</pre></details>
 {% endif %}
 
 {% if feeds %}
-<h2>Extra feeds in the database</h2>
+<h2 class="section-label">Extra feeds in the database</h2>
 <ul>{% for f in feeds %}<li>{{ f.name }} {% if not f.active %}<span class="badge">inactive</span>{% endif %}<br><span class="small muted">{{ f.url }}</span></li>{% endfor %}</ul>
 {% endif %}
 {% endblock %}

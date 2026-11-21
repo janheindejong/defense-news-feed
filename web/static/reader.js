@@ -24,7 +24,7 @@
     var hint = form.querySelector(".subscribe-hint");
     hint.hidden = feeds.length > 0;
     if (!feeds.length) return;
-    var body = "Hallo,\r\n\r\nIk wil graag de volgende nieuwsfeeds elke maandag per e-mail ontvangen:\r\n\r\n" +
+    var body = "Hallo,\r\n\r\nIk wil graag de volgende nieuwsbrieven elke maandag per e-mail ontvangen:\r\n\r\n" +
       feeds.map(function (name) { return "- " + name; }).join("\r\n") + "\r\n\r\nGroet,\r\n";
     window.location.href = "mailto:" + form.dataset.to +
       "?subject=" + encodeURIComponent(form.dataset.subject) + "&body=" + encodeURIComponent(body);

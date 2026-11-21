@@ -1,0 +1,9 @@
+{# Posted with htmx (writes need the HX-Request header); on success the server answers HX-Redirect. #}
+<form class="login-form" hx-post="/login" hx-swap="outerHTML">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label for="password">Password</label>
+  <input id="password" type="password" name="password" autocomplete="current-password" required autofocus
+         {% if error %}aria-invalid="true" aria-describedby="login-error"{% endif %}>
+  {% if error %}<p id="login-error" class="error-text small">{{ error }}</p>{% endif %}
+  <button class="primary">Log in</button>
+</form>

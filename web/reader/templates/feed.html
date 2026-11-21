@@ -1,23 +1,35 @@
 {% extends "layout.html" %}
 {% block title %}{% if current %}{{ current.headline or current.subject }} · {% endif %}{{ topic.name }}{% endblock %}
 {% block content %}
-<p class="breadcrumb"><a href="/nieuwsfeeds">Nieuwsfeeds</a> › {{ topic.name }}</p>
-<div class="feed-title">
-  <h1>{{ topic.name }}</h1>
-  <a class="small" href="/artikelen?topic={{ topic.slug }}">Alle artikelen in deze feed ›</a>
-</div>
+<header class="page-head">
+  <div>
+    <p class="breadcrumb"><a href="/nieuwsfeeds">Nieuwsbrieven</a> <span aria-hidden="true">/</span> <span>{{ topic.name }}</span></p>
+    <h1>{{ topic.name }}</h1>
+  </div>
+  <a class="button" href="/artikelen?topic={{ topic.slug }}">Alle artikelen in deze nieuwsbrief</a>
+</header>
 
 {% if current %}
 <div class="feed-layout">
   <div>
     <article class="card edition">
-      <p class="edition-meta">Week {{ current.week }} · {{ current.period }}</p>
+      <p class="edition-meta"><span class="week">Week {{ current.week }}</span> {{ current.period }}</p>
       <h2 class="edition-headline">{{ current.headline or current.subject }}</h2>
       <div class="prose">{{ current.body | md }}</div>
+      {% if stats %}
+      <dl class="edition-stats" aria-label="Zo is deze editie gemaakt">
+        <div title="Artikelen uit deze periode die op relevantie voor deze nieuwsbrief zijn beoordeeld (titel en inleiding)">
+          <dt>artikelen gescand</dt><dd>{{ stats.scanned | number_nl }}</dd></div>
+        <div title="Artikelen waarvan de volledige tekst is gelezen om deze editie te schrijven">
+          <dt>gelezen</dt><dd>{{ stats.read | number_nl }}</dd></div>
+        <div title="Verschillende nieuwssites waar de gescande artikelen vandaan kwamen">
+          <dt>nieuwsbronnen</dt><dd>{{ stats.sources | number_nl }}</dd></div>
+      </dl>
+      {% endif %}
       {% if newer or older %}
       <nav class="edition-nav" aria-label="Andere edities">
-        {% if newer %}<a href="/nieuwsfeeds/{{ topic.slug }}/{{ newer.id }}">‹ Nieuwere editie (week {{ newer.week }})</a>{% endif %}
-        {% if older %}<a class="older" href="/nieuwsfeeds/{{ topic.slug }}/{{ older.id }}">Oudere editie (week {{ older.week }}) ›</a>{% endif %}
+        {% if newer %}<a href="/nieuwsfeeds/{{ topic.slug }}/{{ newer.id }}">← Nieuwere editie <small>Week {{ newer.week }}</small></a>{% endif %}
+        {% if older %}<a class="older" href="/nieuwsfeeds/{{ topic.slug }}/{{ older.id }}">Oudere editie → <small>Week {{ older.week }}</small></a>{% endif %}
       </nav>
       {% endif %}
     </article>
@@ -38,8 +50,8 @@
 </div>
 {% else %}
 <div class="card empty-state">
-  <p>Van deze feed is nog geen editie verschenen. De eerste editie verschijnt op maandag.</p>
-  <p><a href="/artikelen?topic={{ topic.slug }}">Bekijk de artikelen die al geselecteerd zijn ›</a></p>
+  <p>Van deze nieuwsbrief is nog geen editie verschenen. De eerste editie verschijnt op maandag.</p>
+  <p><a href="/artikelen?topic={{ topic.slug }}">Bekijk de artikelen die al geselecteerd zijn →</a></p>
 </div>
 {% endif %}
 {% endblock %}

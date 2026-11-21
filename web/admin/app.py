@@ -4,13 +4,18 @@ feeds, digests, recipients and subscriptions, and buttons to start jobs.
 Run locally:
     .venv/bin/uvicorn web.admin.app:app --host 127.0.0.1 --port 8001
 
-Every route needs HTTP basic auth with ADMIN_USER / ADMIN_PASSWORD from .env;
-without them the site answers 503. Every write is an HTMX request: requests
-that change something must carry the HX-Request header, which a page on
-another site can't add, so the browser's saved login can't be abused from
-elsewhere (CSRF).
+Every page needs a login with the single password ADMIN_PASSWORD from .env
+(there is no user name); without it the site answers 503. Logging in sets a
+session cookie signed with that password, so changing the password logs
+everyone out. Every write is an HTMX request: requests that change something
+must carry the HX-Request header, which a page on another site can't add, so
+the login cookie can't be abused from elsewhere (CSRF); the cookie is also
+SameSite=Strict.
 """
 
+import asyncio
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -20,11 +25,11 @@ import sqlite3
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlencode
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, Response
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 
 from app import db, llm, triage
@@ -37,20 +42,45 @@ load_dotenv(db.ROOT / ".env")
 
 HERE = Path(__file__).resolve().parent
 templates = common.templates(HERE)
-security = HTTPBasic(realm="defense-news admin")
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 NAV = [("/", "Dashboard"), ("/articles", "Articles"), ("/topics", "Topics"), ("/feeds", "Feeds"),
        ("/digests", "Digests"), ("/recipients", "Recipients")]
 
 
-def require_admin(credentials: HTTPBasicCredentials = Depends(security)) -> None:
-    user, password = os.environ.get("ADMIN_USER"), os.environ.get("ADMIN_PASSWORD")
-    if not user or not password:
-        raise HTTPException(503, "Set ADMIN_USER and ADMIN_PASSWORD in .env to use the admin site.")
-    ok = secrets.compare_digest(credentials.username.encode(), user.encode()) & \
-        secrets.compare_digest(credentials.password.encode(), password.encode())
-    if not ok:
-        raise HTTPException(401, "Wrong user name or password", headers={"WWW-Authenticate": "Basic"})
+SESSION_COOKIE = "admin_session"
+SESSION_DAYS = 30
+PUBLIC_PATHS = ("/login",)
+
+
+def admin_password() -> str:
+    password = os.environ.get("ADMIN_PASSWORD")
+    if not password:
+        raise HTTPException(503, "Set ADMIN_PASSWORD in .env to use the admin site.")
+    return password
+
+
+def session_token(password: str) -> str:
+    """The login cookie's value: only someone who knew the password can make it."""
+    return hmac.new(password.encode(), b"defense-news admin session", hashlib.sha256).hexdigest()
+
+
+def safe_next(url: str | None) -> str:
+    """Where to go after logging in: a path on this site only."""
+    return url if url and url.startswith("/") and not url.startswith("//") and "\\" not in url else "/"
+
+
+def require_admin(request: Request) -> None:
+    password = admin_password()
+    if request.url.path in PUBLIC_PATHS:
+        return
+    cookie = request.cookies.get(SESSION_COOKIE, "")
+    if secrets.compare_digest(cookie.encode(), session_token(password).encode()):
+        return
+    target = request.url.path + (f"?{request.url.query}" if request.url.query else "")
+    login_url = "/login?" + urlencode({"next": target})
+    if request.headers.get("HX-Request") == "true":  # an htmx call after the session ended: reload as the login page
+        raise HTTPException(401, "Log in again", headers={"HX-Redirect": login_url})
+    raise HTTPException(303, "Log in first", headers={"Location": login_url})
 
 
 app = FastAPI(title="defense-news admin", dependencies=[Depends(require_admin)], docs_url=None, redoc_url=None,
@@ -68,7 +98,35 @@ async def writes_need_htmx(request: Request, call_next):
 
 def page(request: Request, name: str, active: str, **context) -> HTMLResponse:
     return templates.TemplateResponse(request, name, {
-        "site_name": "Defense news", "site_tag": "admin", "nav": NAV, "active": active, "lang": "en", **context})
+        "site_name": "Defense news", "site_tag": "admin", "nav": NAV, "active": active, "lang": "en",
+        "logout": True, **context})
+
+
+# --- login ------------------------------------------------------------------------
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request, next: str = "/"):
+    return templates.TemplateResponse(request, "login.html", {
+        "site_name": "Defense news", "site_tag": "admin", "nav": [], "active": None, "lang": "en",
+        "next": safe_next(next), "error": None})
+
+
+@app.post("/login", response_class=HTMLResponse)
+async def login(request: Request, password: str = Form(""), next: str = Form("/")):
+    if not secrets.compare_digest(password.encode(), admin_password().encode()):
+        await asyncio.sleep(1)  # slows down guessing
+        return fragment(request, "_login_form.html", next=safe_next(next), error="Wrong password.")
+    response = Response(status_code=204, headers={"HX-Redirect": safe_next(next)})
+    response.set_cookie(SESSION_COOKIE, session_token(admin_password()), max_age=SESSION_DAYS * 86400,
+                        httponly=True, samesite="strict")
+    return response
+
+
+@app.post("/logout")
+def logout():
+    response = Response(status_code=204, headers={"HX-Redirect": "/login"})
+    response.delete_cookie(SESSION_COOKIE, httponly=True, samesite="strict")
+    return response
 
 
 def fragment(request: Request, name: str, **context) -> HTMLResponse:

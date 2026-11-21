@@ -1,4 +1,3 @@
-import base64
 import sqlite3
 
 import pytest
@@ -6,10 +5,10 @@ from fastapi.testclient import TestClient
 
 from tests.conftest import add_article, add_digest, add_recipient, add_score, apply_schema, two_test_topics
 from web.admin import app as admin_module
+from web import common
 from web.admin import jobs
 from web.reader.app import app as reader_app
 
-AUTH = {"Authorization": "Basic " + base64.b64encode(b"admin:secret").decode()}
 HTMX = {"HX-Request": "true"}
 
 
@@ -38,7 +37,6 @@ def db(tmp_path, monkeypatch):
     conn.commit()
 
     monkeypatch.setenv("DEFENSE_NEWS_DB", str(path))
-    monkeypatch.setenv("ADMIN_USER", "admin")
     monkeypatch.setenv("ADMIN_PASSWORD", "secret")
     yield conn
     conn.close()
@@ -46,7 +44,9 @@ def db(tmp_path, monkeypatch):
 
 @pytest.fixture
 def admin(db):
-    return TestClient(admin_module.app, headers=AUTH)
+    client = TestClient(admin_module.app)
+    client.cookies.set(admin_module.SESSION_COOKIE, admin_module.session_token("secret"))
+    return client
 
 
 @pytest.fixture
@@ -98,11 +98,43 @@ def test_reader_feed_pages(reader, db):
     overview = reader.get("/nieuwsfeeds").text
     assert 'href="/nieuwsfeeds/space"' in overview and "AI Nieuws Analist" in overview
     assert ">Overzicht<" not in overview
-    assert "<h2>Autonomous Systems &amp; Decision Support</h2>" in overview  # grouped per division
+    assert 'class="section-label">Autonomous Systems &amp; Decision Support <span' in overview  # grouped per division
     feed = reader.get("/nieuwsfeeds/space").text
     assert f'href="/nieuwsfeeds/space/{second}" class="current"' in feed  # newest edition shown
     assert f'/nieuwsfeeds/space/{first}">Oudere editie' in feed
     assert reader.get("/nieuwsfeeds/nope").status_code == 404
+
+
+def test_edition_shows_how_much_went_into_it(reader, db):
+    """Scanned, read and news sites of the edition's period (26 Oct - 1 Nov), for this feed only."""
+    edition = add_digest(db, topic_id=2, status="sent")
+    gnews = "https://news.google.com/rss/articles/{}"
+    add_article(db, 10, status="extracted", url=gnews.format(10), final_url="https://www.a.example/x", full_text="t")
+    add_article(db, 11, status="rejected", url=gnews.format(11), title="Story - Defense News")
+    add_article(db, 12, status="rejected", url="https://www.b.example/y")
+    add_article(db, 13, status="rejected", url=gnews.format(13), title="Other story - defense news")
+    for article_id in (10, 11, 12, 13):
+        add_score(db, article_id, topic_id=2, status="selected" if article_id == 10 else "rejected")
+    add_score(db, 1, topic_id=2, status="rejected")  # outside the period
+    db.execute("UPDATE articles SET published_at = '2026-10-28T09:00:00Z' WHERE id >= 10")
+    db.commit()
+
+    def numbers():
+        html = reader.get("/nieuwsfeeds/space").text
+        return [html.split(f"<dt>{label}</dt><dd>")[1].split("<")[0]
+                for label in ("artikelen gescand", "gelezen", "nieuwsbronnen")]
+
+    assert numbers() == ["4", "0", "3"]  # a quiet week (no model) read nothing; a.example, b.example, defense news
+    db.execute("UPDATE digests SET model_used = 'm' WHERE id = ?", (edition,))
+    db.commit()
+    assert numbers()[1] == "1"  # estimated: the selected article with a full text
+    db.execute("UPDATE digests SET articles_read = 12 WHERE id = ?", (edition,))
+    db.commit()
+    assert numbers()[1] == "12"  # recorded by the digest stage
+
+
+def test_number_nl():
+    assert common.number_nl(1240) == "1.240" and common.number_nl(7) == "7"
 
 
 def test_inactive_feed_is_hidden_but_its_editions_stay_reachable(reader, db):
@@ -120,9 +152,9 @@ def test_feeds_and_topics_are_grouped_per_division(reader, admin, db):
     db.execute("INSERT INTO topics (slug, name, subject, division) VALUES ('radar', 'Radar', 'Radar', 'emo')")
     db.commit()
     html = reader.get("/nieuwsfeeds").text
-    order = [html.index(s) for s in ("<h2>Electromagnetics</h2>", "/nieuwsfeeds/radar",
-                                     "<h2>Autonomous Systems &amp; Decision Support</h2>",
-                                     "/nieuwsfeeds/autonomous-systems", "<h2>Alle divisies</h2>", "/nieuwsfeeds/space")]
+    order = [html.index(s) for s in ('class="section-label">Electromagnetics <span', "/nieuwsfeeds/radar",
+                                     'class="section-label">Autonomous Systems &amp; Decision Support <span',
+                                     "/nieuwsfeeds/autonomous-systems", 'class="section-label">Alle divisies <span', "/nieuwsfeeds/space")]
     assert order == sorted(order)
     topics_page = admin.get("/topics").text
     assert topics_page.index(">Electromagnetics<") < topics_page.index(">All of DSS<")
@@ -161,14 +193,34 @@ def test_reader_has_no_writes_and_opens_read_only(reader, db):
 # --- admin -----------------------------------------------------------------------
 
 def test_admin_requires_login(db):
-    assert TestClient(admin_module.app).get("/").status_code == 401
-    wrong = {"Authorization": "Basic " + base64.b64encode(b"admin:nope").decode()}
-    assert TestClient(admin_module.app, headers=wrong).get("/").status_code == 401
+    client = TestClient(admin_module.app)
+    response = client.get("/articles?q=x", follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/login?next=%2Farticles%3Fq%3Dx"
+    assert client.get("/", headers=HTMX).headers["HX-Redirect"] == "/login?next=%2F"
+    client.cookies.set(admin_module.SESSION_COOKIE, "forged")
+    assert client.get("/", follow_redirects=False).status_code == 303
+    assert 'type="password"' in client.get("/login").text
 
 
-def test_admin_refuses_without_configured_password(db, monkeypatch):
+def test_admin_login_with_password_only(db, monkeypatch):
+    real_sleep = admin_module.asyncio.sleep
+    monkeypatch.setattr(admin_module.asyncio, "sleep", lambda _: real_sleep(0))  # skip the 1 s penalty
+    client = TestClient(admin_module.app)
+    wrong = client.post("/login", data={"password": "nope", "next": "/feeds"}, headers=HTMX)
+    assert "Wrong password" in wrong.text and admin_module.SESSION_COOKIE not in client.cookies
+    ok = client.post("/login", data={"password": "secret", "next": "/feeds"}, headers=HTMX)
+    assert ok.headers["HX-Redirect"] == "/feeds"
+    assert client.get("/feeds", follow_redirects=False).status_code == 200
+    evil = client.post("/login", data={"password": "secret", "next": "//evil.example"}, headers=HTMX)
+    assert evil.headers["HX-Redirect"] == "/"
+    assert client.post("/logout", headers=HTMX).headers["HX-Redirect"] == "/login"
+    assert client.get("/feeds", follow_redirects=False).status_code == 303
+
+
+def test_admin_refuses_without_configured_password(admin, monkeypatch):
     monkeypatch.delenv("ADMIN_PASSWORD")
-    assert TestClient(admin_module.app, headers=AUTH).get("/").status_code == 503
+    assert admin.get("/").status_code == 503
+    assert admin.get("/login").status_code == 503
 
 
 @pytest.mark.parametrize("url", ["/", "/articles", "/articles/1", "/topics", "/topics/autonomous-systems",

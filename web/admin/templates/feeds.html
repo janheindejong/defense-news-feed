@@ -1,20 +1,20 @@
 {% extends "base.html" %}
 {% block title %}Feeds{% endblock %}
 {% block content %}
-<h1>Feeds</h1>
-<p class="small muted">From <code>config/feeds.md</code> and the topics' <code>feeds.md</code>. Edit them there; the next collection syncs them.</p>
+<header class="page-head"><div><h1>Feeds</h1>
+<p class="lead">From <code>config/feeds.md</code> and the topics' <code>feeds.md</code>. Edit them there; the next collection syncs them.</p></div></header>
 <div class="table-wrap"><table>
   <tr><th>Feed</th><th>Topic</th><th class="num">Last 7 days</th><th class="num">Chosen</th><th class="num">Total</th><th>Last fetched</th><th>Error</th></tr>
   {% for f in feeds %}
   <tr {% if not f.active %}class="muted"{% endif %}>
-    <td><a href="/articles?source={{ f.id }}&days=all">{{ f.name }}</a>{% if not f.active %} <span class="badge">inactive</span>{% endif %}
+    <td><a class="row-title" href="/articles?source={{ f.id }}&days=all">{{ f.name }}</a>{% if not f.active %} <span class="badge">inactive</span>{% endif %}
       <div class="meta" style="word-break:break-all">{{ f.url }}</div></td>
     <td class="small">{{ f.topic or "shared" }}</td>
     <td class="num">{{ f.week }}</td>
     <td class="num">{{ f.chosen }}</td>
     <td class="num">{{ f.total }}</td>
-    <td class="small">{{ f.last_fetched_at | local_time }}</td>
-    <td class="small" style="color:var(--bad)">{{ f.last_error or "" }}</td>
+    <td class="date">{{ f.last_fetched_at | local_time }}</td>
+    <td class="small error-text">{{ f.last_error or "" }}</td>
   </tr>
   {% endfor %}
 </table></div>

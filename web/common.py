@@ -57,7 +57,7 @@ def templates(app_dir: Path) -> Jinja2Templates:
     env = env_templates.env
     env.loader = ChoiceLoader([FileSystemLoader(str(app_dir / "templates")),
                                FileSystemLoader(str(WEB_DIR / "templates"))])
-    env.filters.update(local_time=local_time, date_nl=date_nl, date_en=date_en, md=render_markdown,
+    env.filters.update(local_time=local_time, date_nl=date_nl, date_en=date_en, md=render_markdown, number_nl=number_nl,
                        from_json=lambda v: json.loads(v) if v else [])
     env.globals["query_string"] = query_string
     return env_templates
@@ -92,6 +92,11 @@ def date_nl(value: str | None) -> str:
 def date_en(value: str | None) -> str:
     dt = parse_iso(value)
     return dt.astimezone(LOCAL_TZ).strftime("%d %b %Y") if dt else ""
+
+
+def number_nl(value: int) -> str:
+    """1240 → "1.240" (Dutch thousands separator)."""
+    return f"{value:,}".replace(",", ".")
 
 
 def render_markdown(text: str | None) -> Markup:

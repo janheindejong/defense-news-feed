@@ -4,8 +4,9 @@ of the articles the feeds selected, with filters.
 Run locally:
     .venv/bin/uvicorn web.reader.app:app --host 127.0.0.1 --port 8000
 
-Words on this site: a "feed" (nieuwsfeed) is a topic from config/topics.md, an
-"editie" is one weekly digest of that feed.
+Words on this site: a "nieuwsbrief" is a topic from config/topics.md, an
+"editie" is one weekly digest of it. The URLs and code still say "nieuwsfeed"
+(/nieuwsfeeds/<slug>): links already sent around keep working.
 
 Read-only by construction: the database is opened with mode=ro and there are no
 write routes. It never shows full article text (copyright): only title, source,
@@ -15,17 +16,18 @@ rejected articles are not shown.
 
 import sqlite3
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app.digest import format_period
+from app.digest import MAX_ARTICLES, format_period
 from web import common
 
 HERE = Path(__file__).resolve().parent
 SITE_NAME = "AI Nieuws Analist"
-NAV = [("/nieuwsfeeds", "Nieuwsfeeds"), ("/artikelen", "Artikelen")]
+NAV = [("/nieuwsfeeds", "Nieuwsbrieven"), ("/artikelen", "Artikelen")]
 # "Abonneren" opens an email to this address with the chosen feeds (mailto:, the site itself stores nothing).
 SUBSCRIBE_EMAIL = "janhein.dejong@tno.nl"
 
@@ -57,12 +59,46 @@ def editions(conn: sqlite3.Connection, topic_id: int) -> list[dict]:
     """Sent digests of one feed, newest first. Drafts may still change or never go out."""
     rows = conn.execute(
         """
-        SELECT id, created_at, period_start, period_end, subject, body_md FROM digests
+        SELECT id, created_at, period_start, period_end, subject, body_md, model_used, articles_read FROM digests
         WHERE topic_id = ? AND status = 'sent' ORDER BY created_at DESC, id DESC
         """,
         (topic_id,),
     ).fetchall()
     return [edition_info(r) for r in rows]
+
+
+def publisher(url: str, final_url: str | None, title: str) -> str:
+    """The news site an article came from: its web address, or for an unresolved
+    Google News link the publisher name Google puts at the end of the title."""
+    host = urlsplit(final_url or url).hostname or ""
+    if host == "news.google.com" and " - " in title:
+        return title.rsplit(" - ", 1)[1].strip().lower()
+    return host.removeprefix("www.")
+
+
+def edition_stats(conn: sqlite3.Connection, topic_id: int, edition: dict) -> dict:
+    """How much went into an edition, for the strip above it:
+
+    - scanned: articles of the edition's period that this feed scored (title and snippet);
+    - read: articles whose full text the model read to write it. Recorded by the
+      digest stage; for older editions estimated from the selected articles with
+      a downloaded text (at most MAX_ARTICLES, like the digest stage);
+    - sources: distinct news sites among the scanned articles.
+    """
+    rows = conn.execute(
+        f"""
+        SELECT a.url, a.final_url, a.title, {common.WANTED} AND a.full_text IS NOT NULL AS read
+        FROM article_topics t JOIN articles a ON a.id = t.article_id
+        WHERE t.topic_id = ?
+          AND COALESCE(a.published_at, a.fetched_at) >= ? AND COALESCE(a.published_at, a.fetched_at) < ?
+        """,
+        (topic_id, edition["period_start"], edition["period_end"]),
+    ).fetchall()
+    read = edition["articles_read"]
+    if read is None:
+        read = 0 if edition["model_used"] is None else min(sum(r["read"] for r in rows), MAX_ARTICLES)
+    return {"scanned": len(rows), "read": read,
+            "sources": len({publisher(r["url"], r["final_url"], r["title"]) for r in rows})}
 
 
 def feeds(conn: sqlite3.Connection) -> list[dict]:
@@ -78,7 +114,7 @@ def feed_or_404(conn: sqlite3.Connection, slug: str) -> sqlite3.Row:
     # Inactive feeds aren't listed, but their editions stay reachable by URL.
     topic = next((t for t in common.topics(conn, include_inactive=True) if t["slug"] == slug), None)
     if topic is None:
-        raise HTTPException(404, "Deze nieuwsfeed bestaat niet.")
+        raise HTTPException(404, "Deze nieuwsbrief bestaat niet.")
     return topic
 
 
@@ -99,7 +135,7 @@ def feed_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
 def feed(request: Request, slug: str, conn: sqlite3.Connection = Depends(get_db)):
     topic = feed_or_404(conn, slug)
     items = editions(conn, topic["id"])
-    return feed_page(request, topic, items, items[0] if items else None)
+    return feed_page(request, conn, topic, items, items[0] if items else None)
 
 
 @app.get("/nieuwsfeeds/{slug}/{edition_id}", response_class=HTMLResponse)
@@ -109,13 +145,15 @@ def edition(request: Request, slug: str, edition_id: int, conn: sqlite3.Connecti
     current = next((e for e in items if e["id"] == edition_id), None)
     if current is None:
         raise HTTPException(404, "Deze editie bestaat niet (meer).")
-    return feed_page(request, topic, items, current)
+    return feed_page(request, conn, topic, items, current)
 
 
-def feed_page(request: Request, topic, items: list[dict], current: dict | None) -> HTMLResponse:
+def feed_page(request: Request, conn: sqlite3.Connection, topic, items: list[dict],
+              current: dict | None) -> HTMLResponse:
     index = items.index(current) if current else 0
     return page(
         request, "feed.html", "/nieuwsfeeds", topic=topic, editions=items, current=current,
+        stats=edition_stats(conn, topic["id"], current) if current else None,
         newer=items[index - 1] if current and index > 0 else None,
         older=items[index + 1] if current and index + 1 < len(items) else None,
     )

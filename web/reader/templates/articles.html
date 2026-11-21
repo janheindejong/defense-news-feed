@@ -2,13 +2,17 @@
 {% from "macros.html" import select %}
 {% block title %}Artikelen{% endblock %}
 {% block content %}
-<h1>Artikelen</h1>
-<p class="muted">Alle artikelen die voor minstens één nieuwsfeed zijn geselecteerd, nieuwste eerst. De score (0–10)
-  geeft aan hoe relevant een artikel voor die feed is. Beweeg over een titel voor de samenvatting.</p>
+<header class="page-head">
+  <div>
+    <h1>Artikelen</h1>
+    <p class="lead">Alle artikelen die voor minstens één nieuwsbrief zijn geselecteerd, nieuwste eerst. De score (0–10)
+      geeft aan hoe relevant een artikel voor die nieuwsbrief is.</p>
+  </div>
+</header>
 <form class="filters" action="/artikelen" hx-get="/artikelen" hx-target="#results" hx-push-url="true"
       hx-trigger="change, input changed delay:400ms from:input[name=q], submit">
-  <label>Zoek in titel <input type="search" name="q" value="{{ f.q }}"></label>
-  <label>Feed {{ select("topic", f.topic, options.topic, "Alle feeds") }}</label>
+  <label class="grow">Zoek in titel <input type="search" name="q" value="{{ f.q }}" placeholder="Bijvoorbeeld drone, USV, PNT…"></label>
+  <label>Nieuwsbrief {{ select("topic", f.topic, options.topic, "Alle nieuwsbrieven") }}</label>
   <label>Tag {{ select("tag", f.tag, options.tag, "Alle tags") }}</label>
   <label>Minimale score {{ select("min_score", f.min_score or "", options.score, "Alle") }}</label>
   <label>Bron {{ select("source", f.source or "", options.source, "Alle bronnen") }}</label>
