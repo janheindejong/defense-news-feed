@@ -35,8 +35,10 @@ SELECT_THRESHOLD = 6
 DUPLICATE_WINDOW_DAYS = 7
 SNIPPET_CHARS = 600
 # A topic only scores articles fetched this recently, so a newly added topic
-# scores the last two weeks and not the whole history.
-SCORE_WINDOW_DAYS = 14
+# scores about the last week and not the whole history. A digest covers the
+# past 7 days, so older articles could never reach one; the extra day is margin
+# for a collection that runs late.
+SCORE_WINDOW_DAYS = 8
 
 TAG_LINE = re.compile(r"^- `([a-z0-9-]+)`:", re.M)
 

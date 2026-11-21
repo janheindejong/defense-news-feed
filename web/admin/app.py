@@ -259,7 +259,7 @@ def article_detail(request: Request, article_id: int, conn: sqlite3.Connection =
     article = article_or_404(conn, article_id)
     scored = {v["topic_id"] for v in article["topics"]}
     return page(
-        request, "article.html", "/articles", a=article,
+        request, "article.html", "/articles", a=article, score_window=triage.SCORE_WINDOW_DAYS,
         unscored=[t for t in common.topics(conn) if t["id"] not in scored],
         digests=conn.execute(
             """

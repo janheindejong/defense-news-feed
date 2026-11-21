@@ -87,7 +87,7 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
   updates `topics.slug` (see `db/005_rename_topic_slugs.sql`), and rename the
   directory under `config/topics/`.
 - A new topic scores only articles fetched in the last `SCORE_WINDOW_DAYS`
-  (14). An article can appear in the digests of several topics, but only once
+  (8: a digest covers 7 days, plus a day of margin). An article can appear in the digests of several topics, but only once
   per topic.
 
 Install dev dependencies with `.venv/bin/pip install -r requirements-dev.txt`.
