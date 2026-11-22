@@ -374,7 +374,7 @@ def test_admin_refuses_without_configured_password(admin, monkeypatch):
 
 
 @pytest.mark.parametrize("url", ["/", "/articles", "/articles/1", "/topics", "/topics/autonomous-systems",
-                                 "/feeds", "/digests", "/telemetry", "/subscribers"])
+                                 "/feeds", "/telemetry", "/subscribers"])
 def test_admin_pages_render(admin, url):
     assert admin.get(url).status_code == 200
 
@@ -609,12 +609,25 @@ def test_list_pages_show_views_clicks_and_likes(admin, reader, db):
 
     article = admin.get("/articles?days=all").text.split("Selected drone story")[1].split("</tr>")[0]
     assert re.findall(r'<td class="num">(\d*)</td>', article) == ["1", "1"]  # clicks, likes: no views per article
-    digest = admin.get("/digests").text.split(f'href="/digests/{edition}">{edition}')[1].split("</tr>")[0]
-    assert re.findall(r'<td class="num">(\d+)</td>', digest)[-3:] == ["1", "1", "1"]
+    topic_page = admin.get("/topics/autonomous-systems").text.split("Digests</h2>")[1]
+    digest = topic_page.split(f'<a class="row-title" href="/digests/{edition}">')[1].split("</tr>")[0]
+    assert re.findall(r'<td class="num">(\d+)</td>', digest)[-3:] == ["1", "1", "1"]  # views, clicks, likes
     topic = admin.get("/topics").text.split('href="/topics/autonomous-systems"')[1].split("</tr>")[0]
     assert re.findall(r'<td class="num">(\d+)</td>', topic) == ["1", "1", "1"]  # the edition's view rolls up
     feed = admin.get("/feeds?days=0&sort=clicks").text.split("Test feed")[1].split("</tr>")[0]
     assert '<td class="num">1</td>\n    <td class="num">1</td>' in feed
+
+
+def test_topic_page_lists_its_digests_without_the_config(admin, db):
+    sent, draft = add_digest(db, topic_id=1, status="sent"), add_digest(db, topic_id=1)
+    add_digest(db, topic_id=2)
+    html = admin.get("/topics/autonomous-systems").text
+    assert f'href="/digests/{sent}"' in html and f'href="/digests/{draft}"' in html and "Week 44" in html
+    assert html.count('<a class="row-title" href="/digests/') == 2  # not the other topic's
+    assert "Triage prompt" not in html and "context.md" not in html
+    old = admin.get("/digests?topic=space", follow_redirects=False)
+    assert old.status_code == 301 and old.headers["location"] == "/topics/space"
+    assert f'href="/topics/autonomous-systems"' in admin.get(f"/digests/{sent}").text  # back to its topic
 
 
 def test_topics_page_has_a_table_per_division(admin, db):

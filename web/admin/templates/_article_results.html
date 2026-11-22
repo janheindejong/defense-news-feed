@@ -4,7 +4,7 @@
   <tr><th>Date</th><th>Article</th><th>Status</th><th>Topics (score)</th><th class="num">Clicks</th><th class="num">Likes</th></tr>
   {% for a in result.rows %}
   <tr>
-    <td class="date">{{ (a.published_at or a.fetched_at) | date_en }}</td>
+    <td class="date" data-sort="{{ a.published_at or a.fetched_at }}">{{ (a.published_at or a.fetched_at) | date_en }}</td>
     <td><a class="row-title" href="/articles/{{ a.id }}">{{ a.title }}</a><div class="meta">{{ a.source }} · #{{ a.id }}</div></td>
     <td><span class="badge {{ {'extracted': 'ok', 'failed': 'bad', 'selected': 'info', 'new': 'warn'}.get(a.status, '') }}">{{ a.status }}</span></td>
     <td>

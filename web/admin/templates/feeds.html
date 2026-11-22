@@ -1,18 +1,14 @@
 {% extends "base.html" %}
 {% block title %}Feeds{% endblock %}
-{% macro sort_th(key, label, num=True) -%}
-<th {% if num %}class="num"{% endif %}><a href="/feeds?days={{ days }}&sort={{ key }}"
-  {% if sort == key %}aria-sort="{{ 'ascending' if key == 'name' else 'descending' }}" class="sorted"{% endif %}>{{ label }}{% if sort == key %} ↓{% endif %}</a></th>
-{%- endmacro %}
 {% block content %}
 <header class="page-head"><div><h1>Feeds</h1></div></header>
 <nav class="tabs" aria-label="Period">
   {% for d, label in periods.items() %}<a href="/feeds?days={{ d }}&sort={{ sort }}" {% if days == d %}class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
 <div class="table-wrap"><table>
-  <tr>{{ sort_th("name", "Feed", num=False) }}<th>Topic</th>{{ sort_th("fetched", "Fetched") }}{{ sort_th("selected", "Selected") }}
-    {{ sort_th("extracted", "Extracted") }}{{ sort_th("in_edition", "In edition") }}{{ sort_th("yield", "Yield") }}{{ sort_th("clicks", "Clicks") }}{{ sort_th("likes", "Likes") }}
-    {{ sort_th("fail_rate", "Health", num=False) }}</tr>
+  <tr><th>Feed</th><th>Topic</th><th class="num">Fetched</th><th class="num">Selected</th>
+    <th class="num">Extracted</th><th class="num">In edition</th><th class="num">Yield</th><th class="num">Clicks</th>
+    <th class="num">Likes</th><th>Health</th></tr>
   {% for f in feeds %}
   <tr {% if not f.active %}class="muted"{% endif %}>
     <td><a class="row-title" href="/articles?source={{ f.id }}&days=all">{{ f.name }}</a>{% if not f.active %} <span class="badge">inactive</span>{% endif %}
@@ -25,7 +21,7 @@
     <td class="num">{% if f.yield is none %}–{% else %}{{ "%.1f" | format(f.yield * 100) }}%{% endif %}</td>
     <td class="num">{{ f.clicks }}</td>
     <td class="num">{{ f.likes }}</td>
-    <td class="small">
+    <td class="small" data-sort="{{ 2 if f.last_error else (f.fail_rate or 0) }}">
       {% if f.last_error %}<span class="badge bad" title="{{ f.last_error }}">fetch error</span>
       {% elif f.fail_warn %}<span class="badge warn" title="{{ f.failed }} of {{ f.extracted + f.failed }} downloads failed">{{ "%.0f" | format(f.fail_rate * 100) }}% failed</span>
       {% else %}<span class="date">{{ f.last_fetched_at | local_time }}</span>{% endif %}

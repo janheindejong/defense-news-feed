@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Digest #{{ d.id }}{% endblock %}
 {% block content %}
-<a class="backlink" href="/digests">Digests</a>
+<a class="backlink" href="/topics/{{ d.slug }}">{{ d.topic }}</a>
 <h1>{{ d.subject }}</h1>
 <p class="meta">#{{ d.id }} · {{ d.topic }} · created {{ d.created_at | local_time }} · period {{ d.period_start | date_en }} – {{ d.period_end | date_en }}
   · {{ d.model_used or "no model (quiet week)" }} · <span class="badge {{ 'ok' if d.status == 'sent' else 'warn' }}">{{ d.status }}</span></p>

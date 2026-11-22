@@ -27,8 +27,10 @@ prices them with `config/prices.md` (dollars per million tokens), sharing a
 summary's cost over the topics that selected the article at the first look.
 A new Claude call must file its usage the same way. The admin's **Telemetry**
 page sets that cost against the readers' views and clicks (`app/reach.py`,
-counting rules in its docstring), in total and per topic; each topic page
-shows the same per edition and where its money goes per office role.
+counting rules in its docstring), in total, per topic and per feed; each topic
+page shows the same for its digests (drafts too: there is no separate digests
+list) and where its money goes per office role. The admin shows data, not
+config: prompts and context are read in `config/`.
 
 Jobs: `daily` = fetch → triage → extract → summarize → rescore (every 6 h on
 the Pi); `weekly` = summarize → rescore → digest → email (Monday 07:00).
@@ -158,6 +160,9 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   adds the subscriber by hand.
 - The admin needs `ADMIN_PASSWORD` in `.env` (503 without); its login page asks
   only for that password and sets a session cookie signed with it.
+  Every table sorts by clicking a column header (`web/static/admin.js`, in the
+  browser: give a cell `data-sort` when its text doesn't sort right, mark a
+  total row `class="total"`). The Articles list sorts only its current page.
   Every write must be an HTMX request (`HX-Request` header, CSRF guard). Jobs
   started from the admin (`web/admin/jobs.py`) run `run_pipeline.py` under
   `flock` and log to `data/logs/`. Never add a job that emails the recipient

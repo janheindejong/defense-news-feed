@@ -3,10 +3,9 @@
 {% block content %}
 <a class="backlink" href="/topics">Topics</a>
 <h1>{{ topic.name }}</h1>
-<p class="meta"><code>{{ path }}</code> · email subject "{{ topic.subject }}, week N: …" ·
-  {% if topic.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %} ·
-  <a href="/articles?topic={{ topic.slug }}&verdict=selected">selected articles</a> ·
-  <a href="/digests?topic={{ topic.slug }}">digests</a></p>
+<p class="meta">{% if topic.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %} ·
+  <code>{{ topic.slug }}</code> · email subject "{{ topic.subject }}, week N: …" ·
+  <a href="/articles?topic={{ topic.slug }}&verdict=selected">selected articles</a></p>
 {% set m = telemetry %}
 <div class="section-head">
 <h2 class="section-label">Reach and cost</h2>
@@ -28,37 +27,23 @@
 </div>
 <p class="legend small muted">{% for role, amount, pct in m.roles %}<span class="key role-{{ loop.index }}"></span>{{ role }} {{ amount | usd }}{% endfor %}</p>
 {% endif %}
+<h2 class="section-label">Digests</h2>
 <div class="table-wrap"><table>
-  <tr><th>Edition</th><th>Sent</th><th class="num">Recipients</th><th class="num">Views</th><th class="num">Clicks</th>
-    <th class="num">Likes</th><th class="num">Cost</th></tr>
-  {% for e in m.editions %}
-  <tr><td><a class="row-title" href="/digests/{{ e.id }}">Week {{ e.week }}</a></td><td class="date">{{ (e.sent_at or e.created_at) | local_time }}</td>
-    <td class="num">{{ e.recipients }}</td><td class="num">{{ e.views }}</td><td class="num">{{ e.clicks }}</td>
-    <td class="num">{{ e.likes }}</td><td class="num">{{ e.cost | usd }}</td></tr>
+  <tr><th>Week</th><th>Created</th><th>Subject</th><th>Status</th><th class="num">Articles</th><th class="num">Sent</th>
+    <th class="num">Views</th><th class="num">Clicks</th><th class="num">Likes</th><th class="num">Cost</th></tr>
+  {% for d in m.digests %}
+  <tr>
+    <td><a class="row-title" href="/digests/{{ d.id }}">{{ d.period_end | week }}</a></td>
+    <td class="date">{{ d.created_at | local_time }}</td>
+    <td><a href="/digests/{{ d.id }}">{{ d.subject }}</a>{% if not d.model_used %} <span class="chip">quiet week</span>{% endif %}</td>
+    <td><span class="badge {{ 'ok' if d.status == 'sent' else 'warn' }}">{{ d.status }}</span></td>
+    <td class="num">{{ d.articles }}</td>
+    <td class="num">{{ d.sent }}{% if d.failed %} <span class="badge bad">{{ d.failed }} failed</span>{% endif %}</td>
+    <td class="num">{{ d.views }}</td><td class="num">{{ d.clicks }}</td><td class="num">{{ d.likes }}</td>
+    <td class="num">{{ d.cost | usd }}</td>
+  </tr>
   {% else %}
-  <tr><td colspan="7" class="muted">No edition sent yet.</td></tr>
+  <tr><td colspan="10" class="muted">No digests yet.</td></tr>
   {% endfor %}
 </table></div>
-
-<p class="small muted">Read-only, shown as the model gets it (HTML comments removed). The context the model sees is the
-  shared context, then the division's (if the topic has one), then the topic focus. Triage and digest prompts and the tag list
-  are the topic's own if it has them, otherwise the division's, otherwise the shared ones in <code>config/prompts/</code>. Edit the files in the repository.</p>
-{% if error %}<div class="flash bad">{{ error }}</div>{% endif %}
-
-<h2 class="section-label">Tags <span class="count">from tags.md · selected at score ≥ {{ threshold }}</span></h2>
-<p>{% for t in tags %}<span class="chip">{{ t }}</span>{% else %}<span class="muted">No tags found.</span>{% endfor %}</p>
-
-{% for label, file, text in files %}
-<h2 class="section-label">{{ label }} <span class="count">{{ file }}</span></h2>
-{% if text is none %}<p class="muted">No file.</p>{% else %}<pre>{{ text }}</pre>{% endif %}
-{% endfor %}
-
-{% if full_triage %}
-<details style="margin-top:1.5rem"><summary>Full triage system prompt as sent (placeholders filled in)</summary><pre>{{ full_triage }}</pre></details>
-{% endif %}
-
-{% if feeds %}
-<h2 class="section-label">Extra feeds in the database</h2>
-<ul>{% for f in feeds %}<li>{{ f.name }} {% if not f.active %}<span class="badge">inactive</span>{% endif %}<br><span class="small muted">{{ f.url }}</span></li>{% endfor %}</ul>
-{% endif %}
 {% endblock %}

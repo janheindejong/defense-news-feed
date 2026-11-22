@@ -45,7 +45,7 @@
   <tr><td colspan="10" class="muted">Nothing filed in this period yet.</td></tr>
   {% endfor %}
   {% if unassigned %}
-  <tr class="muted"><td>Summaries no topic selected</td><td class="num">{{ unassigned | usd }}</td><td colspan="8"></td></tr>
+  <tr class="muted" data-pin><td>Summaries no topic selected</td><td class="num">{{ unassigned | usd }}</td><td colspan="8"></td></tr>
   {% endif %}
   {% if rows %}
   <tr class="total"><td><strong>Total</strong></td><td class="num"><strong>{{ summary.cost | usd }}</strong></td>

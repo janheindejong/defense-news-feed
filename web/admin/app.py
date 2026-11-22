@@ -22,7 +22,6 @@ import os
 import re
 import secrets
 import sqlite3
-from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
@@ -32,8 +31,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import costs, db, llm, reach, triage
-from app.topics import SHARED_CONTEXT, configured_topic
+from app import costs, db, reach, triage
 from web import common
 from web.admin import jobs
 
@@ -44,7 +42,7 @@ HERE = Path(__file__).resolve().parent
 templates = common.templates(HERE)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 # The menu. The dashboard (/) is the site name in the header.
-NAV = [("/topics", "Topics"), ("/digests", "Digests"), ("/articles", "Articles"), ("/feeds", "Feeds"),
+NAV = [("/topics", "Topics"), ("/articles", "Articles"), ("/feeds", "Feeds"),
        ("/telemetry", "Telemetry"), ("/subscribers", "Subscribers")]
 
 
@@ -56,6 +54,8 @@ def usd(value: float | None) -> str:
 
 
 templates.env.filters["usd"] = usd
+# An edition's ISO week from its period end, as the email and reader number it ("Week 47").
+templates.env.filters["week"] = lambda iso: f"Week {common.parse_iso(iso).isocalendar().week}" if iso else ""
 
 
 # Shown in the header and the browser tab (the reader is "AI Nieuws Analist").
@@ -112,7 +112,7 @@ async def writes_need_htmx(request: Request, call_next):
 def page(request: Request, name: str, active: str, **context) -> HTMLResponse:
     return templates.TemplateResponse(request, name, {
         "site_name": SITE_NAME, "site_tag": None, "nav": NAV, "active": active, "lang": "en",
-        "logout": True, **context})
+        "logout": True, "scripts": ["admin.js"], **context})
 
 
 # --- login ------------------------------------------------------------------------
@@ -319,41 +319,12 @@ def topic_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
 
 @app.get("/topics/{slug}", response_class=HTMLResponse)
 def topic_detail(request: Request, slug: str, days: int = 28, conn: sqlite3.Connection = Depends(get_db)):
+    """A topic's reach and cost, and its digests. Its prompts and config are in config/, not here."""
     row = conn.execute("SELECT * FROM topics WHERE slug = ?", (slug,)).fetchone()
     if row is None:
         raise HTTPException(404, "No such topic")
-    topic = replace(configured_topic(slug), name=row["name"], subject=row["subject"], active=bool(row["active"]), id=row["id"])
-
-    # (label, file shown in the page, text) in the order the prompts use them.
-    def shown(path: Path) -> tuple[str, str | None]:
-        return str(path.relative_to(db.ROOT)), (llm.read_markdown(path) if path.exists() else None)
-
-    files = [
-        ("Shared context (TNO DSS)", *shown(SHARED_CONTEXT)),
-        *([("Division context", *shown(topic.division_dir / "context.md"))] if topic.division_dir else []),
-        ("Topic focus", *shown(topic.dir / "context.md")),
-        ("Triage prompt", *shown(topic.prompt_path("triage"))),
-        ("Tags", *shown(topic.prompt_path("tags"))),
-        ("Digest plan prompt", *shown(topic.prompt_path("digest_plan"))),
-        ("Digest prompt", *shown(topic.prompt_path("digest"))),
-        *([("Division feeds", *shown(topic.division_dir / "feeds.md"))] if topic.division_dir else []),
-        ("Extra feeds", *shown(topic.feeds_path)),
-    ]
-
-    full_triage, error = None, None
-    try:
-        today = datetime.now(timezone.utc)
-        full_triage = topic.render("triage", today=f"{today.day} {today:%B %Y}")
-    except (OSError, ValueError) as e:
-        error = str(e)
-
-    return page(
-        request, "topic.html", "/topics", topic=row, files=files, full_triage=full_triage, error=error,
-        telemetry=topic_telemetry(conn, row["id"], days if days in TELEMETRY_PERIODS else 28),
-        periods=TELEMETRY_PERIODS,
-        tags=common.topic_tags(slug), threshold=triage.SELECT_THRESHOLD, path=f"config/topics/{slug}/",
-        feeds=conn.execute("SELECT * FROM sources WHERE topic_id = ? ORDER BY name", (row["id"],)).fetchall(),
-    )
+    return page(request, "topic.html", "/topics", topic=row, periods=TELEMETRY_PERIODS,
+                telemetry=topic_telemetry(conn, row["id"], days if days in TELEMETRY_PERIODS else 28))
 
 
 # The Feeds page's periods (days; 0 = all time) and the columns it sorts on.
@@ -437,25 +408,10 @@ def feeds(request: Request, days: int = 28, sort: str = "in_edition", conn: sqli
 
 # --- digests --------------------------------------------------------------------------
 
-@app.get("/digests", response_class=HTMLResponse)
-def digests(request: Request, topic: str = "", conn: sqlite3.Connection = Depends(get_db)):
-    rows = conn.execute(
-        """
-        SELECT d.id, d.created_at, d.status, d.subject, d.model_used, tp.slug, tp.name AS topic,
-               (SELECT count(*) FROM digest_articles da WHERE da.digest_id = d.id) AS articles,
-               (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS sent,
-               (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'failed') AS failed
-        FROM digests d JOIN topics tp ON tp.id = d.topic_id
-        WHERE ? = '' OR tp.slug = ?
-        ORDER BY d.id DESC LIMIT 200
-        """,
-        (topic, topic),
-    ).fetchall()
-    seen, likes = reader_numbers(conn, lambda: (reach.per_edition(conn), reach.likes_per_edition(conn)), ({}, {}))
-    rows = [{**dict(r), "views": seen.get(r["id"], {}).get("views", 0),
-             "clicks": seen.get(r["id"], {}).get("clicks", 0), "likes": likes.get(r["id"], 0)} for r in rows]
-    return page(request, "digests.html", "/digests", digests=rows, topic=topic,
-                topics=common.topics(conn, include_inactive=True))
+@app.get("/digests", include_in_schema=False)
+def old_digest_list(topic: str = ""):
+    """The digests are on their topic's page now."""
+    return RedirectResponse(f"/topics/{topic}" if topic else "/topics", status_code=301)
 
 
 def digest_or_404(conn, digest_id: int):
@@ -485,7 +441,7 @@ def digest_detail(request: Request, digest_id: int, conn: sqlite3.Connection = D
         "WHERE s.digest_id = ? ORDER BY r.email",
         (digest_id,),
     ).fetchall()
-    return page(request, "digest.html", "/digests", d=d, used=used, sends=sends)
+    return page(request, "digest.html", "/topics", d=d, used=used, sends=sends)
 
 
 @app.get("/digests/{digest_id}/email", response_class=HTMLResponse)
@@ -570,27 +526,40 @@ def trend_chart(cost_weeks: dict[str, float], reach_weeks: dict[str, dict]) -> l
 
 
 def topic_telemetry(conn: sqlite3.Connection, topic_id: int, days: int) -> dict:
-    """The topic page's reach and cost: the period's numbers, the cost per role, and every sent edition."""
+    """The topic page: the period's reach and cost, the cost per role, and every digest (drafts too)."""
     since = iso_days_ago(days) if days else None
     prices = costs.load_prices()
     the_bill = costs.bill(conn, since or "", db.to_iso(datetime.now(timezone.utc) + timedelta(seconds=1)), prices)
     cost = the_bill.topic(topic_id)
     subscribers = subscriber_counts(conn)[0].get(topic_id, 0)
-    editions = costs.sent_editions(conn, topic_id, prices)
+    edition_costs = {e["id"]: e["cost"] for e in costs.sent_editions(conn, topic_id, prices)}
     reached, reach_missing = with_reach(conn, lambda: (
         reach.per_topic(conn, since).get(topic_id, {}), reach.per_edition(conn, topic_id),
         reach.likes_per_edition(conn, topic_id)))
     seen, per_edition, likes = reached or ({}, {}, {})
-    for edition in editions:
-        edition.update(per_edition.get(edition["id"], {"views": 0, "clicks": 0, "readers": 0}),
-                       likes=likes.get(edition["id"], 0))
+    digests = [{**dict(d), **per_edition.get(d["id"], {"views": 0, "clicks": 0}), "likes": likes.get(d["id"], 0),
+                "cost": edition_costs.get(d["id"])} for d in topic_digests(conn, topic_id)]
     views, clicks = seen.get("views", 0), seen.get("clicks", 0)
     roles = costs.by_role(the_bill.costs.get(topic_id, {}))
     return {"days": days, "cost": cost, "editions_sent": editions_sent(conn, since).get(topic_id, 0),
             "subscribers": subscribers, "per_subscriber_week": per(cost, subscribers * period_weeks(conn, days)),
             "views": views, "per_view": per(cost, views), "clicks": clicks, "per_click": per(cost, clicks),
             "roles": [(role, amount, 100 * amount / cost if cost else 0) for role, amount in roles.items()],
-            "editions": editions, "reach_missing": reach_missing}
+            "digests": digests, "reach_missing": reach_missing}
+
+
+def topic_digests(conn: sqlite3.Connection, topic_id: int) -> list[sqlite3.Row]:
+    """A topic's digests, newest first, with their number of articles and of sends."""
+    return conn.execute(
+        """
+        SELECT d.id, d.created_at, d.period_end, d.status, d.subject, d.model_used,
+               (SELECT count(*) FROM digest_articles da WHERE da.digest_id = d.id) AS articles,
+               (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS sent,
+               (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'failed') AS failed
+        FROM digests d WHERE d.topic_id = ? ORDER BY d.created_at DESC, d.id DESC
+        """,
+        (topic_id,),
+    ).fetchall()
 
 
 @app.get("/telemetry", response_class=HTMLResponse)
