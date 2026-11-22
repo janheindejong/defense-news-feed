@@ -44,7 +44,7 @@ HERE = Path(__file__).resolve().parent
 templates = common.templates(HERE)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 NAV = [("/", "Dashboard"), ("/articles", "Articles"), ("/topics", "Topics"), ("/feeds", "Feeds"),
-       ("/digests", "Digests"), ("/votes", "Votes"), ("/telemetry", "Telemetry"), ("/subscribers", "Subscribers")]
+       ("/digests", "Digests"), ("/likes", "Likes"), ("/telemetry", "Telemetry"), ("/subscribers", "Subscribers")]
 
 
 def usd(value: float | None) -> str:
@@ -246,6 +246,9 @@ VERDICTS = [("selected", "Selected"), ("rejected", "Rejected"), ("include", "Inc
 def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     f = common.ArticleFilter.from_query(request.query_params)
     result = common.find_articles(conn, f, public=False)
+    numbers = reader_numbers(conn, lambda: reach.per_article(conn), {})
+    for row in result.rows:
+        row["readers"] = numbers.get(row["id"], NO_READERS)
     context = {"f": f, "params": f.as_params(), "result": result}
     if request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target") == "results":
         return fragment(request, "_article_results.html", **context)
@@ -307,7 +310,10 @@ def set_override(request: Request, article_id: int, topic_id: int = Form(...), v
 
 @app.get("/topics", response_class=HTMLResponse)
 def topic_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
-    return page(request, "topics.html", "/topics", groups=common.by_division(common.topics(conn, include_inactive=True)))
+    seen, likes = reader_numbers(conn, lambda: (reach.per_topic(conn, None), reach.likes_per_topic(conn)), ({}, {}))
+    rows = [{**dict(t), "views": seen.get(t["id"], {}).get("views", 0), "clicks": seen.get(t["id"], {}).get("clicks", 0),
+             "likes": likes.get(t["id"], 0)} for t in common.topics(conn, include_inactive=True)]
+    return page(request, "topics.html", "/topics", groups=common.by_division(rows))
 
 
 @app.get("/topics/{slug}", response_class=HTMLResponse)
@@ -351,7 +357,7 @@ def topic_detail(request: Request, slug: str, days: int = 28, conn: sqlite3.Conn
 
 # The Feeds page's periods (days; 0 = all time) and the columns it sorts on.
 FEED_PERIODS = {28: "4 weeks", 84: "12 weeks", 0: "All"}
-FEED_SORTS = ("fetched", "selected", "extracted", "in_edition", "yield", "fail_rate", "name")
+FEED_SORTS = ("fetched", "selected", "extracted", "in_edition", "yield", "clicks", "likes", "fail_rate", "name")
 # A feed whose downloads fail this often (over at least FAIL_MIN_TRIED tries) is flagged.
 FAIL_WARN = 0.15
 FAIL_MIN_TRIED = 5
@@ -395,6 +401,21 @@ def feed_funnel(conn: sqlite3.Connection, since: str | None) -> list[dict]:
     return feeds
 
 
+def add_feed_readers(conn: sqlite3.Connection, feeds: list[dict], since: str | None) -> None:
+    """Add the clicks and likes on each feed's articles fetched in the period."""
+    numbers = reader_numbers(conn, lambda: reach.per_article(conn), {})
+    totals: dict[int, dict] = {}
+    if numbers:
+        marks = ",".join("?" * len(numbers))
+        for row in conn.execute(f"SELECT id, source_id FROM articles WHERE id IN ({marks}) "
+                                "AND (? IS NULL OR fetched_at >= ?)", (*numbers, since, since)):
+            total = totals.setdefault(row["source_id"], {"clicks": 0, "likes": 0})
+            total["clicks"] += numbers[row["id"]]["clicks"]
+            total["likes"] += numbers[row["id"]]["likes"]
+    for feed in feeds:
+        feed.update(totals.get(feed["id"], {"clicks": 0, "likes": 0}))
+
+
 def sort_feeds(feeds: list[dict], sort: str) -> list[dict]:
     """Active feeds first; then by name (A–Z) or by the chosen number (highest first, unknown last)."""
     if sort == "name":
@@ -406,7 +427,10 @@ def sort_feeds(feeds: list[dict], sort: str) -> list[dict]:
 def feeds(request: Request, days: int = 28, sort: str = "in_edition", conn: sqlite3.Connection = Depends(get_db)):
     days = days if days in FEED_PERIODS else 28
     sort = sort if sort in FEED_SORTS else "in_edition"
-    rows = sort_feeds(feed_funnel(conn, iso_days_ago(days) if days else None), sort)
+    since = iso_days_ago(days) if days else None
+    feeds_found = feed_funnel(conn, since)
+    add_feed_readers(conn, feeds_found, since)
+    rows = sort_feeds(feeds_found, sort)
     return page(request, "feeds.html", "/feeds", feeds=rows, days=days, sort=sort, periods=FEED_PERIODS)
 
 
@@ -426,6 +450,9 @@ def digests(request: Request, topic: str = "", conn: sqlite3.Connection = Depend
         """,
         (topic, topic),
     ).fetchall()
+    seen, likes = reader_numbers(conn, lambda: (reach.per_edition(conn), reach.likes_per_edition(conn)), ({}, {}))
+    rows = [{**dict(r), "views": seen.get(r["id"], {}).get("views", 0),
+             "clicks": seen.get(r["id"], {}).get("clicks", 0), "likes": likes.get(r["id"], 0)} for r in rows]
     return page(request, "digests.html", "/digests", digests=rows, topic=topic,
                 topics=common.topics(conn, include_inactive=True))
 
@@ -474,6 +501,14 @@ TELEMETRY_PERIODS = {28: "4 weeks", 84: "12 weeks", 0: "All"}
 
 def per(amount: float, count: float) -> float | None:
     return amount / count if count else None
+
+
+NO_READERS = {"clicks": 0, "likes": 0}
+
+
+def reader_numbers(conn: sqlite3.Connection, read, default):
+    """read() with votes.db attached, or default when there is no usable votes.db."""
+    return with_reach(conn, read)[0] or default
 
 
 def with_reach(conn: sqlite3.Connection, read):
@@ -594,20 +629,26 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
                 trend=trend_chart(costs.per_week(conn, since, prices), reach_weeks))
 
 
-# --- votes ----------------------------------------------------------------------------
+# --- likes (app.votes) ----------------------------------------------------------------
 
-@app.get("/votes", response_class=HTMLResponse)
-def vote_overview(request: Request, topic: str = "", conn: sqlite3.Connection = Depends(get_db)):
-    """Readers' votes (app.votes, in votes.db) against the triage tags of the voted articles."""
+@app.get("/votes", include_in_schema=False)
+def old_votes_page(topic: str = ""):
+    """The page's old address, for bookmarks."""
+    return RedirectResponse(f"/likes?topic={topic}" if topic else "/likes", status_code=301)
+
+
+@app.get("/likes", response_class=HTMLResponse)
+def like_overview(request: Request, topic: str = "", conn: sqlite3.Connection = Depends(get_db)):
+    """Readers' likes (app.votes, in votes.db) against the triage tags of the liked articles."""
     topic_list = common.topics(conn, include_inactive=True)
     chosen = next((t for t in topic_list if t["slug"] == topic), None)
     context = {"topics": topic_list, "topic": chosen["slug"] if chosen else ""}
     if not votes.available(common.db_path()):
-        return page(request, "votes.html", "/votes", **context, missing=True)
+        return page(request, "likes.html", "/likes", **context, missing=True)
     topic_id = chosen["id"] if chosen else None
     votes.attach(conn, common.db_path())
     try:
-        return page(request, "votes.html", "/votes", **context, missing=False, totals=votes.totals(conn, topic_id),
+        return page(request, "likes.html", "/likes", **context, missing=False, totals=votes.totals(conn, topic_id),
                     tags=votes.tag_summary(conn, topic_id), articles=votes.article_summary(conn, topic_id))
     finally:
         conn.execute("DETACH DATABASE v")

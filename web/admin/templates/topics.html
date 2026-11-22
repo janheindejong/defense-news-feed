@@ -2,14 +2,15 @@
 {% block title %}Topics{% endblock %}
 {% block content %}
 <header class="page-head"><div><h1>Topics</h1></div></header>
+{% for group in groups %}
+<h2 class="section-label">{{ group.name or "All of DSS" }}</h2>
 <div class="table-wrap"><table>
-  <tr><th>Topic</th><th>Slug</th><th>Email subject</th><th>Active</th></tr>
-  {% for group in groups %}
-  <tr class="group"><th colspan="4">{{ group.name or "All of DSS" }}</th></tr>
+  <tr><th>Topic</th><th>Slug</th><th>Email subject</th><th>Active</th><th class="num">Views</th><th class="num">Clicks</th><th class="num">Likes</th></tr>
   {% for t in group["items"] %}
   <tr><td><a class="row-title" href="/topics/{{ t.slug }}">{{ t.name }}</a></td><td><code>{{ t.slug }}</code></td><td>{{ t.subject }}</td>
-      <td>{% if t.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %}</td></tr>
-  {% endfor %}
+      <td>{% if t.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %}</td>
+      <td class="num">{{ t.views }}</td><td class="num">{{ t.clicks }}</td><td class="num">{{ t.likes }}</td></tr>
   {% endfor %}
 </table></div>
+{% endfor %}
 {% endblock %}

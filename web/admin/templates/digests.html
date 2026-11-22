@@ -7,7 +7,7 @@
   {% for t in topics %}<a href="/digests?topic={{ t.slug }}" {% if topic == t.slug %}class="active" aria-current="page"{% endif %}>{{ t.name }}</a>{% endfor %}
 </nav>
 <div class="table-wrap"><table>
-  <tr><th class="num">#</th><th>Topic</th><th>Created</th><th>Subject</th><th>Status</th><th class="num">Articles</th><th class="num">Sent</th></tr>
+  <tr><th class="num">#</th><th>Topic</th><th>Created</th><th>Subject</th><th>Status</th><th class="num">Articles</th><th class="num">Sent</th><th class="num">Views</th><th class="num">Clicks</th><th class="num">Likes</th></tr>
   {% for d in digests %}
   <tr>
     <td class="num"><a href="/digests/{{ d.id }}">{{ d.id }}</a></td>
@@ -17,9 +17,10 @@
     <td><span class="badge {{ 'ok' if d.status == 'sent' else 'warn' }}">{{ d.status }}</span></td>
     <td class="num">{{ d.articles }}</td>
     <td class="num">{{ d.sent }}{% if d.failed %} <span class="badge bad">{{ d.failed }} failed</span>{% endif %}</td>
+    <td class="num">{{ d.views }}</td><td class="num">{{ d.clicks }}</td><td class="num">{{ d.likes }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="7" class="muted">No digests yet.</td></tr>
+  <tr><td colspan="10" class="muted">No digests yet.</td></tr>
   {% endfor %}
 </table></div>
 {% endblock %}

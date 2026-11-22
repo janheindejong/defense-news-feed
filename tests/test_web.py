@@ -1,3 +1,4 @@
+import re
 import sqlite3
 
 import pytest
@@ -351,11 +352,13 @@ def test_admin_votes_page_counts_votes_per_tag(admin, reader, db):
     assert votes.totals(db)["voters"] == 2
     db.execute("DETACH DATABASE v")
 
-    html = admin.get("/votes").text
-    assert ">ukraine</span>" in html and "<strong>+2</strong>" in html and "Selected drone story" in html
-    assert admin.get("/votes?topic=space").status_code == 200
+    html = admin.get("/likes").text
+    assert ">ukraine</span>" in html and "<strong>2</strong>" in html and "Selected drone story" in html
+    assert admin.get("/likes?topic=space").status_code == 200
+    old = admin.get("/votes?topic=space", follow_redirects=False)
+    assert old.status_code == 301 and old.headers["location"] == "/likes?topic=space"
     common.db_path().with_name("votes.db").unlink()
-    assert "doesn't exist yet" in admin.get("/votes").text
+    assert "doesn't exist yet" in admin.get("/likes").text
 
 
 # --- admin -----------------------------------------------------------------------
@@ -392,7 +395,7 @@ def test_admin_refuses_without_configured_password(admin, monkeypatch):
 
 
 @pytest.mark.parametrize("url", ["/", "/articles", "/articles/1", "/topics", "/topics/autonomous-systems",
-                                 "/feeds", "/digests", "/subscribers"])
+                                 "/feeds", "/digests", "/likes", "/telemetry", "/subscribers"])
 def test_admin_pages_render(admin, url):
     assert admin.get(url).status_code == 200
 
@@ -619,3 +622,28 @@ def test_topic_page_shows_its_editions_with_reach_and_cost(admin, reader, db):
     html = admin.get("/topics/autonomous-systems").text
     assert "Reach and cost" in html and f'href="/digests/{edition}"' in html
     assert "Editor $2.00" in html and "Intern, summaries (share) $1.00" in html
+
+
+def test_list_pages_show_views_clicks_and_likes(admin, reader, db):
+    edition = telemetry_data(db, reader)  # a view of the edition and a click on article 1
+    reader.post("/stem", data={"editie": edition, "artikel": 1, "waarde": "op"}, headers=HTMX)
+
+    article = admin.get("/articles?days=all").text.split("Selected drone story")[1].split("</tr>")[0]
+    assert re.findall(r'<td class="num">(\d*)</td>', article) == ["1", "1"]  # clicks, likes: no views per article
+    digest = admin.get("/digests").text.split(f'href="/digests/{edition}">{edition}')[1].split("</tr>")[0]
+    assert re.findall(r'<td class="num">(\d+)</td>', digest)[-3:] == ["1", "1", "1"]
+    topic = admin.get("/topics").text.split('href="/topics/autonomous-systems"')[1].split("</tr>")[0]
+    assert re.findall(r'<td class="num">(\d+)</td>', topic) == ["1", "1", "1"]  # the edition's view rolls up
+    feed = admin.get("/feeds?days=0&sort=clicks").text.split("Test feed")[1].split("</tr>")[0]
+    assert '<td class="num">1</td>\n    <td class="num">1</td>' in feed
+
+
+def test_topics_page_has_a_table_per_division(admin, db):
+    division = db.execute("SELECT slug, name FROM divisions LIMIT 1").fetchone()
+    db.execute("UPDATE topics SET division = ? WHERE id = 1", (division["slug"],))
+    db.execute("UPDATE topics SET division = NULL WHERE id = 2")
+    db.commit()
+    html = admin.get("/topics").text
+    assert html.count("<table>") == 2 and html.count('class="section-label"') == 2
+    heading = html.index(f'<h2 class="section-label">{division["name"]}'.replace("&", "&amp;"))
+    assert heading < html.index('href="/topics/autonomous-systems"')

@@ -55,9 +55,10 @@ def per_topic(conn: sqlite3.Connection, since: str | None) -> dict[int, dict]:
     return {r["topic_id"]: dict(r) for r in rows}
 
 
-def per_edition(conn: sqlite3.Connection, topic_id: int) -> dict[int, dict]:
-    """{digest_id: {views, clicks, readers}} for one topic's editions, all time."""
-    rows = conn.execute(f"{EVENTS} SELECT digest_id, {COUNTS} FROM counted WHERE topic_id = :topic GROUP BY digest_id",
+def per_edition(conn: sqlite3.Connection, topic_id: int | None = None) -> dict[int, dict]:
+    """{digest_id: {views, clicks, readers}}, all time; one topic's editions, or all."""
+    rows = conn.execute(f"{EVENTS} SELECT digest_id, {COUNTS} FROM counted "
+                        "WHERE :topic IS NULL OR topic_id = :topic GROUP BY digest_id",
                         _params(None) | {"topic": topic_id})
     return {r["digest_id"]: dict(r) for r in rows}
 
@@ -69,8 +70,26 @@ def per_week(conn: sqlite3.Connection, since: str | None) -> dict[str, dict]:
     return {r["week"]: dict(r) for r in rows}
 
 
-def likes_per_edition(conn: sqlite3.Connection, topic_id: int) -> dict[int, int]:
-    """{digest_id: likes cast in that edition}."""
-    rows = conn.execute("SELECT digest_id, count(*) AS n FROM v.votes WHERE topic_id = ? AND vote = 1 "
-                        "GROUP BY digest_id", (topic_id,))
+def per_article(conn: sqlite3.Connection) -> dict[int, dict]:
+    """{article_id: {clicks, likes}}, all time, over all topics. (Views are of editions, not articles.)"""
+    articles: dict[int, dict] = defaultdict(lambda: {"clicks": 0, "likes": 0})
+    rows = conn.execute(f"{EVENTS} SELECT article_id, {COUNTS} FROM counted WHERE kind = 'click' GROUP BY article_id",
+                        _params(None))
+    for r in rows:
+        articles[r["article_id"]]["clicks"] = r["clicks"]
+    for r in conn.execute("SELECT article_id, count(*) AS n FROM v.votes WHERE vote = 1 GROUP BY article_id"):
+        articles[r["article_id"]]["likes"] = r["n"]
+    return articles
+
+
+def likes_per_edition(conn: sqlite3.Connection, topic_id: int | None = None) -> dict[int, int]:
+    """{digest_id: likes cast in that edition}; one topic's editions, or all."""
+    rows = conn.execute("SELECT digest_id, count(*) AS n FROM v.votes WHERE vote = 1 "
+                        "AND (:topic IS NULL OR topic_id = :topic) GROUP BY digest_id", {"topic": topic_id})
     return defaultdict(int, {r["digest_id"]: r["n"] for r in rows})
+
+
+def likes_per_topic(conn: sqlite3.Connection) -> dict[int, int]:
+    """{topic_id: likes}, all time."""
+    rows = conn.execute("SELECT topic_id, count(*) AS n FROM v.votes WHERE vote = 1 GROUP BY topic_id")
+    return defaultdict(int, {r["topic_id"]: r["n"] for r in rows})

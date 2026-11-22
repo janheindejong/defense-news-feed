@@ -11,7 +11,7 @@
 </nav>
 <div class="table-wrap"><table>
   <tr>{{ sort_th("name", "Feed", num=False) }}<th>Topic</th>{{ sort_th("fetched", "Fetched") }}{{ sort_th("selected", "Selected") }}
-    {{ sort_th("extracted", "Extracted") }}{{ sort_th("in_edition", "In edition") }}{{ sort_th("yield", "Yield") }}
+    {{ sort_th("extracted", "Extracted") }}{{ sort_th("in_edition", "In edition") }}{{ sort_th("yield", "Yield") }}{{ sort_th("clicks", "Clicks") }}{{ sort_th("likes", "Likes") }}
     {{ sort_th("fail_rate", "Health", num=False) }}</tr>
   {% for f in feeds %}
   <tr {% if not f.active %}class="muted"{% endif %}>
@@ -23,6 +23,8 @@
     <td class="num">{{ f.extracted }}</td>
     <td class="num {% if f.active and f.selected and not f.in_edition %}error-text{% endif %}">{{ f.in_edition }}</td>
     <td class="num">{% if f.yield is none %}–{% else %}{{ "%.1f" | format(f.yield * 100) }}%{% endif %}</td>
+    <td class="num">{{ f.clicks }}</td>
+    <td class="num">{{ f.likes }}</td>
     <td class="small">
       {% if f.last_error %}<span class="badge bad" title="{{ f.last_error }}">fetch error</span>
       {% elif f.fail_warn %}<span class="badge warn" title="{{ f.failed }} of {{ f.extracted + f.failed }} downloads failed">{{ "%.0f" | format(f.fail_rate * 100) }}% failed</span>

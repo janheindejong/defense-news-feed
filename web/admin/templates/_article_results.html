@@ -1,7 +1,7 @@
 {% from "macros.html" import pager, score_chip %}
 <p class="result-count">{{ result.total }} article{{ '' if result.total == 1 else 's' }}</p>
 <div class="table-wrap"><table>
-  <tr><th>Date</th><th>Article</th><th>Status</th><th>Topics (score)</th></tr>
+  <tr><th>Date</th><th>Article</th><th>Status</th><th>Topics (score)</th><th class="num">Clicks</th><th class="num">Likes</th></tr>
   {% for a in result.rows %}
   <tr>
     <td class="date">{{ (a.published_at or a.fetched_at) | date_en }}</td>
@@ -13,9 +13,10 @@
       {{ score_chip(v.name, v.score, v.reason, v.wanted, extra) }}
       {% endfor %}
     </td>
+    <td class="num">{{ a.readers.clicks or "" }}</td><td class="num">{{ a.readers.likes or "" }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="4" class="muted">No articles match.</td></tr>
+  <tr><td colspan="6" class="muted">No articles match.</td></tr>
   {% endfor %}
 </table></div>
 {{ pager(result, params, "/articles") }}
