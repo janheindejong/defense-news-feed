@@ -3,7 +3,7 @@
 Each topic is a separate weekly digest with its own readers, prompts and
 subscribers. All topics share one pool of feeds: every topic scores every
 article. The pipeline reads every table row below
-(`| Slug | Name | Subject | Division | Active |`).
+(`| Slug | Name | Subject | Division | Active | Replaces |`).
 
 - **Slug**: the directory under `config/topics/` that holds the topic's files,
   and the topic's address in the reader site. It is how the database knows the
@@ -19,6 +19,10 @@ article. The pipeline reads every table row below
   front-ends show the topics grouped per division.
 - **Active**: `yes` or `no`. An inactive topic is not scored, written or sent;
   its history is kept.
+- **Replaces**: the slugs (comma-separated) of inactive topics whose readers
+  moved to this one, or empty. The editor then also skips the stories of
+  their editions of the past 4 weeks. Another topic's editions are never
+  shown, so only an inactive predecessor can be named here.
 
 Configuration has three layers, from general to specific:
 
@@ -45,15 +49,15 @@ Each division and topic directory can contain:
 Autonomous Systems was the first, all-domain digest (until November 2026). It
 is kept inactive so its editions stay in the archive.
 
-| Slug | Name | Subject | Division | Active |
-|------|------|---------|----------|--------|
-| autonomous-systems | Autonomous Systems | Autonomous Systems Digest | asds | no |
-| autonomous-systems-marine | Autonomous Systems - Marine | Autonomous Systems - Marine | asds | yes |
-| autonomous-systems-landmacht | Autonomous Systems - Landmacht | Autonomous Systems - Landmacht | asds | yes |
-| autonomous-systems-luchtmacht | Autonomous Systems - Luchtmacht | Autonomous Systems - Luchtmacht | asds | yes |
-| modelling-simulation | Modelling & Simulation | Modelling & Simulation | asds | yes |
-| navigation-pnt | Navigation & PNT | Navigation & PNT | asds | yes |
-| unmanned-systems-c2 | Unmanned Systems C2 | Unmanned Systems C2 | asds | yes |
-| isr | ISR | ISR | asds | yes |
-| decision-support | Decision Support | Decision Support | asds | yes |
-| ai-for-defence | AI for Defence | AI for Defence | asds | yes |
+| Slug | Name | Subject | Division | Active | Replaces |
+|------|------|---------|----------|--------|----------|
+| autonomous-systems | Autonomous Systems | Autonomous Systems Digest | asds | no | |
+| autonomous-systems-marine | Autonomous Systems - Marine | Autonomous Systems - Marine | asds | yes | autonomous-systems |
+| autonomous-systems-landmacht | Autonomous Systems - Landmacht | Autonomous Systems - Landmacht | asds | yes | autonomous-systems |
+| autonomous-systems-luchtmacht | Autonomous Systems - Luchtmacht | Autonomous Systems - Luchtmacht | asds | yes | autonomous-systems |
+| modelling-simulation | Modelling & Simulation | Modelling & Simulation | asds | yes | |
+| navigation-pnt | Navigation & PNT | Navigation & PNT | asds | yes | |
+| unmanned-systems-c2 | Unmanned Systems C2 | Unmanned Systems C2 | asds | yes | |
+| isr | ISR | ISR | asds | yes | |
+| decision-support | Decision Support | Decision Support | asds | yes | |
+| ai-for-defence | AI for Defence | AI for Defence | asds | yes | |

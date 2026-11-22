@@ -193,13 +193,14 @@ def test_previous_articles_limited_to_recent_editions(conn):
     assert [r["id"] for r in digest.previous_articles(conn, 1, now)] == [3, 2]
 
 
-def test_previous_articles_include_inactive_predecessor(conn):
+def test_previous_articles_include_only_the_predecessor_named_in_replaces(conn):
     add_article(conn, 1)
-    old_feed = add_digest(conn, topic_id=1, status="sent")
-    conn.execute("INSERT INTO digest_articles VALUES (?, 1, 1)", (old_feed,))
+    old_topic = add_digest(conn, topic_id=1, status="sent")
+    conn.execute("INSERT INTO digest_articles VALUES (?, 1, 1)", (old_topic,))
     conn.execute("UPDATE topics SET active = 0 WHERE id = 1")
     conn.commit()
-    assert [r["id"] for r in digest.previous_articles(conn, 2)] == [1]
+    assert [r["id"] for r in digest.previous_articles(conn, 2, replaces=("autonomous-systems",))] == [1]
+    assert digest.previous_articles(conn, 2) == []  # an inactive topic it doesn't replace stays out
 
 
 def make_article(article_id, *, full_text="text", summary="A summary.", rss_summary=None, score=8):
@@ -310,7 +311,7 @@ def test_digest_is_planned_then_written(conn, monkeypatch, tmp_path):
     monkeypatch.setattr(digest, "ask", fake_ask)
     monkeypatch.setattr(digest.llm, "client", lambda: None)
     monkeypatch.setattr(digest, "PREVIEW_DIR", tmp_path)
-    topic = SimpleNamespace(id=1, slug="t", subject="T Digest", render=lambda name, **v: f"{name} prompt")
+    topic = SimpleNamespace(id=1, slug="t", subject="T Digest", replaces=(), render=lambda name, **v: f"{name} prompt")
     stats = digest.digest_topic(conn, topic)
 
     (plan_system, plan_request, _), (write_system, write_request, _) = requests

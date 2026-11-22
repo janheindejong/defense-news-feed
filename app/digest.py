@@ -162,7 +162,7 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
         headline, body_md, used = quiet_week(articles)
         model_used = None
     else:
-        covered = previous_articles(conn, topic.id)
+        covered = previous_articles(conn, topic.id, replaces=topic.replaces)
         by_id = {a["id"]: a for a in articles}
         plan, plan_usage = plan_digest(conn, topic, articles, period, covered)
         headline, body_md, used, write_usage = write_digest(conn, topic, plan, by_id, period, covered)
@@ -251,18 +251,19 @@ def candidates(conn: sqlite3.Connection, topic_id: int, start: datetime, end: da
 
 
 def previous_articles(conn: sqlite3.Connection, topic_id: int, now: datetime | None = None,
-                      days: int = PREVIOUS_DAYS) -> list[sqlite3.Row]:
+                      days: int = PREVIOUS_DAYS, replaces: tuple[str, ...] = ()) -> list[sqlite3.Row]:
     """Articles used in the editions of the past `days` days, newest first.
 
     Given to the model so it doesn't report a story again that an earlier edition
     already covered, even when this week's article about it is a different one.
 
-    Counted are sent (or partly sent) editions of this feed and of inactive feeds:
-    an inactive feed is a predecessor whose readers moved on (Autonomous Systems
-    was split into the three service feeds). Unsent drafts don't count: nobody
-    has read them.
+    Counted are sent (or partly sent) editions of this topic and of the topics it
+    replaces (Replaces in topics.md: inactive predecessors whose readers moved to
+    it, as Autonomous Systems was split into the three service topics). Other
+    topics' editions never count. Unsent drafts don't count: nobody has read them.
     """
     now = now or datetime.now(timezone.utc)
+    slugs = list(replaces)
     return conn.execute(
         """
         SELECT a.id, a.title, a.summary, a.rss_summary, s.name AS source, d.created_at AS edition_date
@@ -270,12 +271,13 @@ def previous_articles(conn: sqlite3.Connection, topic_id: int, now: datetime | N
         JOIN digest_articles da ON da.digest_id = d.id
         JOIN articles a ON a.id = da.article_id
         JOIN sources s ON s.id = a.source_id
-        WHERE (d.topic_id = ? OR d.topic_id IN (SELECT id FROM topics WHERE active = 0))
+        WHERE (d.topic_id = ?
+               OR d.topic_id IN (SELECT id FROM topics WHERE slug IN (SELECT value FROM json_each(?))))
           AND d.created_at >= ?
           AND d.sent_at IS NOT NULL
         ORDER BY d.created_at DESC, d.id DESC, da.position
         """,
-        (topic_id, to_iso(now - timedelta(days=days))),
+        (topic_id, json.dumps(slugs), to_iso(now - timedelta(days=days))),
     ).fetchall()
 
 
@@ -419,7 +421,7 @@ def write_digest(conn: sqlite3.Connection, topic: Topic, plan: Plan, by_id: dict
 def format_covered(covered) -> str:
     lines = ["# Already covered in earlier editions", ""]
     if covered:
-        lines.append("These stories were in the feed's previous editions. Don't report them again (see the rules).")
+        lines.append("These stories were in this newsletter's previous editions. Don't report them again (see the rules).")
         lines.append("")
         for c in covered:
             summary = (c["summary"] or c["rss_summary"] or "").strip()
@@ -428,7 +430,7 @@ def format_covered(covered) -> str:
             line = f"- [{(c['edition_date'] or '')[:10]} edition] {c['title']} ({c['source']})"
             lines.append(line + (f": {summary}" if summary else ""))
     else:
-        lines.append("(none: this is the feed's first edition)")
+        lines.append("(none: this is the newsletter's first edition)")
     return "\n".join(lines)
 
 

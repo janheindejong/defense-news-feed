@@ -4,7 +4,7 @@ from app import feeds, topics
 from app.topics import Topic
 from tests.conftest import apply_schema
 
-HEADER = "| Slug | Name | Subject | Division | Active |\n|---|---|---|---|---|\n"
+HEADER = "| Slug | Name | Subject | Division | Active | Replaces |\n|---|---|---|---|---|---|\n"
 DIVISIONS_HEADER = "| Slug | Name |\n|---|---|\n"
 
 
@@ -52,7 +52,7 @@ def write(path, text):
 
 
 def test_load_topics(topic_dir):
-    path = write(topic_dir / "topics.md", HEADER + "| alpha | Alpha | Alpha Digest |  | yes |\n| beta | Beta | B |  | no |\n")
+    path = write(topic_dir / "topics.md", HEADER + "| alpha | Alpha | Alpha Digest |  | yes | |\n| beta | Beta | B |  | no | |\n")
     loaded = topics.load_topics(path)
     assert [(t.slug, t.active) for t in loaded] == [("alpha", True), ("beta", False)]
 
@@ -60,15 +60,19 @@ def test_load_topics(topic_dir):
 @pytest.mark.parametrize(
     "rows, message",
     [
-        ("| Alpha | A | A |  | yes |\n", "lowercase"),
-        ("| alpha | A | A |  | yes |\n| alpha | A | A |  | yes |\n", "duplicate"),
-        ("| alpha | A | A |  | maybe |\n", "yes' or 'no"),
-        ("| gamma | G | G |  | yes |\n", "missing config/topics/gamma/context.md"),
-        ("| gamma | G | G |  | no |\n| alpha | A | A |  | yes |\n", None),  # inactive: files not needed
-        ("| alpha | A | A |  | no |\n", "no active topics"),
-        ("| alpha | A | A | nope | yes |\n", "division 'nope' is not in divisions.md"),
-        ("| alpha | A | A | div | yes |\n", None),
-        ("| alpha | A | A | nodir | yes |\n", None),  # a division's directory is optional
+        ("| Alpha | A | A |  | yes | |\n", "lowercase"),
+        ("| alpha | A | A |  | yes | |\n| alpha | A | A |  | yes | |\n", "duplicate"),
+        ("| alpha | A | A |  | maybe | |\n", "yes' or 'no"),
+        ("| gamma | G | G |  | yes | |\n", "missing config/topics/gamma/context.md"),
+        ("| gamma | G | G |  | no | |\n| alpha | A | A |  | yes | |\n", None),  # inactive: files not needed
+        ("| alpha | A | A |  | no | |\n", "no active topics"),
+        ("| alpha | A | A | nope | yes | |\n", "division 'nope' is not in divisions.md"),
+        ("| alpha | A | A | div | yes | |\n", None),
+        ("| alpha | A | A | nodir | yes | |\n", None),  # a division's directory is optional
+        ("| gamma | G | G |  | no | |\n| alpha | A | A |  | yes | gamma |\n", None),  # an inactive predecessor
+        ("| alpha | A | A |  | yes | nope |\n", "Replaces 'nope' must be an inactive topic"),
+        ("| beta | B | B |  | yes | |\n| alpha | A | A |  | yes | beta |\n",
+         "Replaces 'beta' must be an inactive topic"),  # active topics stay independent
     ],
 )
 def test_load_topics_rejects_bad_rows(topic_dir, rows, message):
@@ -110,6 +114,8 @@ def test_real_topics_file_parses():
                       "modelling-simulation": (True, "asds"), "navigation-pnt": (True, "asds"),
                       "unmanned-systems-c2": (True, "asds"), "isr": (True, "asds"),
                       "decision-support": (True, "asds"), "ai-for-defence": (True, "asds")}
+    replaces = {t.slug: t.replaces for t in topics.load_topics() if t.replaces}
+    assert replaces == {f"autonomous-systems-{s}": ("autonomous-systems",) for s in ("marine", "landmacht", "luchtmacht")}
 
 
 def test_migration_005_renames_slugs_and_keeps_subscriptions():

@@ -48,6 +48,7 @@ class Topic:
     active: bool = True
     id: int | None = None  # set once synced with the database
     division: str = ""  # slug from config/divisions.md, or "" for a topic for all of DSS
+    replaces: tuple[str, ...] = ()  # slugs of the inactive topics whose readers moved to this one
 
     @property
     def dir(self) -> Path:
@@ -109,13 +110,15 @@ def load_divisions(path: Path | None = None) -> list[Division]:
 
 
 def load_topics(path: Path = TOPICS_PATH, divisions: list[Division] | None = None) -> list[Topic]:
-    """Read config/topics.md (| Slug | Name | Subject | Division | Active |), active and inactive.
+    """Read config/topics.md (| Slug | Name | Subject | Division | Active | Replaces |), active and inactive.
 
     divisions: the known divisions (default: config/divisions.md).
+    Replaces: comma-separated slugs of inactive topics in the same file, or empty.
     """
     known = {d.slug for d in (load_divisions() if divisions is None else divisions)}
     topics: list[Topic] = []
-    for lineno, (slug, name, subject, division, active) in table_rows(path, 5):
+    replaced: dict[str, tuple[str, list[str]]] = {}
+    for lineno, (slug, name, subject, division, active, replaces) in table_rows(path, 6):
         where = f"{path.name}:{lineno}"
         if not SLUG.match(slug):
             raise ValueError(f"{where}: slug {slug!r} must be lowercase letters, digits and dashes")
@@ -127,7 +130,10 @@ def load_topics(path: Path = TOPICS_PATH, divisions: list[Division] | None = Non
             raise ValueError(f"{where}: Active must be 'yes' or 'no'")
         if division and division not in known:
             raise ValueError(f"{where}: division {division!r} is not in divisions.md")
-        topic = Topic(slug, name, subject, active.lower() == "yes", division=division)
+        predecessors = [s.strip() for s in replaces.split(",") if s.strip()]
+        replaced[slug] = (where, predecessors)
+        topic = Topic(slug, name, subject, active.lower() == "yes", division=division,
+                      replaces=tuple(predecessors))
         if topic.active:
             if not (topic.dir / "context.md").exists():
                 raise ValueError(f"{where}: missing config/topics/{slug}/context.md")
@@ -138,6 +144,13 @@ def load_topics(path: Path = TOPICS_PATH, divisions: list[Division] | None = Non
 
     if not any(t.active for t in topics):
         raise ValueError(f"{path.name}: no active topics")
+
+    # A topic may only build on topics nobody reads any more: active topics stay independent.
+    inactive = {t.slug for t in topics if not t.active}
+    for slug, (where, predecessors) in replaced.items():
+        for predecessor in predecessors:
+            if predecessor not in inactive:
+                raise ValueError(f"{where}: Replaces {predecessor!r} must be an inactive topic in this file")
     return topics
 
 
