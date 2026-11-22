@@ -62,11 +62,11 @@ def sync_sources(conn: sqlite3.Connection, feeds: list[Feed]) -> None:
         for feed in feeds:
             conn.execute(
                 """
-                INSERT INTO sources (name, url, notes, topic_id) VALUES (?, ?, ?, ?)
-                ON CONFLICT (url) DO UPDATE SET name = excluded.name, notes = excluded.notes,
+                INSERT INTO sources (name, url, topic_id) VALUES (?, ?, ?)
+                ON CONFLICT (url) DO UPDATE SET name = excluded.name,
                                                 topic_id = excluded.topic_id, active = 1
                 """,
-                (feed.name, feed.url, feed.notes, topic_ids.get(feed.topic)),
+                (feed.name, feed.url, topic_ids.get(feed.topic)),
             )
         urls = [f.url for f in feeds]
         conn.execute(

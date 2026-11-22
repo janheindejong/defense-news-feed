@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "macros.html" import digest_status %}
 {% block title %}{{ a.title }}{% endblock %}
 {% block content %}
 <a class="backlink" href="/articles">Articles</a>
@@ -22,7 +23,7 @@
 
 {% if digests %}
 <h2 class="section-label">In digests</h2>
-<ul>{% for d in digests %}<li><a href="/digests/{{ d.id }}">#{{ d.id }}</a> {{ d.topic }}: {{ d.subject }} <span class="badge">{{ d.status }}</span></li>{% endfor %}</ul>
+<ul>{% for d in digests %}<li><a href="/digests/{{ d.id }}">#{{ d.id }}</a> {{ d.topic }}: {{ d.subject }} {{ digest_status(d) }}</li>{% endfor %}</ul>
 {% endif %}
 
 <h2 class="section-label">Summary</h2>

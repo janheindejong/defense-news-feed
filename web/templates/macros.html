@@ -1,9 +1,5 @@
 {# Shared Jinja macros for both sites. #}
 
-{% macro score_badge(score) -%}
-<span class="badge score {% if score >= 8 %}ok{% elif score >= 6 %}info{% else %}{% endif %}">{{ score }}</span>
-{%- endmacro %}
-
 {# A digest's state: sent (to every subscriber), partly sent (some have it: readers see it), or draft. #}
 {% macro digest_status(d) -%}
 {% if d.status == 'sent' %}<span class="badge ok">sent</span>

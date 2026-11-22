@@ -78,7 +78,7 @@ def triage_topic(conn: sqlite3.Connection, client, topic: Topic) -> dict:
     ).fetchall()
 
     stats = {"articles": len(rows), "selected": 0, "rejected": 0, "duplicates": 0,
-             "unscored": 0, "batches_failed": 0, "input_tokens": 0, "output_tokens": 0}
+             "unscored": 0, "batches_failed": 0}
 
     # Oldest first, so the original report of a story is selected before its repeats.
     for start in range(0, len(rows), BATCH_SIZE):
@@ -99,8 +99,6 @@ def triage_topic(conn: sqlite3.Connection, client, topic: Topic) -> dict:
             continue
 
         llm.record_usage(conn, "triage", MODEL, usage, topic_id=topic.id)
-        stats["input_tokens"] += usage.input_tokens + (usage.cache_read_input_tokens or 0) + (usage.cache_creation_input_tokens or 0)
-        stats["output_tokens"] += usage.output_tokens
 
         counts = save_scores(conn, topic.id, batch, scores, {r["id"] for r in recent})
         for key, value in counts.items():

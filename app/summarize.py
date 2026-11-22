@@ -29,7 +29,7 @@ def run(conn: sqlite3.Connection) -> dict:
     rows = conn.execute(
         "SELECT id, title, full_text FROM articles WHERE status = 'extracted' AND summary IS NULL ORDER BY id"
     ).fetchall()
-    stats = {"articles": len(rows), "summarized": 0, "failed": 0, "input_tokens": 0, "output_tokens": 0}
+    stats = {"articles": len(rows), "summarized": 0, "failed": 0}
     log.info("%d articles to summarize", len(rows))
 
     for done, row in enumerate(rows):
@@ -51,8 +51,6 @@ def run(conn: sqlite3.Connection) -> dict:
             continue
 
         llm.record_usage(conn, "summarize", MODEL, response.usage, article_id=row["id"])
-        stats["input_tokens"] += response.usage.input_tokens
-        stats["output_tokens"] += response.usage.output_tokens
         summary = llm.response_text(response)
         if response.stop_reason != "end_turn" or not summary:
             log.warning("#%d: no summary (stop_reason %s)", row["id"], response.stop_reason)

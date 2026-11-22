@@ -142,7 +142,6 @@ def test_rescore_topic_with_a_fake_model(conn, monkeypatch):
 
     assert len(calls) == 1
     assert stats["rescored"] == 2 and stats["picked_up"] == 1 and stats["dropped"] == 1
-    assert stats["input_tokens"] == 100
     assert verdict(conn, 2)["status"] == "selected"
 
 

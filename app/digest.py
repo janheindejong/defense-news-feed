@@ -157,16 +157,16 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
     articles = candidates(conn, topic.id, start, now)
     period = format_period(start, now)
 
-    plan, usage = None, []
+    plan = None
     if len(articles) < MIN_ARTICLES:
         headline, body_md, used = quiet_week(articles)
         model_used = None
     else:
         covered = previous_articles(conn, topic.id, replaces=topic.replaces)
         by_id = {a["id"]: a for a in articles}
-        plan, plan_usage = plan_digest(conn, topic, articles, period, covered)
-        headline, body_md, used, write_usage = write_digest(conn, topic, plan, by_id, period, covered)
-        model_used, usage = MODEL, [plan_usage, write_usage]
+        plan = plan_digest(conn, topic, articles, period, covered)
+        headline, body_md, used = write_digest(conn, topic, plan, by_id, period, covered)
+        model_used = MODEL
 
     subject = f"{topic.subject}, week {now.isocalendar().week}: {headline}"
     numbers = edition_numbers.edition_stats(conn, topic.id, to_iso(start), to_iso(now),
@@ -196,9 +196,7 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
 
     stats = {"digest_id": digest_id, "candidates": len(articles), "articles_used": len(used), "preview": str(preview)}
     if plan:
-        stats |= {"full_texts": len(plan.read), "plan": plan.as_stats(),
-                  "input_tokens": sum(u.input_tokens for u in usage),
-                  "output_tokens": sum(u.output_tokens for u in usage)}
+        stats |= {"full_texts": len(plan.read), "plan": plan.as_stats()}
     return stats
 
 
@@ -336,7 +334,7 @@ def record(conn: sqlite3.Connection, stage: str, topic: Topic, response) -> None
     llm.record_usage(conn, stage, getattr(response, "model", None) or MODEL, response.usage, topic_id=topic.id)
 
 
-def plan_digest(conn: sqlite3.Connection, topic: Topic, articles, period: str, covered=()) -> tuple[Plan, object]:
+def plan_digest(conn: sqlite3.Connection, topic: Topic, articles, period: str, covered=()) -> Plan:
     """Call 1: choose the edition's stories from the summaries of all candidates."""
     system = topic.render("digest_plan", period=period, max_full_texts=str(MAX_FULL_TEXTS))
     request = format_plan_request(articles, covered)
@@ -351,7 +349,7 @@ def plan_digest(conn: sqlite3.Connection, topic: Topic, articles, period: str, c
             raise DigestError(f"plan stop_reason {response.stop_reason}")
         plan = parse_plan(llm.response_text(response), by_id)
         log.info("%s: plan %s", topic.slug, json.dumps(plan.as_stats()))
-        return plan, response.usage
+        return plan
 
     return with_attempts("plan", call)
 
@@ -412,8 +410,7 @@ def write_digest(conn: sqlite3.Connection, topic: Topic, plan: Plan, by_id: dict
         record(conn, "digest_write", topic, response)
         if response.stop_reason != "end_turn":
             raise DigestError(f"stop_reason {response.stop_reason}")
-        headline, body_md, used = validate(llm.response_text(response), in_plan, full_texts=set(plan.read))
-        return headline, body_md, used, response.usage
+        return validate(llm.response_text(response), in_plan, full_texts=set(plan.read))
 
     return with_attempts("digest", call)
 

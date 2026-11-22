@@ -323,6 +323,6 @@ def test_digest_is_planned_then_written(conn, monkeypatch, tmp_path):
     assert row["articles_read"] == 2 and row["model_used"] == digest.MODEL  # 2 is always read (main), 3 asked for
     used = [r[0] for r in conn.execute("SELECT article_id FROM digest_articles ORDER BY position")]
     assert used == [2, 4]
-    assert stats["plan"]["read"] == [2, 3] and stats["input_tokens"] == 200
+    assert stats["plan"]["read"] == [2, 3]
     filed = conn.execute("SELECT stage, topic_id, input_tokens FROM llm_calls ORDER BY id").fetchall()
     assert [tuple(r) for r in filed] == [("digest_plan", 1, 100), ("digest_write", 1, 100)]

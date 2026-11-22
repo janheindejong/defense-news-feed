@@ -42,7 +42,7 @@ def rescore_topic(conn: sqlite3.Connection, client, topic: Topic) -> dict:
 
     rows = pending(conn, topic.id, today)
     stats = {"articles": len(rows), "rescored": 0, "selected": 0, "rejected": 0, "picked_up": 0,
-             "dropped": 0, "unscored": 0, "batches_failed": 0, "input_tokens": 0, "output_tokens": 0}
+             "dropped": 0, "unscored": 0, "batches_failed": 0}
 
     for start in range(0, len(rows), triage.BATCH_SIZE):
         batch = rows[start:start + triage.BATCH_SIZE]
@@ -61,8 +61,6 @@ def rescore_topic(conn: sqlite3.Connection, client, topic: Topic) -> dict:
             continue
 
         llm.record_usage(conn, "rescore", triage.MODEL, usage, topic_id=topic.id)
-        stats["input_tokens"] += usage.input_tokens + (usage.cache_read_input_tokens or 0) + (usage.cache_creation_input_tokens or 0)
-        stats["output_tokens"] += usage.output_tokens
 
         counts = save_rescores(conn, topic.id, batch, scores)
         for key, value in counts.items():

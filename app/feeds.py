@@ -18,7 +18,6 @@ FEEDS_PATH = ROOT / "config" / "feeds.md"
 class Feed:
     name: str
     url: str
-    notes: str
     topic: str | None = None  # slug of the topic whose feeds.md lists it; None = shared pool
 
 
@@ -54,13 +53,13 @@ def load_feeds(path: Path = FEEDS_PATH, topic: str | None = None, required: bool
     feeds: list[Feed] = []
     seen: set[str] = set()
 
-    for lineno, (name, url, notes) in table_rows(path, 3):
+    for lineno, (name, url, _notes) in table_rows(path, 3):  # the notes are for humans
         if not name or not url.startswith(("http://", "https://")):
             raise ValueError(f"{path.name}:{lineno}: needs a name and an http(s) URL")
         if url in seen:
             raise ValueError(f"{path.name}:{lineno}: duplicate URL {url}")
         seen.add(url)
-        feeds.append(Feed(name, url, notes, topic))
+        feeds.append(Feed(name, url, topic))
 
     if required and not feeds:
         raise ValueError(f"{path.name}: no feeds found")

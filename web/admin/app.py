@@ -285,7 +285,7 @@ def article_detail(request: Request, article_id: int, conn: sqlite3.Connection =
         unscored=[t for t in common.topics(conn) if t["id"] not in scored],
         digests=conn.execute(
             """
-            SELECT d.id, d.subject, d.status, tp.name AS topic FROM digest_articles da
+            SELECT d.id, d.subject, d.status, d.sent_at, tp.name AS topic FROM digest_articles da
             JOIN digests d ON d.id = da.digest_id JOIN topics tp ON tp.id = d.topic_id
             WHERE da.article_id = ? ORDER BY d.id DESC
             """,
@@ -412,12 +412,6 @@ def feeds(request: Request, days: int = 28, sort: str = "in_edition", conn: sqli
 
 
 # --- digests --------------------------------------------------------------------------
-
-@app.get("/digests", include_in_schema=False)
-def old_digest_list(topic: str = ""):
-    """The digests are on their topic's page now."""
-    return RedirectResponse(f"/topics/{topic}" if topic else "/topics", status_code=301)
-
 
 def digest_or_404(conn, digest_id: int):
     row = conn.execute(
@@ -627,12 +621,6 @@ def subscribers_context(conn) -> dict:
 @app.get("/subscribers", response_class=HTMLResponse)
 def subscribers(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     return page(request, "subscribers.html", "/subscribers", **subscribers_context(conn))
-
-
-@app.get("/recipients", include_in_schema=False)
-def old_recipients_page():
-    """The page's old address, for bookmarks."""
-    return RedirectResponse("/subscribers", status_code=301)
 
 
 @app.post("/subscribers", response_class=HTMLResponse)

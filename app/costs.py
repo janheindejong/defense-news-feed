@@ -22,7 +22,6 @@ from app.feeds import table_rows
 from app.llm import CONFIG_DIR
 
 PRICES_PATH = CONFIG_DIR / "prices.md"
-STAGES = ("triage", "summarize", "rescore", "digest_plan", "digest_write")
 
 
 @dataclass(frozen=True)

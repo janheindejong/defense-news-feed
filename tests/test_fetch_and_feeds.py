@@ -47,10 +47,7 @@ def test_load_feeds_reads_all_tables(tmp_path):
     path = tmp_path / "feeds.md"
     path.write_text(FEEDS_MD)
     feeds = load_feeds(path)
-    assert [(f.name, f.url, f.notes) for f in feeds] == [
-        ("Feed A", "https://a.example/feed", "first"),
-        ("Feed B", "https://b.example/rss", ""),
-    ]
+    assert [(f.name, f.url) for f in feeds] == [("Feed A", "https://a.example/feed"), ("Feed B", "https://b.example/rss")]
 
 
 @pytest.mark.parametrize(

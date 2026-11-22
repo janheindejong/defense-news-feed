@@ -514,9 +514,7 @@ def test_feeds_page_has_periods_and_sorts(admin, db):
     assert admin.get("/feeds?days=7&sort=nonsense").status_code == 200  # unknown values fall back
 
 
-def test_old_recipients_address_redirects_to_subscribers(admin):
-    response = admin.get("/recipients", follow_redirects=False)
-    assert response.status_code == 301 and response.headers["location"] == "/subscribers"
+def test_subscribers_page(admin):
     assert "<h1>Subscribers</h1>" in admin.get("/subscribers").text
 
 
@@ -625,8 +623,6 @@ def test_topic_page_lists_its_digests_without_the_config(admin, db):
     assert f'href="/digests/{sent}"' in html and f'href="/digests/{draft}"' in html and "Week 44" in html
     assert html.count('<a class="row-title" href="/digests/') == 2  # not the other topic's
     assert "Triage prompt" not in html and "context.md" not in html
-    old = admin.get("/digests?topic=space", follow_redirects=False)
-    assert old.status_code == 301 and old.headers["location"] == "/topics/space"
     assert f'href="/topics/autonomous-systems"' in admin.get(f"/digests/{sent}").text  # back to its topic
 
 
