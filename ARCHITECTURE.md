@@ -67,6 +67,12 @@ never sees the other topics' editions.
    database.
 8. The **secretary** mails the edition to the topic's subscribers.
 
+**Always: the books.** The **secretary** files the tokens of every call the
+intern and the editor make (`llm_calls`), per stage and per topic, also when
+the answer was rejected. `app/costs.py` prices them with `config/prices.md`.
+A summary serves every topic, so its cost is shared by the topics whose first
+look selected the article.
+
 ## Stages
 
 | Stage | Who | Gets | Produces | Scope | Per week (Nov 2026) |
@@ -108,6 +114,14 @@ chance at an article another topic selected. Both use the same scoring rules
 (`scoring.md`), so a change of score means the summary changed the judgment,
 not the instructions. It adds about a quarter to the intern's work.
 
+**Every AI call on the books, priced when shown.** The value of the digests
+has to be defended in money, so each call's tokens are filed with its stage,
+topic and the model that answered, and cache reads and writes are kept apart
+because they're priced differently. Tokens are stored, not dollars: a price
+change in `prices.md` then needs no migration. A summary's cost goes to the
+topics that selected the article at the first look, the reason it was made;
+one no topic claims stays "unassigned", so the topics add up to the bill.
+
 **Prompts, feeds and context in Markdown, in three layers.** Non-developers can
 edit them, and the feed and topic files are strict tables so they parse
 safely. Context goes from general to specific (all of DSS, division, topic); a
@@ -142,5 +156,8 @@ the triage tags in the admin to learn which kinds of news readers value.
 
 **A Raspberry Pi is enough.** It only fetches pages, runs SQLite and calls an
 API; the AI runs at Anthropic. systemd timers with `Persistent=true` catch up
-runs missed while the Pi was off. The sites are on the home network only; for
-access from outside, use Tailscale rather than opening a router port.
+runs missed while the Pi was off. The reader site is public, through a
+forwarded router port, because its readers are at work; it has no login and
+never shows full texts, drafts or rejected articles. The admin site stays on the home
+network: it has a password over plain HTTP. For admin access from outside,
+use Tailscale rather than opening another port.

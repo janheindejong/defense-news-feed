@@ -8,7 +8,7 @@ import re
 
 import anthropic
 
-from app.db import ROOT
+from app.db import ROOT, utc_now
 
 CONFIG_DIR = ROOT / "config"
 PROMPTS_DIR = CONFIG_DIR / "prompts"
@@ -32,6 +32,28 @@ def is_temporary(error: anthropic.APIError) -> bool:
 
 def response_text(response) -> str:
     return "".join(block.text for block in response.content if block.type == "text").strip()
+
+
+def record_usage(conn, stage: str, model: str, usage, *, topic_id: int | None = None,
+                 article_id: int | None = None) -> None:
+    """File one call's tokens in llm_calls, the bill per topic and stage (priced by app/costs.py).
+
+    Call it as soon as a response is in, before checking the answer: a rejected answer
+    is billed too. usage None (no response) files nothing.
+    """
+    if usage is None:
+        return
+    with conn:
+        conn.execute(
+            """
+            INSERT INTO llm_calls (called_at, stage, topic_id, article_id, model, input_tokens, output_tokens,
+                                   cache_read_tokens, cache_write_tokens)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (utc_now(), stage, topic_id, article_id, model, usage.input_tokens, usage.output_tokens,
+             getattr(usage, "cache_read_input_tokens", None) or 0,
+             getattr(usage, "cache_creation_input_tokens", None) or 0),
+        )
 
 
 def read_markdown(path) -> str:

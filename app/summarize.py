@@ -50,6 +50,7 @@ def run(conn: sqlite3.Connection) -> dict:
             stats["failed"] += 1
             continue
 
+        llm.record_usage(conn, "summarize", MODEL, response.usage, article_id=row["id"])
         stats["input_tokens"] += response.usage.input_tokens
         stats["output_tokens"] += response.usage.output_tokens
         summary = llm.response_text(response)

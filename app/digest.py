@@ -164,8 +164,8 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
     else:
         covered = previous_articles(conn, topic.id)
         by_id = {a["id"]: a for a in articles}
-        plan, plan_usage = plan_digest(topic, articles, period, covered)
-        headline, body_md, used, write_usage = write_digest(topic, plan, by_id, period, covered)
+        plan, plan_usage = plan_digest(conn, topic, articles, period, covered)
+        headline, body_md, used, write_usage = write_digest(conn, topic, plan, by_id, period, covered)
         model_used, usage = MODEL, [plan_usage, write_usage]
 
     subject = f"{topic.subject}, week {now.isocalendar().week}: {headline}"
@@ -332,7 +332,12 @@ def with_attempts(step: str, call):
     raise DigestError(f"no valid {step} after {ATTEMPTS} attempts: {last_error}")
 
 
-def plan_digest(topic: Topic, articles, period: str, covered=()) -> tuple[Plan, object]:
+def record(conn: sqlite3.Connection, stage: str, topic: Topic, response) -> None:
+    """File the call's tokens, priced as the model that answered (a fallback may have run)."""
+    llm.record_usage(conn, stage, getattr(response, "model", None) or MODEL, response.usage, topic_id=topic.id)
+
+
+def plan_digest(conn: sqlite3.Connection, topic: Topic, articles, period: str, covered=()) -> tuple[Plan, object]:
     """Call 1: choose the edition's stories from the summaries of all candidates."""
     system = topic.render("digest_plan", period=period, max_full_texts=str(MAX_FULL_TEXTS))
     request = format_plan_request(articles, covered)
@@ -342,6 +347,7 @@ def plan_digest(topic: Topic, articles, period: str, covered=()) -> tuple[Plan, 
     def call():
         response = ask(client, system, request, output_config={
             "effort": "high", "format": {"type": "json_schema", "schema": PLAN_SCHEMA}})
+        record(conn, "digest_plan", topic, response)
         if response.stop_reason != "end_turn":
             raise DigestError(f"plan stop_reason {response.stop_reason}")
         plan = parse_plan(llm.response_text(response), by_id)
@@ -395,7 +401,7 @@ def parse_plan(text: str, by_id: dict) -> Plan:
     return Plan(themes=themes, top=top, short=short, read=read)
 
 
-def write_digest(topic: Topic, plan: Plan, by_id: dict, period: str, covered=()):
+def write_digest(conn: sqlite3.Connection, topic: Topic, plan: Plan, by_id: dict, period: str, covered=()):
     """Call 2: write the edition from the plan, its full texts and the other articles' summaries."""
     system = topic.render("digest", period=period)
     request = format_write_request(plan, by_id, covered)
@@ -404,6 +410,7 @@ def write_digest(topic: Topic, plan: Plan, by_id: dict, period: str, covered=())
 
     def call():
         response = ask(client, system, request, output_config={"effort": "high"})
+        record(conn, "digest_write", topic, response)
         if response.stop_reason != "end_turn":
             raise DigestError(f"stop_reason {response.stop_reason}")
         headline, body_md, used = validate(llm.response_text(response), in_plan, full_texts=set(plan.read))

@@ -44,7 +44,11 @@ TAG_LINE = re.compile(r"^- `([a-z0-9-]+)`:", re.M)
 
 
 class TriageError(RuntimeError):
-    pass
+    """A batch without usable scores. usage is set when the model did answer: those tokens are billed."""
+
+    def __init__(self, message: str, usage=None):
+        super().__init__(message)
+        self.usage = usage
 
 
 def run(conn: sqlite3.Connection, topic: str | None = None) -> dict:
@@ -83,6 +87,7 @@ def triage_topic(conn: sqlite3.Connection, client, topic: Topic) -> dict:
         try:
             scores, usage = score_batch(client, system, result_model, batch, recent)
         except (TriageError, anthropic.RateLimitError, anthropic.APIConnectionError) as e:
+            llm.record_usage(conn, "triage", MODEL, getattr(e, "usage", None), topic_id=topic.id)
             log.warning("%s: batch at %d failed: %s", topic.slug, start, e)
             stats["batches_failed"] += 1
             continue
@@ -93,6 +98,7 @@ def triage_topic(conn: sqlite3.Connection, client, topic: Topic) -> dict:
             stats["batches_failed"] += 1
             continue
 
+        llm.record_usage(conn, "triage", MODEL, usage, topic_id=topic.id)
         stats["input_tokens"] += usage.input_tokens + (usage.cache_read_input_tokens or 0) + (usage.cache_creation_input_tokens or 0)
         stats["output_tokens"] += usage.output_tokens
 
@@ -158,11 +164,11 @@ def ask(client, system: str, result_model: type[BaseModel], request: str):
     )
 
     if response.stop_reason == "refusal":
-        raise TriageError(f"model refused the batch ({response.stop_details})")
+        raise TriageError(f"model refused the batch ({response.stop_details})", response.usage)
     if response.stop_reason == "max_tokens":
-        raise TriageError("response hit max_tokens")
+        raise TriageError("response hit max_tokens", response.usage)
     if response.parsed_output is None:
-        raise TriageError("no structured output in response")
+        raise TriageError("no structured output in response", response.usage)
 
     return response.parsed_output.articles, response.usage
 

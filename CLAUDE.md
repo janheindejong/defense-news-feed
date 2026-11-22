@@ -20,6 +20,13 @@ Pipeline (`app/pipeline.py`), state lives in SQLite `data/news.db`:
 | digest | `app/digest.py` | Per topic, two Sonnet calls: a plan from the summaries of all selected articles (stories, themes, which full texts to read), then the edition from that plan and those full texts; validated, stored in `digests` |
 | email | `app/mailer.py` | Per topic, sends the latest draft digest to its `subscriptions` via SMTP, logs `sends` |
 
+Every Claude call files its tokens in `llm_calls` (stage, topic, the model
+that answered) through `llm.record_usage`, right after the response and before
+the answer is checked, since rejected answers are billed too. `app/costs.py`
+prices them with `config/prices.md` (dollars per million tokens), sharing a
+summary's cost over the topics that selected the article at the first look.
+A new Claude call must file its usage the same way.
+
 Jobs: `daily` = fetch → triage → extract → summarize → rescore (every 6 h on
 the Pi); `weekly` = summarize → rescore → digest → email (Monday 07:00).
 
@@ -111,8 +118,11 @@ Install dev dependencies with `.venv/bin/pip install -r requirements-dev.txt`.
 
 Two separate FastAPI + Jinja + HTMX apps (no JS build step; htmx is vendored
 in `web/static/`). On the Pi they run as the services `defense-news-reader`
-(port 8000) and `defense-news-admin` (port 8010), on the home network only
-(plain HTTP, no internet exposure yet).
+(port 8000) and `defense-news-admin` (port 8010), both plain HTTP. The reader
+is open to the internet (the router forwards port 8000 to the Pi, so readers
+at work reach it by the public IP address); the admin stays on the home network only.
+Treat everything the reader serves as public, and never forward the admin's port:
+its password would travel unencrypted.
 
 ```bash
 .venv/bin/uvicorn web.reader.app:app --host 127.0.0.1 --port 8000   # Dutch reader site, no login

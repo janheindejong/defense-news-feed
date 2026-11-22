@@ -14,8 +14,10 @@ services:
 | `defense-news-reader` | 8000 | Reader site, `http://<pi>.local:8000` (no login) |
 | `defense-news-admin` | 8010 | Admin site, `http://<pi>.local:8010` (login: the password `ADMIN_PASSWORD` in `.env`) |
 
-Both listen on the home network over plain HTTP. Don't forward these ports on
-your router; the admin password is sent unencrypted.
+Both use plain HTTP. The reader site is public: the router forwards port 8000
+to the Pi, so readers reach it from the internet by the home connection's
+public IP address. Never forward port 8010: the admin password is sent
+unencrypted, so the admin site stays on the home network.
 
 All timers catch up on missed runs after the Pi was off. Pipeline jobs never
 run at the same time (they share a lock file). Failed runs email `ADMIN_EMAIL`.

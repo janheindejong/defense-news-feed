@@ -49,6 +49,7 @@ def rescore_topic(conn: sqlite3.Connection, client, topic: Topic) -> dict:
         try:
             scores, usage = triage.ask(client, system, result_model, format_request(batch))
         except triage.TriageError as e:
+            llm.record_usage(conn, "rescore", triage.MODEL, e.usage, topic_id=topic.id)
             log.warning("%s: batch at %d failed: %s", topic.slug, start, e)
             stats["batches_failed"] += 1
             continue
@@ -59,6 +60,7 @@ def rescore_topic(conn: sqlite3.Connection, client, topic: Topic) -> dict:
             stats["batches_failed"] += 1
             continue
 
+        llm.record_usage(conn, "rescore", triage.MODEL, usage, topic_id=topic.id)
         stats["input_tokens"] += usage.input_tokens + (usage.cache_read_input_tokens or 0) + (usage.cache_creation_input_tokens or 0)
         stats["output_tokens"] += usage.output_tokens
 
