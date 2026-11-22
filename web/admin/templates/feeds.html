@@ -1,20 +1,36 @@
 {% extends "base.html" %}
 {% block title %}Feeds{% endblock %}
+{% macro sort_th(key, label, num=True) -%}
+<th {% if num %}class="num"{% endif %}><a href="/feeds?days={{ days }}&sort={{ key }}"
+  {% if sort == key %}aria-sort="{{ 'ascending' if key == 'name' else 'descending' }}" class="sorted"{% endif %}>{{ label }}{% if sort == key %} ↓{% endif %}</a></th>
+{%- endmacro %}
 {% block content %}
 <header class="page-head"><div><h1>Feeds</h1>
-<p class="lead">From <code>config/feeds.md</code> and the topics' <code>feeds.md</code>. Edit them there; the next collection syncs them.</p></div></header>
+<p class="lead">From <code>config/feeds.md</code> and the topics' <code>feeds.md</code>. Edit them there; the next collection syncs them.
+  What became of each feed's articles fetched in the period: selected by at least one topic (first look or by hand),
+  full text downloaded, and in a sent edition. Yield = in an edition ÷ fetched.</p></div></header>
+<nav class="tabs" aria-label="Period">
+  {% for d, label in periods.items() %}<a href="/feeds?days={{ d }}&sort={{ sort }}" {% if days == d %}class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
 <div class="table-wrap"><table>
-  <tr><th>Feed</th><th>Topic</th><th class="num">Last 7 days</th><th class="num">Chosen</th><th class="num">Total</th><th>Last fetched</th><th>Error</th></tr>
+  <tr>{{ sort_th("name", "Feed", num=False) }}<th>Topic</th>{{ sort_th("fetched", "Fetched") }}{{ sort_th("selected", "Selected") }}
+    {{ sort_th("extracted", "Extracted") }}{{ sort_th("in_edition", "In edition") }}{{ sort_th("yield", "Yield") }}
+    {{ sort_th("fail_rate", "Health", num=False) }}</tr>
   {% for f in feeds %}
   <tr {% if not f.active %}class="muted"{% endif %}>
     <td><a class="row-title" href="/articles?source={{ f.id }}&days=all">{{ f.name }}</a>{% if not f.active %} <span class="badge">inactive</span>{% endif %}
       <div class="meta" style="word-break:break-all">{{ f.url }}</div></td>
     <td class="small">{{ f.topic or "shared" }}</td>
-    <td class="num">{{ f.week }}</td>
-    <td class="num">{{ f.chosen }}</td>
-    <td class="num">{{ f.total }}</td>
-    <td class="date">{{ f.last_fetched_at | local_time }}</td>
-    <td class="small error-text">{{ f.last_error or "" }}</td>
+    <td class="num">{{ f.fetched }}</td>
+    <td class="num">{{ f.selected }}</td>
+    <td class="num">{{ f.extracted }}</td>
+    <td class="num {% if f.active and f.selected and not f.in_edition %}error-text{% endif %}">{{ f.in_edition }}</td>
+    <td class="num">{% if f.yield is none %}–{% else %}{{ "%.1f" | format(f.yield * 100) }}%{% endif %}</td>
+    <td class="small">
+      {% if f.last_error %}<span class="badge bad" title="{{ f.last_error }}">fetch error</span>
+      {% elif f.fail_warn %}<span class="badge warn" title="{{ f.failed }} of {{ f.extracted + f.failed }} downloads failed">{{ "%.0f" | format(f.fail_rate * 100) }}% failed</span>
+      {% else %}<span class="date">{{ f.last_fetched_at | local_time }}</span>{% endif %}
+    </td>
   </tr>
   {% endfor %}
 </table></div>

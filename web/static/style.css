@@ -310,6 +310,10 @@ th {
 tbody tr, table tr { transition: background-color .12s; }
 tr:hover > td { background: var(--surface-hover); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+/* Sortable columns: the header is a link; the sorted one is darker. */
+th a { color: inherit; }
+th a:hover { color: var(--ink); text-decoration: none; }
+th a.sorted { color: var(--ink); }
 /* Narrow checkbox columns: the header wraps, the box is centred. */
 th.check { white-space: normal; text-align: center; min-width: 6.5rem; max-width: 9rem; line-height: 1.35; vertical-align: bottom; }
 td.check { text-align: center; vertical-align: middle; }

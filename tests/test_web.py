@@ -491,3 +491,42 @@ def test_office_numbers_count_the_last_week(db):
     numbers = office_numbers(db)
     assert set(numbers) == {"fetched", "selected", "summarized", "per_topic", "sources", "topics"}
     assert numbers["fetched"] >= numbers["selected"] >= 0
+
+
+# --- feeds funnel ------------------------------------------------------------------
+
+def funnel_data(db):
+    """Source 1: the fixture's 4 articles (3 extracted), article 1 in a sent edition, article 4 in a draft,
+    and an old article 5. Source 2: 5 failed downloads and 1 extracted."""
+    sent = add_digest(db, topic_id=1, status="sent")
+    draft = add_digest(db, topic_id=2)
+    db.executemany("INSERT INTO digest_articles (digest_id, article_id, position) VALUES (?, ?, 1)",
+                   [(sent, 1), (draft, 4)])
+    add_article(db, 5, status="rejected")
+    db.execute("UPDATE articles SET fetched_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-100 days') WHERE id = 5")
+    db.execute("INSERT INTO sources (id, name, url) VALUES (2, 'Paywalled feed', 'https://paywall.example/feed')")
+    for i in range(10, 16):
+        add_article(db, i, status="failed" if i < 15 else "extracted")
+    db.execute("UPDATE articles SET source_id = 2 WHERE id >= 10")
+    db.commit()
+
+
+def test_feed_funnel_counts_what_became_of_each_feeds_articles(db):
+    funnel_data(db)
+    feeds = {f["id"]: f for f in admin_module.feed_funnel(db, admin_module.iso_days_ago(28))}
+    one, two = feeds[1], feeds[2]
+    assert (one["fetched"], one["selected"], one["extracted"], one["failed"], one["in_edition"]) == (4, 3, 3, 0, 1)
+    assert one["yield"] == 0.25 and not one["fail_warn"]  # the draft's article doesn't count
+    assert two["fail_rate"] == 5 / 6 and two["fail_warn"] and two["in_edition"] == 0
+    all_time = {f["id"]: f for f in admin_module.feed_funnel(db, None)}
+    assert all_time[1]["fetched"] == 5  # the old article is only in "All"
+
+
+def test_feeds_page_has_periods_and_sorts(admin, db):
+    funnel_data(db)
+    html = admin.get("/feeds?days=28&sort=fail_rate").text
+    assert html.index("Paywalled feed") < html.index("Test feed")  # worst health first
+    assert "83% failed" in html and 'aria-current="page">4 weeks' in html
+    html = admin.get("/feeds?sort=in_edition").text
+    assert html.index("Test feed") < html.index("Paywalled feed")
+    assert admin.get("/feeds?days=7&sort=nonsense").status_code == 200  # unknown values fall back

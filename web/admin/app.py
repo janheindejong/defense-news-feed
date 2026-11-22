@@ -335,22 +335,65 @@ def topic_detail(request: Request, slug: str, conn: sqlite3.Connection = Depends
     )
 
 
-@app.get("/feeds", response_class=HTMLResponse)
-def feeds(request: Request, conn: sqlite3.Connection = Depends(get_db)):
-    week = iso_days_ago(7)
+# The Feeds page's periods (days; 0 = all time) and the columns it sorts on.
+FEED_PERIODS = {28: "4 weeks", 84: "12 weeks", 0: "All"}
+FEED_SORTS = ("fetched", "selected", "extracted", "in_edition", "yield", "fail_rate", "name")
+# A feed whose downloads fail this often (over at least FAIL_MIN_TRIED tries) is flagged.
+FAIL_WARN = 0.15
+FAIL_MIN_TRIED = 5
+
+
+def feed_funnel(conn: sqlite3.Connection, since: str | None) -> list[dict]:
+    """Per RSS feed, what became of the articles fetched since `since` (None = all time).
+
+    fetched → selected (by at least one topic, at the first look or by hand) →
+    extracted (full text downloaded; failed = it wasn't) → in an edition (a sent one).
+    yield = in an edition / fetched; fail_rate = failed / (extracted + failed).
+    """
     rows = conn.execute(
         """
-        SELECT s.*, tp.slug AS topic,
-               (SELECT count(*) FROM articles a WHERE a.source_id = s.id) AS total,
-               (SELECT count(*) FROM articles a WHERE a.source_id = s.id AND a.fetched_at >= ?) AS week,
-               (SELECT count(*) FROM articles a WHERE a.source_id = s.id
-                  AND a.status IN ('selected', 'extracted', 'failed')) AS chosen
-        FROM sources s LEFT JOIN topics tp ON tp.id = s.topic_id
-        ORDER BY s.active DESC, s.name COLLATE NOCASE
+        SELECT s.id, s.name, s.url, s.active, s.last_fetched_at, s.last_error, tp.slug AS topic,
+               count(a.id) AS fetched,
+               count(CASE WHEN a.status IN ('selected', 'extracted', 'failed') THEN 1 END) AS selected,
+               count(CASE WHEN a.status = 'extracted' THEN 1 END) AS extracted,
+               count(CASE WHEN a.status = 'failed' THEN 1 END) AS failed,
+               count(CASE WHEN EXISTS (
+                   SELECT 1 FROM digest_articles da JOIN digests d ON d.id = da.digest_id
+                   WHERE da.article_id = a.id
+                     AND (d.status = 'sent'
+                          OR EXISTS (SELECT 1 FROM sends x WHERE x.digest_id = d.id AND x.status = 'sent'))
+               ) THEN 1 END) AS in_edition
+        FROM sources s
+        LEFT JOIN topics tp ON tp.id = s.topic_id
+        LEFT JOIN articles a ON a.source_id = s.id AND (:since IS NULL OR a.fetched_at >= :since)
+        GROUP BY s.id
         """,
-        (week,),
+        {"since": since},
     ).fetchall()
-    return page(request, "feeds.html", "/feeds", feeds=rows)
+    feeds = []
+    for row in rows:
+        feed = dict(row)
+        tried = feed["extracted"] + feed["failed"]
+        feed["yield"] = feed["in_edition"] / feed["fetched"] if feed["fetched"] else None
+        feed["fail_rate"] = feed["failed"] / tried if tried else None
+        feed["fail_warn"] = tried >= FAIL_MIN_TRIED and feed["fail_rate"] >= FAIL_WARN
+        feeds.append(feed)
+    return feeds
+
+
+def sort_feeds(feeds: list[dict], sort: str) -> list[dict]:
+    """Active feeds first; then by name (A–Z) or by the chosen number (highest first, unknown last)."""
+    if sort == "name":
+        return sorted(feeds, key=lambda f: (not f["active"], f["name"].casefold()))
+    return sorted(feeds, key=lambda f: (not f["active"], f[sort] is None, -(f[sort] or 0), f["name"].casefold()))
+
+
+@app.get("/feeds", response_class=HTMLResponse)
+def feeds(request: Request, days: int = 28, sort: str = "in_edition", conn: sqlite3.Connection = Depends(get_db)):
+    days = days if days in FEED_PERIODS else 28
+    sort = sort if sort in FEED_SORTS else "in_edition"
+    rows = sort_feeds(feed_funnel(conn, iso_days_ago(days) if days else None), sort)
+    return page(request, "feeds.html", "/feeds", feeds=rows, days=days, sort=sort, periods=FEED_PERIODS)
 
 
 # --- digests --------------------------------------------------------------------------
