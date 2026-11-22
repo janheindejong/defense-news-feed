@@ -669,3 +669,14 @@ def test_articles_sort_over_all_pages(admin, reader, db, monkeypatch):
     assert "sort=likes" in html.split('class="pager"')[1]              # the next page keeps the order
     assert 'aria-sort="descending"' in html and "<th data-nosort>Topics (score)</th>" in html
     assert ids("/articles?days=all&sort=nonsense") == [1, 2]
+
+
+def test_a_partly_sent_edition_is_an_edition(reader, db):
+    """One subscriber got it (another send failed): readers see it and can like it."""
+    add_recipient(db, 1, 1)
+    edition = edition_with_likes(db, status="draft")
+    db.execute("INSERT INTO sends (digest_id, recipient_id, status) VALUES (?, 1, 'sent')", (edition,))
+    db.commit()
+    assert reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").status_code == 200
+    response = reader.post("/leuk", data={"editie": edition, "artikel": 4, "waarde": "op"}, headers=HTMX)
+    assert response.status_code == 200

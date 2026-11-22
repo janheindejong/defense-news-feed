@@ -4,6 +4,13 @@
 <span class="badge score {% if score >= 8 %}ok{% elif score >= 6 %}info{% else %}{% endif %}">{{ score }}</span>
 {%- endmacro %}
 
+{# A digest's state: sent (to every subscriber), partly sent (some have it: readers see it), or draft. #}
+{% macro digest_status(d) -%}
+{% if d.status == 'sent' %}<span class="badge ok">sent</span>
+{%- elif d.sent_at %}<span class="badge warn">partly sent</span>
+{%- else %}<span class="badge warn">draft</span>{% endif %}
+{%- endmacro %}
+
 {# A topic name with its score in a box; `extra` adds e.g. "include" or "dup" after the name. #}
 {% macro score_chip(name, score, reason='', wanted=false, extra='') -%}
 <span class="chip score-chip {% if wanted %}ok{% elif score >= 8 %}high{% elif score >= 6 %}mid{% endif %}" {% if reason %}title="{{ reason }}"{% endif %}>

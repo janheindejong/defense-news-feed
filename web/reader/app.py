@@ -74,7 +74,7 @@ def editions(conn: sqlite3.Connection, topic_id: int) -> list[dict]:
     rows = conn.execute(
         """
         SELECT id, created_at, period_start, period_end, subject, body_md, model_used, articles_read FROM digests
-        WHERE topic_id = ? AND status = 'sent' ORDER BY created_at DESC, id DESC
+        WHERE topic_id = ? AND sent_at IS NOT NULL ORDER BY created_at DESC, id DESC
         """,
         (topic_id,),
     ).fetchall()
@@ -380,7 +380,7 @@ def old_digest_list(topic: str = ""):
 @app.get("/digests/{digest_id}")
 def old_digest(digest_id: int, conn: sqlite3.Connection = Depends(get_db)):
     row = conn.execute(
-        "SELECT tp.slug FROM digests d JOIN topics tp ON tp.id = d.topic_id WHERE d.id = ? AND d.status = 'sent'",
+        "SELECT tp.slug FROM digests d JOIN topics tp ON tp.id = d.topic_id WHERE d.id = ? AND d.sent_at IS NOT NULL",
         (digest_id,),
     ).fetchone()
     if row is None:

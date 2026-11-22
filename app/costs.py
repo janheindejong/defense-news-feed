@@ -148,12 +148,11 @@ def sent_editions(conn: sqlite3.Connection, topic_id: int, prices: dict[str, Pri
     prices = load_prices() if prices is None else prices
     rows = conn.execute(
         """
-        SELECT d.id, d.created_at, d.period_end,
-               (SELECT min(sent_at) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS sent_at,
+        SELECT d.id, d.created_at, d.period_end, d.sent_at,
                (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS recipients
         FROM digests d
         WHERE d.topic_id = ?
-          AND (d.status = 'sent' OR EXISTS (SELECT 1 FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent'))
+          AND d.sent_at IS NOT NULL
         ORDER BY d.created_at, d.id
         """,
         (topic_id,),

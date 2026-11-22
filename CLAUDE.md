@@ -140,7 +140,7 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   UI. Its URLs and code keep "nieuwsfeed" (`/nieuwsfeeds/<slug>`), so links
   already sent around keep working. It
   opens `news.db` read-only (`db.connect(readonly=True)`) and must never show
-  `full_text`, rejected or excluded articles, or draft digests. Its only write
+  `full_text`, rejected or excluded articles, or unsent digests. Its only write
   route is `POST /leuk`: a reader's like (thumbs up; there is no thumbs down)
   on an article in a sent edition (`app/likes.py`), shown with the number of
   likes, stored in the separate `data/telemetry.db` so `news.db`
@@ -253,6 +253,13 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   `--to <the user's own address>`, and only when asked. `weekly` without these
   flags emails everyone; never run it.
 - **Don't read or print `.env`** (Anthropic API key, Gmail app password).
+- **An edition is sent once anyone received it: test `digests.sent_at IS NOT
+  NULL`**, never `status = 'sent'` or the `sends` table. A trigger on `sends`
+  (`db/010_digests_sent_at.sql`) sets `sent_at` at the first successful send.
+  The reader, likes, clicks, costs, the admin and "already covered" all use it.
+  `digests.status` is the mailer's own bookkeeping: `sent` once every
+  subscriber has it; a partly sent edition is a `draft` with a `sent_at` (the
+  admin shows it as "partly sent").
 - **Schema changes only through a new `db/NNN_*.sql` file** that ends with
   `PRAGMA user_version = NNN`, plus bumping `SCHEMA_VERSION` in `app/db.py`.
   `telemetry.db` (likes, views and clicks) has its own files in `db/telemetry/`

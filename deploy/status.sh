@@ -21,7 +21,7 @@ echo
 
 echo "== Last 5 digests"
 sqlite3 -header -column data/news.db "
-    SELECT d.id, t.slug AS topic, d.status, d.created_at, count(s.id) AS sent_to,
+    SELECT d.id, t.slug AS topic, d.status, d.created_at, d.sent_at, count(s.id) AS sent_to,
            substr(d.subject, 1, 60) AS subject
     FROM digests d JOIN topics t ON t.id = d.topic_id
     LEFT JOIN sends s ON s.digest_id = d.id AND s.status = 'sent'

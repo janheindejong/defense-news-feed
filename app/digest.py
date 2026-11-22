@@ -205,16 +205,13 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
 def already_sent_this_week(conn: sqlite3.Connection, topic_id: int, now: datetime) -> bool:
     """True if this week's digest of the topic went out. An unsent one is deleted, to be regenerated."""
     recent = conn.execute(
-        "SELECT id, status FROM digests WHERE topic_id = ? AND created_at >= ? ORDER BY id DESC LIMIT 1",
+        "SELECT id, sent_at FROM digests WHERE topic_id = ? AND created_at >= ? ORDER BY id DESC LIMIT 1",
         (topic_id, to_iso(now - timedelta(days=SAME_WEEK_DAYS))),
     ).fetchone()
     if recent is None:
         return False
 
-    sent = recent["status"] == "sent" or conn.execute(
-        "SELECT 1 FROM sends WHERE digest_id = ? AND status = 'sent'", (recent["id"],)
-    ).fetchone()
-    if sent:
+    if recent["sent_at"]:
         return True
 
     log.info("replacing unsent digest #%d", recent["id"])
@@ -275,7 +272,7 @@ def previous_articles(conn: sqlite3.Connection, topic_id: int, now: datetime | N
         JOIN sources s ON s.id = a.source_id
         WHERE (d.topic_id = ? OR d.topic_id IN (SELECT id FROM topics WHERE active = 0))
           AND d.created_at >= ?
-          AND (d.status = 'sent' OR EXISTS (SELECT 1 FROM sends x WHERE x.digest_id = d.id AND x.status = 'sent'))
+          AND d.sent_at IS NOT NULL
         ORDER BY d.created_at DESC, d.id DESC, da.position
         """,
         (topic_id, to_iso(now - timedelta(days=days))),

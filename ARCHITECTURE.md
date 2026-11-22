@@ -137,7 +137,9 @@ automatically, so:
   every link must point to an article in the database, which catches
   invented links; top stories may only link articles whose full text was read;
 - the `sends` table makes sure a re-run never emails anyone twice, and a week
-  already sent is never rewritten;
+  already sent is never rewritten. An edition counts as sent once anyone
+  received it (`digests.sent_at`), the same for readers, likes, costs and the
+  editor's "already covered" list;
 - a failed run emails the admin, not the list; test sends go to one address;
 - every digest is stored, so it can be reviewed afterwards.
 
@@ -170,6 +172,6 @@ these: cost per edition, per subscriber per week, per view and per click.
 API; the AI runs at Anthropic. systemd timers with `Persistent=true` catch up
 runs missed while the Pi was off. The reader site is public, through a
 forwarded router port, because its readers are at work; it has no login and
-never shows full texts, drafts or rejected articles. The admin site stays on the home
+never shows full texts, unsent drafts or rejected articles. The admin site stays on the home
 network: it has a password over plain HTTP. For admin access from outside,
 use Tailscale rather than opening another port.

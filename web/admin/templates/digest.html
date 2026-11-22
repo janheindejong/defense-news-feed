@@ -1,10 +1,11 @@
 {% extends "base.html" %}
+{% from "macros.html" import digest_status %}
 {% block title %}Digest #{{ d.id }}{% endblock %}
 {% block content %}
 <a class="backlink" href="/topics/{{ d.slug }}">{{ d.topic }}</a>
 <h1>{{ d.subject }}</h1>
 <p class="meta">#{{ d.id }} · {{ d.topic }} · created {{ d.created_at | local_time }} · period {{ d.period_start | date_en }} – {{ d.period_end | date_en }}
-  · {{ d.model_used or "no model (quiet week)" }} · <span class="badge {{ 'ok' if d.status == 'sent' else 'warn' }}">{{ d.status }}</span></p>
+  · {{ d.model_used or "no model (quiet week)" }} · {{ digest_status(d) }}</p>
 
 <iframe class="email" src="/digests/{{ d.id }}/email" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Email as sent"></iframe>
 

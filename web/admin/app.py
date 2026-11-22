@@ -165,7 +165,7 @@ def status_page(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     for t in common.topics(conn):
         last = conn.execute(
             """
-            SELECT d.id, d.status, d.created_at, d.subject,
+            SELECT d.id, d.status, d.sent_at, d.created_at, d.subject,
                    (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS sent,
                    (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'failed') AS failed
             FROM digests d WHERE d.topic_id = ? ORDER BY d.id DESC LIMIT 1
@@ -358,8 +358,7 @@ def feed_funnel(conn: sqlite3.Connection, since: str | None) -> list[dict]:
                count(CASE WHEN EXISTS (
                    SELECT 1 FROM digest_articles da JOIN digests d ON d.id = da.digest_id
                    WHERE da.article_id = a.id
-                     AND (d.status = 'sent'
-                          OR EXISTS (SELECT 1 FROM sends x WHERE x.digest_id = d.id AND x.status = 'sent'))
+                     AND d.sent_at IS NOT NULL
                ) THEN 1 END) AS in_edition
         FROM sources s
         LEFT JOIN topics tp ON tp.id = s.topic_id
@@ -504,7 +503,7 @@ def editions_sent(conn: sqlite3.Connection, since: str | None) -> dict[int, int]
         """
         SELECT topic_id, count(*) AS n FROM digests d
         WHERE (:since IS NULL OR d.created_at >= :since)
-          AND (d.status = 'sent' OR EXISTS (SELECT 1 FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent'))
+          AND d.sent_at IS NOT NULL
         GROUP BY topic_id
         """,
         {"since": since},
@@ -558,7 +557,7 @@ def topic_digests(conn: sqlite3.Connection, topic_id: int) -> list[sqlite3.Row]:
     """A topic's digests, newest first, with their number of articles and of sends."""
     return conn.execute(
         """
-        SELECT d.id, d.created_at, d.period_end, d.status, d.subject, d.model_used,
+        SELECT d.id, d.created_at, d.period_end, d.status, d.sent_at, d.subject, d.model_used,
                (SELECT count(*) FROM digest_articles da WHERE da.digest_id = d.id) AS articles,
                (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS sent,
                (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'failed') AS failed

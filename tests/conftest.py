@@ -73,10 +73,12 @@ def add_recipient(conn, recipient_id, *topic_ids, active=True):
 
 
 def add_digest(conn, topic_id=1, status="draft"):
+    """A digest; status "sent" also sets sent_at, as sending it to everyone would."""
     digest_id = conn.execute(
-        "INSERT INTO digests (topic_id, period_start, period_end, subject, body_md, body_html, status) "
-        "VALUES (?, '2026-10-26T00:00:00Z', '2026-11-01T00:00:00Z', 's', '# Kop\n\nTekst', '<p>h</p>', ?)",
-        (topic_id, status),
+        "INSERT INTO digests (topic_id, period_start, period_end, subject, body_md, body_html, status, sent_at) "
+        "VALUES (?, '2026-10-26T00:00:00Z', '2026-11-01T00:00:00Z', 's', '# Kop\n\nTekst', '<p>h</p>', ?, "
+        "CASE WHEN ? = 'sent' THEN strftime('%Y-%m-%dT%H:%M:%SZ', 'now') END)",
+        (topic_id, status, status),
     ).lastrowid
     conn.commit()
     return digest_id

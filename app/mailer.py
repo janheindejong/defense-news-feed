@@ -83,7 +83,8 @@ def run(conn: sqlite3.Connection, topic: str | None = None, to: str | None = Non
 def send_topic(conn: sqlite3.Connection, topic: Topic, to: str | None, dry_run: bool) -> dict:
     digest = conn.execute(
         """
-        SELECT id, subject, body_md, body_html, period_start, period_end, articles_read, model_used FROM digests
+        SELECT id, subject, body_md, body_html, period_start, period_end, articles_read, model_used, sent_at
+        FROM digests
         WHERE topic_id = ? AND status = 'draft' ORDER BY id DESC LIMIT 1
         """,
         (topic.id,),
@@ -184,8 +185,7 @@ def refresh_html(conn: sqlite3.Connection, digest: sqlite3.Row, topic: Topic) ->
     gets the same email. The new HTML is saved, so the admin preview matches.
     """
     digest = dict(digest)
-    if conn.execute("SELECT 1 FROM sends WHERE digest_id = ? AND status = 'sent' LIMIT 1",
-                    (digest["id"],)).fetchone():
+    if digest["sent_at"]:
         return digest
     from app.digest import format_period  # app.digest imports this module
 

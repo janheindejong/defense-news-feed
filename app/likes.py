@@ -62,7 +62,7 @@ def edition_article(conn: sqlite3.Connection, digest_id: int, article_id: int) -
     row = conn.execute(
         """
         SELECT d.topic_id FROM digests d JOIN digest_articles da ON da.digest_id = d.id
-        WHERE d.id = ? AND da.article_id = ? AND d.status = 'sent'
+        WHERE d.id = ? AND da.article_id = ? AND d.sent_at IS NOT NULL
         """,
         (digest_id, article_id),
     ).fetchone()

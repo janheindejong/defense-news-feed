@@ -62,8 +62,7 @@ def link_target(conn: sqlite3.Connection, digest_id: int, article_id: int) -> sq
     return conn.execute(
         """
         SELECT COALESCE(a.final_url, a.url) AS url, d.topic_id, da.position,
-               (d.status = 'sent'
-                OR EXISTS (SELECT 1 FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent')) AS sent
+               d.sent_at IS NOT NULL AS sent
         FROM digest_articles da
         JOIN digests d ON d.id = da.digest_id
         JOIN articles a ON a.id = da.article_id

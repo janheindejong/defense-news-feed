@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = ROOT / "data" / "news.db"
 
 # Bump together with a new db/NNN_*.sql file that sets PRAGMA user_version.
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 # Bump together with a new db/telemetry/NNN_*.sql file.
 TELEMETRY_SCHEMA_VERSION = 3
 
