@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DB_PATH = ROOT / "data" / "news.db"
 
 # Bump together with a new db/NNN_*.sql file that sets PRAGMA user_version.
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 # Bump together with a new db/votes/NNN_*.sql file.
 VOTES_SCHEMA_VERSION = 1
 

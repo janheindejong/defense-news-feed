@@ -1,11 +1,11 @@
 """Pipeline entry point.
 
-    python run_pipeline.py daily              # fetch → triage → extract → summarize
-    python run_pipeline.py weekly             # summarize → digest → email
+    python run_pipeline.py daily              # fetch → triage → extract → summarize → rescore
+    python run_pipeline.py weekly             # summarize → rescore → digest → email
     python run_pipeline.py --stage fetch      # a single stage
 
 Options:
-    --topic SLUG    only this topic (triage, digest, email); default: all active topics
+    --topic SLUG    only this topic (triage, rescore, digest, email); default: all active topics
                     in config/topics.md
 
 Email options (weekly job or --stage email):
@@ -22,13 +22,13 @@ import sys
 
 from dotenv import load_dotenv
 
-from app import db, digest, extract, fetch, mailer, summarize, triage
+from app import db, digest, extract, fetch, mailer, rescore, summarize, triage
 
-STAGE_NAMES = ["fetch", "triage", "extract", "summarize", "digest", "email"]
+STAGE_NAMES = ["fetch", "triage", "extract", "summarize", "rescore", "digest", "email"]
 
 JOBS = {
-    "daily": ["fetch", "triage", "extract", "summarize"],
-    "weekly": ["summarize", "digest", "email"],
+    "daily": ["fetch", "triage", "extract", "summarize", "rescore"],
+    "weekly": ["summarize", "rescore", "digest", "email"],
 }
 
 log = logging.getLogger("pipeline")
@@ -55,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         "triage": functools.partial(triage.run, topic=args.topic),
         "extract": extract.run,
         "summarize": summarize.run,
+        "rescore": functools.partial(rescore.run, topic=args.topic),
         "digest": functools.partial(digest.run, topic=args.topic),
         "email": functools.partial(mailer.run, topic=args.topic, to=args.to, dry_run=args.dry_run),
     }

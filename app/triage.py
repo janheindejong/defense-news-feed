@@ -143,12 +143,17 @@ def recently_selected(conn: sqlite3.Connection, topic_id: int) -> list[sqlite3.R
 
 
 def score_batch(client, system, result_model, batch, recent):
+    return ask(client, system, result_model, format_request(batch, recent))
+
+
+def ask(client, system: str, result_model: type[BaseModel], request: str):
+    """One scoring call (also used by the rescore stage): the parsed entries and the usage."""
     response = client.messages.parse(
         model=MODEL,
         max_tokens=8000,
         output_config={"effort": "low"},
         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}],
-        messages=[{"role": "user", "content": format_request(batch, recent)}],
+        messages=[{"role": "user", "content": request}],
         output_format=result_model,
     )
 

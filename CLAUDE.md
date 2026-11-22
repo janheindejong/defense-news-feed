@@ -16,11 +16,21 @@ Pipeline (`app/pipeline.py`), state lives in SQLite `data/news.db`:
 | triage | `app/triage.py` | Per topic, Haiku scores title + snippet in batches → `article_topics` (score, reason, tags, duplicate, `selected` / `rejected`); then sets the shared `articles.status` |
 | extract | `app/extract.py`, `app/gnews.py` | Resolves Google News links, downloads text with trafilatura → `extracted` / `failed` |
 | summarize | `app/summarize.py` | Haiku 4–6 sentence factual summary per article (input for the digest plan; also shown in the front-ends) |
+| rescore | `app/rescore.py` | Per topic, Haiku scores every summarized article again from its summary (all of them, whatever the first score) → overwrites score, reason, tags and status in `article_topics`; the first look stays in `triage_score` / `triage_reason` / `triage_tags`; once per pair (`rescored_at`) |
 | digest | `app/digest.py` | Per topic, two Sonnet calls: a plan from the summaries of all selected articles (stories, themes, which full texts to read), then the edition from that plan and those full texts; validated, stored in `digests` |
 | email | `app/mailer.py` | Per topic, sends the latest draft digest to its `subscriptions` via SMTP, logs `sends` |
 
-Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi);
-`weekly` = summarize → digest → email (Monday 07:00).
+Jobs: `daily` = fetch → triage → extract → summarize → rescore (every 6 h on
+the Pi); `weekly` = summarize → rescore → digest → email (Monday 07:00).
+
+**The user talks about the pipeline as an office** (see "The pipeline as an
+office" in `ARCHITECTURE.md`); use the same words back. The **secretary** is
+plain code, no AI (fetch, extract, link checks in `digest.validate`, email). The
+**intern** is Haiku (triage per topic = the first look, the per-article
+summaries, rescore per topic = the second look). The **editor** is Sonnet, one
+per topic (the digest's plan and write calls). So "the editor's desk" is what a
+digest call gets in its request, and "filing" something means storing it in
+the database. Keep that section up to date when a stage changes.
 
 ## Commands
 
@@ -30,7 +40,7 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
 .venv/bin/python run_pipeline.py daily
 .venv/bin/python run_pipeline.py weekly --dry-run      # writes data/digests/digest-N.html, sends nothing
 .venv/bin/python run_pipeline.py --stage email --to ADDRESS   # test send to one address only
-.venv/bin/python run_pipeline.py --stage triage --topic SLUG  # one topic (triage, digest, email)
+.venv/bin/python run_pipeline.py --stage triage --topic SLUG  # one topic (triage, rescore, digest, email)
 ```
 
 ## Topics
@@ -55,10 +65,13 @@ Jobs: `daily` = fetch → triage → extract → summarize (every 6 h on the Pi)
   `config/divisions/<division>/` (optional, even for a listed division: its readers,
   capabilities, focus) and **topic** `config/topics/<slug>/`.
   `{{context}}` = the `context.md` of each layer, general first (the topic's is
-  required). Triage, the digest plan, the digest and the triage tag list use
-  the most specific `triage.md` / `digest_plan.md` / `digest.md` / `tags.md`:
-  topic, else division, else `config/prompts/`. There is one generic triage,
-  plan and digest prompt; a
+  required). Triage, rescore, the digest plan, the digest, the scoring rules
+  and the tag list use the most specific `triage.md` / `rescore.md` /
+  `digest_plan.md` / `digest.md` / `scoring.md` / `tags.md`: topic, else
+  division, else `config/prompts/`. `scoring.md` (scale, rules, reason, tags)
+  is filled in at `{{scoring}}` in both `triage.md` and `rescore.md`, so the two
+  looks score alike; change the scale there. There is one generic triage,
+  rescore, plan and digest prompt; a
   division's or topic's specifics go in its `context.md` (focus and scoring
   rules) and `tags.md` (the AS&DS topics have `config/divisions/asds/tags.md`).
   `{{topic}}` is the topic's name, `{{tags}}` the tag list.
@@ -223,8 +236,8 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   there, after backing up `data/news.db`.
 - **Prompts, feeds and context are Markdown in `config/`**, not in code.
   `{{placeholders}}` are filled by `app/llm.render_prompt`; HTML comments are
-  stripped. The allowed tags are parsed from the rendered triage prompt (its
-  `{{tags}}` comes from the most specific `tags.md`).
+  stripped. The allowed tags are parsed from the rendered triage or rescore
+  prompt (`{{tags}}`, inside `{{scoring}}`, comes from the most specific `tags.md`).
 - **The email is laid out like the reader's edition page** by
   `mailer.email_body`: it recognises the digest structure (lead, top stories
   with a labelled line such as "Waarom mogelijk relevant", "Kort") and writes tables with inline styles, since
@@ -240,7 +253,7 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   checks the plan's ids and counts.
 - **Python 3.11 compatible** (the Pi runs Raspberry Pi OS Bookworm): no PEP 701
   f-strings (reusing the outer quote inside `{}`), no 3.12+ stdlib features.
-- **Models:** `claude-haiku-5-5` for triage and summaries, `claude-sonnet-5-5`
+- **Models:** `claude-haiku-5-5` for triage, summaries and rescore, `claude-sonnet-5-5`
   (with `fallbacks="default"`) for the digest. Read the claude-api skill before
   changing API code.
 - Commit only when asked. New dependencies go in `requirements.txt` and, with
@@ -266,4 +279,6 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   old source and creates a new one.
 - Tuning triage: reset scores on a copy of the database
   (`UPDATE articles SET status = 'new' WHERE status IN ('selected', 'rejected')`)
-  and re-run, rather than on the live data.
+  and re-run, rather than on the live data. To redo the second look on a copy,
+  first put the first look back:
+  `UPDATE article_topics SET score = triage_score, reason = triage_reason, tags = triage_tags, status = CASE WHEN triage_score >= 6 AND duplicate_of IS NULL THEN 'selected' ELSE 'rejected' END, triage_score = NULL, triage_reason = NULL, triage_tags = NULL, rescored_at = NULL WHERE rescored_at IS NOT NULL`.

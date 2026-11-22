@@ -330,7 +330,7 @@ def attach_verdicts(conn: sqlite3.Connection, rows: list[dict], public: bool) ->
     for v in conn.execute(
         f"""
         SELECT t.article_id, t.topic_id, tp.slug, tp.name, t.score, t.reason, t.tags, t.status,
-               t.override, t.duplicate_of
+               t.override, t.duplicate_of, t.triage_score, t.triage_reason, t.rescored_at
         FROM article_topics t JOIN topics tp ON tp.id = t.topic_id
         WHERE t.article_id IN ({",".join("?" * len(ids))}) {extra}
         ORDER BY tp.id

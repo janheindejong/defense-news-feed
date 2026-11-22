@@ -27,7 +27,8 @@ ACTIVE = [t for t in topics.load_topics() if t.active]
 @pytest.mark.parametrize("topic", ACTIVE, ids=lambda t: t.slug)
 @pytest.mark.parametrize(
     "name, values",
-    [("triage", {"today": "2 November 2026"}), ("digest", {"period": "26 okt – 1 nov 2026"})],
+    [("triage", {"today": "2 November 2026"}), ("rescore", {"today": "2 November 2026"}),
+     ("digest", {"period": "26 okt – 1 nov 2026"})],
 )
 def test_real_topic_prompts_render(topic, name, values):
     """Catches a placeholder added to a prompt file without updating the code."""
@@ -51,6 +52,16 @@ def test_prompts_know_the_topic_and_get_every_context_layer():
             assert "## This division" in prompt
 
 
+@pytest.mark.parametrize("topic", ACTIVE, ids=lambda t: t.slug)
+def test_first_and_second_look_share_the_scoring_rules_and_tags(topic):
+    scoring = topic.render("scoring")
+    first = topic.render("triage", today="2 November 2026")
+    second = topic.render("rescore", today="2 November 2026")
+    assert "# How to score" in scoring and scoring in first and scoring in second
+    assert triage.parse_tags(first) == triage.parse_tags(second)
+    assert "duplicate_of" in first and "duplicate_of" not in second
+
+
 def test_one_triage_prompt_with_the_division_tags():
     for topic in ACTIVE:
         assert topic.prompt_path("triage") == llm.PROMPTS_DIR / "triage.md"
@@ -70,9 +81,10 @@ def test_shared_prompts_render_for_a_dss_wide_topic():
     topic = topics.Topic("dss", "Defensie", "Defensie")  # no division, no topic files: shared prompts only
     assert topic.prompt_path("triage") == llm.PROMPTS_DIR / "triage.md"
     tags = llm.read_markdown(topic.prompt_path("tags"))
-    for name, values in [("triage", {"today": "2 November 2026"}), ("digest", {"period": "26 okt – 1 nov 2026"})]:
-        prompt = llm.render_file(topic.prompt_path(name), context=llm.read_markdown(topics.SHARED_CONTEXT),
-                                 topic=topic.name, tags=tags, **values)
+    assert tags in topic.render("scoring")
+    for name, values in [("triage", {"today": "2 November 2026"}), ("rescore", {"today": "2 November 2026"}),
+                         ("digest", {"period": "26 okt – 1 nov 2026"})]:
+        prompt = topic.render(name, **values)
         assert "{{" not in prompt and "<!--" not in prompt
-        if name == "triage":
+        if name != "digest":
             assert "cbrn" in triage.parse_tags(prompt)

@@ -10,9 +10,10 @@ Configuration has three layers, from general to specific:
 3. topic (config/topics/<slug>/): the topic's own focus.
 
 - context: the context.md of every layer, general first (the division's is optional).
-- triage and digest prompts, and the triage tag list (tags.md, filled in at
-  {{tags}}): the most specific <name>.md: the topic's own, else the division's,
-  else the shared config/prompts/<name>.md.
+- triage, rescore and digest prompts, the scoring rules that triage and
+  rescore share (scoring.md, filled in at {{scoring}}) and the tag list
+  (tags.md, filled in at {{tags}}): the most specific <name>.md: the topic's
+  own, else the division's, else the shared config/prompts/<name>.md.
 - feeds: config/feeds.md plus the feeds.md of each division and topic in use.
 """
 
@@ -29,7 +30,7 @@ TOPICS_DIR = llm.CONFIG_DIR / "topics"
 DIVISIONS_PATH = llm.CONFIG_DIR / "divisions.md"
 DIVISIONS_DIR = llm.CONFIG_DIR / "divisions"
 SHARED_CONTEXT = llm.CONFIG_DIR / "context.md"
-PROMPTS = ("triage", "digest", "tags")
+PROMPTS = ("triage", "rescore", "scoring", "digest", "tags")
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 
 
@@ -79,13 +80,16 @@ class Topic:
         return llm.PROMPTS_DIR / f"{name}.md"
 
     def render(self, name: str, /, **values: str) -> str:
-        """Fill in one of the topic's prompts (triage, digest).
+        """Fill in one of the topic's prompts (triage, rescore, digest).
 
-        {{context}}, {{topic}} (the topic's name) and {{tags}} (its tags.md) are filled in automatically.
+        {{context}}, {{topic}} (the topic's name), {{tags}} (its tags.md) and
+        {{scoring}} (its scoring.md, itself filled in) are filled in automatically.
         """
         tags = llm.read_markdown(self.prompt_path("tags"))
-        defaults = {"context": self.context(), "topic": self.name, "tags": tags}
-        return llm.render_file(self.prompt_path(name), **(defaults | values))
+        filled = {"context": self.context(), "topic": self.name, "tags": tags} | values
+        if name != "scoring":
+            filled.setdefault("scoring", llm.render_file(self.prompt_path("scoring"), **filled))
+        return llm.render_file(self.prompt_path(name), **filled)
 
 
 def load_divisions(path: Path | None = None) -> list[Division]:
