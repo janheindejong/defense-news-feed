@@ -34,6 +34,7 @@
     {% block header_end %}{% if logout %}<button class="logout-button" hx-post="/logout">Log out</button>{% endif %}{% endblock %}
   </div>
 </header>
+{% block after_header %}{% endblock %}
 <main>
 {% block content %}{% endblock %}
 </main>

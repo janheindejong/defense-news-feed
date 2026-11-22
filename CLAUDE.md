@@ -127,11 +127,14 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   started from the admin (`web/admin/jobs.py`) run `run_pipeline.py` under
   `flock` and log to `data/logs/`. Never add a job that emails the recipient
   list; the test send goes only to `ADMIN_EMAIL`.
-- On phones (<= 720px) the reader's menu and "Abonneren" move to a tab bar at
-  the bottom (`.tabbar` in `layout.html`), which `reader.js` hides while
-  scrolling down. Static files are linked with `?v=<mtime>`
-  (`asset_version` in `web/common.py`), so browsers fetch a changed file
-  instead of a cached old copy; keep that for new static links.
+- On phones (<= 720px) the reader's header is one slim row (logo, name, and
+  icon buttons for "Abonneren" and light/dark) that scrolls away; the menu
+  becomes tabs below it (`.phone-tabs` in `layout.html`), which stick to the
+  top and which `reader.js` hides while scrolling down. There is deliberately
+  nothing fixed at the bottom: Safari on iPhone has its address bar there.
+  Static files are linked with `?v=<mtime>` (`asset_version` in
+  `web/common.py`), so browsers fetch a changed file instead of a cached old
+  copy; keep that for new static links.
 - Both sites are light by default; the moon/sun button in the header switches to
   dark (`web/static/theme.js`, remembered per browser in localStorage, applied
   through `data-theme` on `<html>`). Dark colours are tokens under

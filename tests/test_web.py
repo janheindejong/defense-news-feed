@@ -183,13 +183,19 @@ def test_legacy_read_takes_the_first_twenty_selected_then_counts_texts():
     assert stats.legacy_read(rows, "2026-10-26T00:00:00Z") == 10
 
 
-def test_reader_has_a_tab_bar_for_phones(reader, db):
+def test_reader_menu_and_subscribe_button_are_at_the_top(reader, db):
     html = reader.get("/artikelen").text
-    tabbar = html.split('<nav class="tabbar"')[1].split("</nav>")[0]
-    assert 'href="/artikelen" class="active"' in tabbar and 'href="/nieuwsfeeds"' in tabbar
-    assert 'hx-get="/abonneren"' in tabbar
-    feed = reader.get("/nieuwsfeeds/space").text.split('<nav class="tabbar"')[1]
+    assert 'class="tabbar"' not in html  # nothing at the bottom: Safari on iPhone has its address bar there
+    tabs = html.split('<nav class="phone-tabs"')[1].split("</nav>")[0]  # the menu on phones
+    assert 'href="/artikelen" class="active"' in tabs and 'href="/nieuwsfeeds"' in tabs
+    header = html.split('<header class="topbar">')[1].split("</header>")[0]
+    assert 'hx-get="/abonneren"' in header and 'aria-label="Abonneren"' in header
+    feed = reader.get("/nieuwsfeeds/space").text.split('<header class="topbar">')[1].split("</header>")[0]
     assert 'href="/abonneren?nieuwsfeed=space"' in feed  # this newsletter is ticked in the pop-up
+
+
+def test_admin_has_no_phone_tabs(admin):
+    assert "phone-tabs" not in admin.get("/").text
 
 
 def test_number_nl():

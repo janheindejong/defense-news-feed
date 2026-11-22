@@ -1,19 +1,21 @@
 // Reader site only.
 // - The "Abonneren" pop-up: htmx loads the form into #subscribe-dialog;
 //   submitting it opens an email (mailto:) with the chosen newsletters.
-// - The tab bar on phones (.tabbar, see reader.css) slides away while scrolling
-//   down and comes back when scrolling up, near the top or at the very bottom.
+// - The menu tabs on phones (.phone-tabs, see reader.css) stick to the top once
+//   the header has scrolled away; they slide away while scrolling down and come
+//   back when scrolling up.
 (function () {
   "use strict";
 
-  var tabbar = document.querySelector(".tabbar");
-  if (tabbar) {
+  var tabs = document.querySelector(".phone-tabs");
+  var topbar = document.querySelector(".topbar");
+  if (tabs && topbar) {
     var lastY = window.scrollY;
     window.addEventListener("scroll", function () {
       var y = window.scrollY, delta = y - lastY;
-      var atBottom = window.innerHeight + y >= document.documentElement.scrollHeight - 4;
-      if (y < 60 || atBottom || delta < -6) tabbar.classList.remove("hidden");
-      else if (delta > 6) tabbar.classList.add("hidden");
+      var stuck = y > topbar.offsetHeight + tabs.offsetHeight;  // header gone and the tabs pinned
+      if (!stuck || delta < -6) tabs.classList.remove("hidden");
+      else if (delta > 6) tabs.classList.add("hidden");
       if (Math.abs(delta) > 6) lastY = y;  // ignore jitter, but follow real movement
     }, { passive: true });
   }
