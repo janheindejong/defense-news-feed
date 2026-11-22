@@ -14,7 +14,7 @@
 <h2 class="section-label">Sends</h2>
 {% if sends %}
 <div class="table-wrap"><table>
-  <tr><th>Recipient</th><th>Status</th><th>When</th><th>Error</th></tr>
+  <tr><th>Subscriber</th><th>Status</th><th>When</th><th>Error</th></tr>
   {% for s in sends %}
   <tr><td>{{ s.email }}</td><td><span class="badge {{ 'ok' if s.status == 'sent' else 'bad' }}">{{ s.status }}</span></td>
       <td class="date">{{ s.sent_at | local_time }}</td><td class="small">{{ s.error or "" }}</td></tr>

@@ -5,10 +5,7 @@
   {% if sort == key %}aria-sort="{{ 'ascending' if key == 'name' else 'descending' }}" class="sorted"{% endif %}>{{ label }}{% if sort == key %} ↓{% endif %}</a></th>
 {%- endmacro %}
 {% block content %}
-<header class="page-head"><div><h1>Feeds</h1>
-<p class="lead">From <code>config/feeds.md</code> and the topics' <code>feeds.md</code>. Edit them there; the next collection syncs them.
-  What became of each feed's articles fetched in the period: selected by at least one topic (first look or by hand),
-  full text downloaded, and in a sent edition. Yield = in an edition ÷ fetched.</p></div></header>
+<header class="page-head"><div><h1>Feeds</h1></div></header>
 <nav class="tabs" aria-label="Period">
   {% for d, label in periods.items() %}<a href="/feeds?days={{ d }}&sort={{ sort }}" {% if days == d %}class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>

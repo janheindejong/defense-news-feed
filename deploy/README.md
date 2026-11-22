@@ -95,7 +95,7 @@ sudo systemctl start defense-news-weekly.service   # send the digest now
 sudo systemctl disable --now defense-news-weekly.timer   # pause the weekly email
 ```
 
-Recipients and their topics are managed in the admin site (`web/admin`).
+Subscribers (table `recipients`) and their topics are managed on the admin site's Subscribers page (`web/admin`).
 Without it, with sqlite3 (topic ids: `SELECT id, slug FROM topics;`):
 
 ```bash

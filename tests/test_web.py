@@ -392,7 +392,7 @@ def test_admin_refuses_without_configured_password(admin, monkeypatch):
 
 
 @pytest.mark.parametrize("url", ["/", "/articles", "/articles/1", "/topics", "/topics/autonomous-systems",
-                                 "/feeds", "/digests", "/recipients"])
+                                 "/feeds", "/digests", "/subscribers"])
 def test_admin_pages_render(admin, url):
     assert admin.get(url).status_code == 200
 
@@ -420,25 +420,25 @@ def test_override_unknown_topic_is_404(admin):
     assert admin.post("/articles/1/override", data={"topic_id": 2, "value": "include"}, headers=HTMX).status_code == 404
 
 
-def test_add_recipient_with_topics(admin, db):
-    response = admin.post("/recipients", data={"email": "new@example.com", "name": "New", "topic": ["2"]}, headers=HTMX)
+def test_add_subscriber_with_topics(admin, db):
+    response = admin.post("/subscribers", data={"email": "new@example.com", "name": "New", "topic": ["2"]}, headers=HTMX)
     assert "Added new@example.com" in response.text
     row = db.execute("SELECT id FROM recipients WHERE email = 'new@example.com'").fetchone()
     assert [r[0] for r in db.execute("SELECT topic_id FROM subscriptions WHERE recipient_id = ?", (row[0],))] == [2]
 
-    again = admin.post("/recipients", data={"email": "NEW@example.com"}, headers=HTMX)
+    again = admin.post("/subscribers", data={"email": "NEW@example.com"}, headers=HTMX)
     assert "already on the list" in again.text
-    assert "Not a valid" in admin.post("/recipients", data={"email": "nope"}, headers=HTMX).text
+    assert "Not a valid" in admin.post("/subscribers", data={"email": "nope"}, headers=HTMX).text
 
 
 def test_toggle_subscription_and_active(admin, db):
     add_recipient(db, 5, 1)
-    admin.post("/recipients/5", data={"field": "topic-2", "value": "1"}, headers=HTMX)
-    admin.post("/recipients/5", data={"field": "topic-1", "value": "0"}, headers=HTMX)
-    admin.post("/recipients/5", data={"field": "active", "value": "0"}, headers=HTMX)
+    admin.post("/subscribers/5", data={"field": "topic-2", "value": "1"}, headers=HTMX)
+    admin.post("/subscribers/5", data={"field": "topic-1", "value": "0"}, headers=HTMX)
+    admin.post("/subscribers/5", data={"field": "active", "value": "0"}, headers=HTMX)
     assert [r[0] for r in db.execute("SELECT topic_id FROM subscriptions WHERE recipient_id = 5")] == [2]
     assert db.execute("SELECT active FROM recipients WHERE id = 5").fetchone()[0] == 0
-    assert admin.post("/recipients/5", data={"field": "topic-99", "value": "1"}, headers=HTMX).status_code == 200
+    assert admin.post("/subscribers/5", data={"field": "topic-99", "value": "1"}, headers=HTMX).status_code == 200
     assert db.execute("SELECT count(*) FROM subscriptions WHERE topic_id = 99").fetchone()[0] == 0
 
 
@@ -530,3 +530,9 @@ def test_feeds_page_has_periods_and_sorts(admin, db):
     html = admin.get("/feeds?sort=in_edition").text
     assert html.index("Test feed") < html.index("Paywalled feed")
     assert admin.get("/feeds?days=7&sort=nonsense").status_code == 200  # unknown values fall back
+
+
+def test_old_recipients_address_redirects_to_subscribers(admin):
+    response = admin.get("/recipients", follow_redirects=False)
+    assert response.status_code == 301 and response.headers["location"] == "/subscribers"
+    assert "<h1>Subscribers</h1>" in admin.get("/subscribers").text

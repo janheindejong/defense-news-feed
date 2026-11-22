@@ -1,5 +1,5 @@
 """Admin site: pipeline status, articles with triage overrides, topic prompts,
-feeds, digests, recipients and subscriptions, and buttons to start jobs.
+feeds, digests and subscribers (tables recipients and subscriptions), and buttons to start jobs.
 
 Run locally:
     .venv/bin/uvicorn web.admin.app:app --host 127.0.0.1 --port 8001
@@ -29,7 +29,7 @@ from urllib.parse import urlencode
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app import db, llm, triage, votes
@@ -44,9 +44,11 @@ HERE = Path(__file__).resolve().parent
 templates = common.templates(HERE)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 NAV = [("/", "Dashboard"), ("/articles", "Articles"), ("/topics", "Topics"), ("/feeds", "Feeds"),
-       ("/digests", "Digests"), ("/votes", "Votes"), ("/recipients", "Recipients")]
+       ("/digests", "Digests"), ("/votes", "Votes"), ("/subscribers", "Subscribers")]
 
 
+# Shown in the header and the browser tab (the reader is "AI Nieuws Analist").
+SITE_NAME = "AI Nieuws Analist - Admin"
 SESSION_COOKIE = "admin_session"
 SESSION_DAYS = 30
 PUBLIC_PATHS = ("/login",)
@@ -98,7 +100,7 @@ async def writes_need_htmx(request: Request, call_next):
 
 def page(request: Request, name: str, active: str, **context) -> HTMLResponse:
     return templates.TemplateResponse(request, name, {
-        "site_name": "Defense news", "site_tag": "admin", "nav": NAV, "active": active, "lang": "en",
+        "site_name": SITE_NAME, "site_tag": None, "nav": NAV, "active": active, "lang": "en",
         "logout": True, **context})
 
 
@@ -107,7 +109,7 @@ def page(request: Request, name: str, active: str, **context) -> HTMLResponse:
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request, next: str = "/"):
     return templates.TemplateResponse(request, "login.html", {
-        "site_name": "Defense news", "site_tag": "admin", "nav": [], "active": None, "lang": "en",
+        "site_name": SITE_NAME, "site_tag": None, "nav": [], "active": None, "lang": "en",
         "next": safe_next(next), "error": None})
 
 
@@ -472,9 +474,9 @@ def vote_overview(request: Request, topic: str = "", conn: sqlite3.Connection = 
         conn.execute("DETACH DATABASE v")
 
 
-# --- recipients -----------------------------------------------------------------------
+# --- subscribers (table recipients) -----------------------------------------------------------------------
 
-def recipients_context(conn) -> dict:
+def subscribers_context(conn) -> dict:
     topic_list = common.topics(conn)
     subscribed = {(r["recipient_id"], r["topic_id"]) for r in conn.execute("SELECT * FROM subscriptions")}
     rows = conn.execute(
@@ -483,16 +485,22 @@ def recipients_context(conn) -> dict:
         FROM recipients r ORDER BY r.active DESC, r.email
         """
     ).fetchall()
-    return {"recipients": rows, "topics": topic_list, "subscribed": subscribed}
+    return {"subscribers": rows, "topics": topic_list, "subscribed": subscribed}
 
 
-@app.get("/recipients", response_class=HTMLResponse)
-def recipients(request: Request, conn: sqlite3.Connection = Depends(get_db)):
-    return page(request, "recipients.html", "/recipients", **recipients_context(conn))
+@app.get("/subscribers", response_class=HTMLResponse)
+def subscribers(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    return page(request, "subscribers.html", "/subscribers", **subscribers_context(conn))
 
 
-@app.post("/recipients", response_class=HTMLResponse)
-async def add_recipient(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+@app.get("/recipients", include_in_schema=False)
+def old_recipients_page():
+    """The page's old address, for bookmarks."""
+    return RedirectResponse("/subscribers", status_code=301)
+
+
+@app.post("/subscribers", response_class=HTMLResponse)
+async def add_subscriber(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     form = await request.form()
     email = str(form.get("email") or "").strip()
     name = str(form.get("name") or "").strip() or None
@@ -514,11 +522,11 @@ async def add_recipient(request: Request, conn: sqlite3.Connection = Depends(get
         except sqlite3.IntegrityError:
             message, ok = f"{email} is already on the list.", False
 
-    return fragment(request, "_recipients.html", message=message, ok=ok, **recipients_context(conn))
+    return fragment(request, "_subscribers.html", message=message, ok=ok, **subscribers_context(conn))
 
 
-@app.post("/recipients/{recipient_id}", response_class=HTMLResponse)
-def update_recipient(request: Request, recipient_id: int, field: str = Form(...), value: str = Form(""),
+@app.post("/subscribers/{recipient_id}", response_class=HTMLResponse)
+def update_subscriber(request: Request, recipient_id: int, field: str = Form(...), value: str = Form(""),
                      conn: sqlite3.Connection = Depends(get_db)):
     with conn:
         if field == "active":
@@ -540,8 +548,8 @@ def update_recipient(request: Request, recipient_id: int, field: str = Form(...)
         else:
             raise HTTPException(400, "Unknown field")
     if not changed:
-        raise HTTPException(404, "No such recipient")
-    return fragment(request, "_recipients.html", message=None, ok=True, **recipients_context(conn))
+        raise HTTPException(404, "No such subscriber")
+    return fragment(request, "_subscribers.html", message=None, ok=True, **subscribers_context(conn))
 
 
 @app.get("/favicon.ico", include_in_schema=False)

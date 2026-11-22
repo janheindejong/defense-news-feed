@@ -1,9 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Votes{% endblock %}
 {% block content %}
-<header class="page-head"><div><h1>Votes</h1>
-<p class="lead">Readers' thumbs up / down on the articles in sent editions, on the reader site's edition pages
-  (anonymous: one vote per browser per article). Stored in <code>data/votes.db</code>.</p></div></header>
+<header class="page-head"><div><h1>Votes</h1></div></header>
 <nav class="tabs" aria-label="Topic">
   <a href="/votes" {% if not topic %}class="active" aria-current="page"{% endif %}>All</a>
   {% for t in topics %}<a href="/votes?topic={{ t.slug }}" {% if topic == t.slug %}class="active" aria-current="page"{% endif %}>{{ t.name }}</a>{% endfor %}
@@ -21,8 +19,6 @@
 </section>
 
 <h2>By tag</h2>
-<p class="small muted"><em>In editions</em>: how often an article with this tag was in a sent edition{% if not topic %} (all topics){% endif %}.
-  Tags are the triage tags of the topic the vote was cast in; an article with several tags counts for each.</p>
 <div class="table-wrap"><table>
   <tr><th>Tag</th><th class="num">In editions</th><th class="num">Voted articles</th><th class="num">Up</th><th class="num">Down</th><th class="num">Net</th></tr>
   {% for t in tags %}

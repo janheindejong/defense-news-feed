@@ -1,9 +1,9 @@
-<div id="recipients">
+<div id="subscribers">
   {% if message %}<div class="flash {{ 'ok' if ok else 'bad' }}">{{ message }}</div>{% endif %}
-  <form class="filters" hx-post="/recipients" hx-target="#recipients" hx-swap="outerHTML">
+  <form class="filters" hx-post="/subscribers" hx-target="#subscribers" hx-swap="outerHTML">
     <label class="grow">Email <input type="email" name="email" required placeholder="name@tno.nl"></label>
     <label class="grow">Name <input type="text" name="name"></label>
-    <button class="primary">Add recipient</button>
+    <button class="primary">Add subscriber</button>
     <div class="checks"><span class="eyebrow">Subscribe to</span>
     {% for t in topics %}
     <label class="check"><input type="checkbox" name="topic" value="{{ t.id }}" checked> {{ t.name }}</label>
@@ -12,24 +12,24 @@
 
   <div class="table-wrap"><table>
     <tr><th>Email</th><th>Name</th>{% for t in topics %}<th class="check">{{ t.name }}</th>{% endfor %}<th class="check">Active</th><th>Last sent</th></tr>
-    {% for r in recipients %}
+    {% for r in subscribers %}
     <tr {% if not r.active %}class="muted"{% endif %}>
       <td>{{ r.email }}</td>
       <td><input type="text" name="value" value="{{ r.name or '' }}" aria-label="Name of {{ r.email }}"
-                 hx-post="/recipients/{{ r.id }}" hx-vals='{"field": "name"}' hx-trigger="change" hx-target="#recipients" hx-swap="outerHTML"></td>
+                 hx-post="/subscribers/{{ r.id }}" hx-vals='{"field": "name"}' hx-trigger="change" hx-target="#subscribers" hx-swap="outerHTML"></td>
       {% for t in topics %}
       {% set on = (r.id, t.id) in subscribed %}
       <td class="check"><input type="checkbox" {% if on %}checked{% endif %} aria-label="{{ t.name }} for {{ r.email }}"
-                 hx-post="/recipients/{{ r.id }}" hx-vals='{"field": "topic-{{ t.id }}", "value": "{{ '0' if on else '1' }}"}'
-                 hx-target="#recipients" hx-swap="outerHTML"></td>
+                 hx-post="/subscribers/{{ r.id }}" hx-vals='{"field": "topic-{{ t.id }}", "value": "{{ '0' if on else '1' }}"}'
+                 hx-target="#subscribers" hx-swap="outerHTML"></td>
       {% endfor %}
       <td class="check"><input type="checkbox" {% if r.active %}checked{% endif %} aria-label="{{ r.email }} active"
-                 hx-post="/recipients/{{ r.id }}" hx-vals='{"field": "active", "value": "{{ '0' if r.active else '1' }}"}'
-                 hx-target="#recipients" hx-swap="outerHTML"></td>
+                 hx-post="/subscribers/{{ r.id }}" hx-vals='{"field": "active", "value": "{{ '0' if r.active else '1' }}"}'
+                 hx-target="#subscribers" hx-swap="outerHTML"></td>
       <td class="date">{{ r.last_sent | local_time }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="{{ 4 + topics | length }}" class="muted">No recipients yet.</td></tr>
+    <tr><td colspan="{{ 4 + topics | length }}" class="muted">No subscribers yet.</td></tr>
     {% endfor %}
   </table></div>
 </div>
