@@ -588,3 +588,176 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 @media (max-width: 720px) {
   .edition .prose .vote button { min-width: 2.4rem; height: 2.4rem; }  /* finger-sized */
 }
+
+/* Explanation page (/uitleg): how an edition is made, told as an office with
+   three staff. Each has one colour on the whole page: .sec (secretary, plain
+   code), .int (intern, Claude Haiku), .ed (editor, Claude Sonnet).
+   Every section has one shape: heading and intro in a narrow left column, the
+   content in the wide right one, so the page uses the full width while lines
+   of text stay short. One card style throughout; colour only in small things
+   (drawings, chips, dots). */
+:root {
+  --role-sec: #6b7587; --role-sec-ink: #444d5c; --role-sec-soft: #eef0f4;
+  --role-int: #13987d; --role-int-ink: #0b6b59; --role-int-soft: #e2f5f0;
+  --role-ed: #6a4fc8;  --role-ed-ink: #4f38a6;  --role-ed-soft: #efebfc;
+}
+:root[data-theme="dark"] {
+  --role-sec: #8f9aab; --role-sec-ink: #c2cad6; --role-sec-soft: rgba(163, 173, 189, .13);
+  --role-int: #3fc3a5; --role-int-ink: #7fe0c9; --role-int-soft: rgba(63, 195, 165, .13);
+  --role-ed: #9d87f5;  --role-ed-ink: #c4b7ff;  --role-ed-soft: rgba(157, 135, 245, .15);
+}
+.sec { --role: var(--role-sec); --role-ink: var(--role-sec-ink); --role-soft: var(--role-sec-soft); }
+.int { --role: var(--role-int); --role-ink: var(--role-int-ink); --role-soft: var(--role-int-soft); }
+.ed  { --role: var(--role-ed);  --role-ink: var(--role-ed-ink);  --role-soft: var(--role-ed-soft); }
+
+/* The section shape. */
+.ux-section {
+  display: grid;
+  grid-template-columns: minmax(0, 17rem) minmax(0, 1fr);
+  gap: 1.25rem 3.5rem;
+  align-items: start;
+  padding: 3rem 0;
+  border-top: 1px solid var(--line);
+}
+.ux-section > header h2 { margin: 0 0 .6rem; font-size: 1.35rem; letter-spacing: -.018em; }
+.ux-section > header p { margin: 0 0 .7rem; color: var(--muted); line-height: 1.6; }
+.ux-hero { padding-top: .5rem; border-top: 0; align-items: end; }
+.ux-hero h1 { margin: 0; font-size: 2.1rem; }
+.ux-hero .lead { margin: 0; max-width: 70ch; font-size: 1.12rem; line-height: 1.65; color: var(--prose-text); }
+.ux h3 { font-size: 1.02rem; margin: 0 0 .3rem; }
+.ux .card { margin: 0; }
+.ux-text { max-width: 70ch; color: var(--prose-text); line-height: 1.65; }
+.ux-text > :first-child { margin-top: 0; }
+.ux-text > :last-child { margin-bottom: 0; }
+.ux-text li { margin-bottom: .35rem; }
+
+/* The staff: three cards, each with a small drawing of the person at their desk. */
+.ux-staff { display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ux-figure { display: block; width: 100%; height: auto; margin: 0 0 1rem;
+  background: var(--role-soft); border-radius: var(--radius); padding: .75rem 1.5rem 0; }
+.ux-figure .fig-main { fill: var(--role); }
+.ux-figure .fig-desk { fill: var(--line-strong); }
+.ux-figure .fig-paper, .ux-figure .fig-paper rect { fill: var(--surface); stroke: var(--line-strong); stroke-width: 1; }
+.ux-figure .fig-stroke { fill: none; stroke: var(--line-strong); stroke-width: 1.2; stroke-linecap: round; }
+.ux-figure .fig-sticker { fill: var(--line-strong); }
+.ux-figure .fig-label { fill: #fff; font: 700 9px var(--font); text-anchor: middle; }
+.ux-figure .fig-label.dim { fill: var(--muted); }
+.ux-role, .ux-chip { font-size: .7rem; font-weight: 680; text-transform: uppercase; letter-spacing: .08em; color: var(--role-ink); }
+.ux-role { margin: 0 0 .25rem; }
+.ux-person > p { margin: 0 0 .75rem; color: var(--prose-text); }
+.ux-plusmin { list-style: none; margin: 0; padding: .7rem 0 0; border-top: 1px solid var(--line); }
+.ux-plusmin li { position: relative; padding-left: 1.6rem; margin: .4rem 0 0; font-size: .9rem; color: var(--prose-text); }
+.ux-plusmin li::before { position: absolute; left: 0; top: .1rem; width: 1.1rem; height: 1.1rem; border-radius: 50%;
+  display: grid; place-items: center; font-size: .68rem; font-weight: 700; }
+.ux-plusmin .plus::before { content: "✓"; color: var(--ok); background: var(--ok-soft); }
+.ux-plusmin .min::before { content: "✕"; color: var(--bad); background: var(--bad-soft); }
+
+/* Models: three blocks of growing size, one family. */
+.ux-split { display: grid; gap: 2.5rem; grid-template-columns: minmax(0, 1fr) 18rem; align-items: center; }
+.ux-models { display: flex; align-items: flex-end; gap: .9rem; padding: 1.5rem 1.25rem 1.25rem; }
+.ux-model { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .1rem; text-align: center; }
+.ux-model .block { width: 100%; margin-bottom: .6rem; border-radius: var(--radius); background: var(--role-soft);
+  border: 2px solid var(--role); }
+.ux-model.unused .block { background: none; border: 2px dashed var(--line-strong); }
+.ux-model strong { color: var(--ink); }
+.ux-model span { font-size: .8rem; color: var(--muted); }
+.ux-model em { font-style: normal; font-size: .76rem; font-weight: 650; color: var(--role-ink, var(--faint)); }
+.ux-model.unused em { color: var(--faint); }
+
+/* A week at the office: two phases, each a timeline of numbered steps, a dot in the colour of who does it. */
+.ux-phase { display: flex; align-items: center; gap: .9rem; margin: 0 0 1.25rem; }
+.ux-week { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2.5rem 3rem; }
+.ux-phase h3 { margin: 0; font-size: 1.08rem; }
+.ux-phase p { margin: .1rem 0 0; color: var(--muted); font-size: .92rem; }
+.ux-icon { width: 2.75rem; height: 2.75rem; flex: none; }
+.ux-icon .icon-face { fill: var(--surface); stroke: var(--line-strong); stroke-width: 5; }
+.ux-icon .icon-line { fill: none; stroke: var(--muted); stroke-width: 6; stroke-linecap: round; }
+.ux-icon .icon-dot { fill: var(--accent); }
+.ux-icon .icon-text { fill: var(--ink); font: 700 28px var(--font); text-anchor: middle; }
+.ux-steps { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+.ux-steps[start="6"] { counter-reset: step 5; }
+.ux-steps li { counter-increment: step; position: relative; padding: 0 0 1.4rem 3.6rem; max-width: 76ch; }
+.ux-steps li:last-child { padding-bottom: 0; }
+.ux-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 2.2rem; height: 2.2rem;
+  border-radius: 50%; display: grid; place-items: center; background: var(--role); color: #fff; font-weight: 700; }
+:root[data-theme="dark"] .ux-steps li::before { color: var(--bg); }
+.ux-steps li::after { content: ""; position: absolute; left: 1.05rem; top: 2.5rem; bottom: .3rem; width: 2px;
+  background: var(--line); }
+.ux-steps li:last-child::after { display: none; }
+.ux-chip { display: block; margin: .1rem 0 .1rem; }
+.ux-steps h4 { margin: 0 0 .25rem; font-family: var(--font-display); font-size: 1.02rem; color: var(--ink); }
+.ux-steps p { margin: 0; color: var(--prose-text); line-height: 1.6; }
+
+/* The intern's score: a ruler from 0 to 10 with the line at 6, and what the bands mean. */
+.ux-ruler { padding: 1.5rem; }
+.ux-scale { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 3px; }
+.ux-scale span { padding: .55rem 0; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums;
+  color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); }
+.ux-scale span:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.ux-scale span:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
+.ux-scale span.pass { color: var(--role-int-ink); background: var(--role-int-soft); border-color: var(--role-int); }
+.ux-threshold { margin: .45rem 0 1.25rem; padding-left: calc(6 / 11 * 100%); }
+.ux-threshold span { display: inline-block; padding-left: .5rem; border-left: 2px solid var(--role-int); font-size: .84rem;
+  font-weight: 650; color: var(--role-int-ink); }
+.ux-bands { margin: 0; display: grid; gap: .55rem; }
+.ux-bands div { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: .75rem; }
+.ux-bands dt { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ux-bands dd { margin: 0; color: var(--prose-text); }
+.ux-bands strong { color: var(--ink); font-weight: 620; }
+
+/* The funnel: bars that narrow from everything collected to one edition, the explanation right beside each. */
+.ux-funnel { display: grid; gap: .6rem; padding: 1.5rem; }
+.ux-funnel .row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: center; }
+.ux-funnel .bar { width: var(--w); min-width: 6.5rem; padding: .65rem .9rem; text-align: center; white-space: nowrap;
+  border-radius: var(--radius); background: var(--role-soft); border: 1px solid var(--role); color: var(--role-ink); }
+.ux-funnel .bar strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.ux-funnel p { margin: 0; color: var(--prose-text); }
+
+/* Risks: what can go wrong, and next to it what we do about it. */
+.ux-risks { padding: 0; overflow: hidden; }
+.ux-risks .risk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 2rem; padding: 1rem 1.4rem; }
+.ux-risks .risk + .risk { border-top: 1px solid var(--line); }
+.ux-risks p { margin: 0; position: relative; padding-left: 1.6rem; line-height: 1.55; }
+.ux-risks p:first-child { color: var(--ink); font-weight: 560; }
+.ux-risks p::before { position: absolute; left: 0; top: .05rem; width: 1.1rem; height: 1.1rem; border-radius: 50%;
+  display: grid; place-items: center; font-size: .68rem; font-weight: 700; }
+.ux-risks p:first-child::before { content: "!"; color: var(--warn); background: var(--warn-soft); }
+.ux-risks .fix { color: var(--prose-text); }
+.ux-risks .fix::before { content: "✓"; color: var(--ok); background: var(--ok-soft); }
+.ux-callout { margin: 1rem 0 0; padding: .9rem 1.2rem; background: var(--accent-soft); border: 1px solid var(--accent-line);
+  border-radius: var(--radius-lg); color: var(--accent-ink); font-weight: 600; }
+
+/* How readers help, and questions. */
+.ux-help { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ux-help p { margin: 0; color: var(--prose-text); }
+.ux-badge { display: inline-grid; place-items: center; width: 2.6rem; height: 2.6rem; margin-bottom: .7rem;
+  border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); }
+.ux-badge svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round; }
+.ux-faq { padding: 0; }
+.ux-faq details + details { border-top: 1px solid var(--line); }
+.ux-faq summary { cursor: pointer; padding: 1rem 1.4rem; font-weight: 620; color: var(--ink); }
+.ux-faq details p { margin: 0; padding: 0 1.4rem 1.1rem; max-width: 76ch; color: var(--prose-text); }
+
+@media (max-width: 1100px) {
+  .ux-staff { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .ux-split { grid-template-columns: minmax(0, 1fr); }
+  .ux-models { max-width: 20rem; }
+  .ux-week { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 860px) {
+  .ux-section { grid-template-columns: minmax(0, 1fr); padding: 2.25rem 0; }
+  .ux-hero { padding-top: 0; }
+}
+@media (max-width: 720px) {
+  .ux-hero h1 { font-size: 1.6rem; }
+  .ux-staff, .ux-help { grid-template-columns: minmax(0, 1fr); }
+  .ux-figure { max-width: 18rem; margin-left: auto; margin-right: auto; }
+  .ux-funnel { padding: 1.1rem; }
+  .ux-funnel .row { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+  .ux-funnel .row + .row { margin-top: .5rem; }
+  .ux-risks .risk { grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: 1rem 1.05rem; }
+  .ux-ruler { padding: 1.1rem; }
+  .ux-scale { gap: 2px; }
+  .ux-scale span { padding: .45rem 0; font-size: .85rem; }
+}

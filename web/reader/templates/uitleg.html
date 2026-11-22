@@ -1,0 +1,301 @@
+{% extends "layout.html" %}
+{# How an edition is made, told as a small office (see "The pipeline as an office" in ARCHITECTURE.md).
+   Written for readers without a technical background: keep it short, concrete and Dutch.
+   Every section has the same shape (reader.css, .ux-section): heading and a short intro on the left,
+   the content on the right. The three staff have one colour each everywhere (.sec, .int, .ed).
+   The numbers come from office_numbers in web/reader/app.py; the rest is fixed text, so keep it
+   in step with the pipeline when a stage changes. #}
+{% block title %}Uitleg{% endblock %}
+
+{% macro person(role) -%}
+<svg class="ux-figure" viewBox="0 0 160 96" aria-hidden="true">
+  <circle class="fig-main" cx="46" cy="24" r="11"/>
+  <path class="fig-main" d="M27 64 Q27 39 46 39 Q65 39 65 64 Z"/>
+  {{ caller() }}
+  <rect class="fig-desk" x="8" y="64" width="144" height="7" rx="2"/>
+  <rect class="fig-desk" x="18" y="71" width="5" height="18" rx="1"/>
+  <rect class="fig-desk" x="137" y="71" width="5" height="18" rx="1"/>
+</svg>
+{%- endmacro %}
+
+{% macro step(role, label, title) -%}
+<li class="{{ role }}">
+  <span class="ux-chip">{{ label }}</span>
+  <h4>{{ title }}</h4>
+  <p>{{ caller() }}</p>
+</li>
+{%- endmacro %}
+
+{% block content %}
+<div class="ux">
+<header class="ux-section ux-hero">
+  <h1>Hoe ontstaat een editie?</h1>
+  <p class="lead">Elke maandag krijg je een korte nieuwsbrief met het belangrijkste defensienieuws van de week.
+    Die wordt niet door een mens geschreven, maar door een klein &ldquo;kantoor&rdquo; van computerprogramma&rsquo;s,
+    waarvan twee met kunstmatige intelligentie (AI). Hier lees je wie er op dat kantoor werkt, wat ze doen,
+    en waar ze fouten kunnen maken.</p>
+</header>
+
+<section class="ux-section">
+  <header>
+    <h2>Even voorstellen</h2>
+    <p>Op het kantoor werken drie collega&rsquo;s. Eén is een gewoon computerprogramma, twee zijn AI.</p>
+    <p>Elke nieuwsbrief heeft zijn eigen redacteur. Die weet alleen wat de lezers van zijn nieuwsbrief belangrijk
+      vinden, en ziet niet wat de andere nieuwsbrieven schrijven.</p>
+  </header>
+  <div class="ux-staff">
+    <article class="card ux-person sec">
+      {% call person("sec") %}
+      <g class="fig-paper">
+        <rect x="86" y="52" width="50" height="12" rx="1.5"/><rect x="90" y="41" width="46" height="11" rx="1.5"/>
+        <rect x="84" y="30" width="50" height="11" rx="1.5"/>
+      </g>
+      <path class="fig-stroke" d="M84 30 L109 37 L134 30 M90 41 L113 47 L136 41 M86 52 L111 58 L136 52"/>
+      {% endcall %}
+      <p class="ux-role">Gewoon programma, geen AI</p>
+      <h3>De secretaris</h3>
+      <p>Haalt de post op, legt alles in het archief, controleert de links en verstuurt de mail.</p>
+      <ul class="ux-plusmin">
+        <li class="plus">Doet precies wat hem gezegd is, dag en nacht, zonder fouten of vermoeidheid.</li>
+        <li class="min">Begrijpt niets van wat hij leest.</li>
+      </ul>
+    </article>
+
+    <article class="card ux-person int">
+      {% call person("int") %}
+      <g class="fig-paper">
+        <rect x="82" y="34" width="30" height="30" rx="1.5" transform="rotate(-8 97 49)"/>
+        <rect x="104" y="32" width="30" height="32" rx="1.5" transform="rotate(6 119 48)"/>
+      </g>
+      <circle class="fig-main" cx="106" cy="38" r="8"/><text class="fig-label" x="106" y="41.5">8</text>
+      <circle class="fig-sticker" cx="130" cy="36" r="8"/><text class="fig-label dim" x="130" y="39.5">3</text>
+      {% endcall %}
+      <p class="ux-role">AI: Claude Haiku</p>
+      <h3>De stagiair</h3>
+      <p>Leest alles wat binnenkomt, geeft elk bericht een cijfer en maakt samenvattingen.</p>
+      <ul class="ux-plusmin">
+        <li class="plus">Snel en goedkoop, en daardoor kan hij echt alles lezen: honderden berichten per dag.</li>
+        <li class="min">Oordeelt snel, en soms op weinig informatie.</li>
+      </ul>
+    </article>
+
+    <article class="card ux-person ed">
+      {% call person("ed") %}
+      <rect class="fig-paper" x="84" y="26" width="52" height="38" rx="1.5"/>
+      <rect class="fig-main" x="90" y="31" width="40" height="6" rx="1"/>
+      <path class="fig-stroke" d="M90 43 H109 M90 48 H109 M90 53 H109 M90 58 H109 M114 43 H130 M114 48 H130 M114 53 H130 M114 58 H124"/>
+      {% endcall %}
+      <p class="ux-role">AI: Claude Sonnet</p>
+      <h3>De redacteur</h3>
+      <p>Kiest op maandag de belangrijkste verhalen en schrijft de nieuwsbrief in het Nederlands.</p>
+      <ul class="ux-plusmin">
+        <li class="plus">Meer kennis en een beter oordeel: ziet verbanden tussen berichten.</li>
+        <li class="min">Duurder en trager, dus hij leest alleen de beste stukken helemaal.</li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<section class="ux-section">
+  <header>
+    <h2>Wat is een &ldquo;model&rdquo;?</h2>
+    <p>De stagiair en de redacteur zijn allebei Claude, de AI van het bedrijf Anthropic, maar in een andere maat.</p>
+  </header>
+  <div class="ux-split">
+    <div class="ux-text">
+      <p>Een AI-model is een programma dat getraind is op enorm veel tekst, en daardoor tekst kan lezen, begrijpen
+        en schrijven. Claude bestaat in verschillende maten, zoals een organisatie mensen heeft met verschillende
+        ervaring:</p>
+      <ul>
+        <li><strong>Haiku</strong> is het kleinste model: snel en goedkoop, ideaal voor veel eenvoudig werk.
+          Dat is onze stagiair.</li>
+        <li><strong>Sonnet</strong> is groter: beter in afwegen, verbanden leggen en goed schrijven, maar duurder
+          per pagina. Dat is onze redacteur.</li>
+        <li><strong>Opus</strong> is het grootste. Voor deze klus hebben we het niet nodig.</li>
+      </ul>
+      <p>Waarom niet overal het slimste model? Om dezelfde reden dat je een kolonel niet de post laat sorteren.
+        Het kleine model doet het grote leeswerk; het grote model besteedt zijn tijd aan waar oordeel nodig is.</p>
+    </div>
+    <div class="card ux-models" aria-hidden="true">
+      <div class="ux-model int"><div class="block" style="height: 4.5rem"></div>
+        <strong>Haiku</strong><span>snel · €</span><em>de stagiair</em></div>
+      <div class="ux-model ed"><div class="block" style="height: 7rem"></div>
+        <strong>Sonnet</strong><span>slimmer · €€</span><em>de redacteur</em></div>
+      <div class="ux-model unused"><div class="block" style="height: 9.5rem"></div>
+        <strong>Opus</strong><span>slimst · €€€</span><em>niet nodig</em></div>
+    </div>
+  </div>
+</section>
+
+<section class="ux-section">
+  <header>
+    <h2>Een week op kantoor</h2>
+    <p>Vier keer per dag wordt er gelezen en gesorteerd. Op maandagochtend wordt er geschreven.</p>
+  </header>
+  <div class="ux-week">
+    <div class="ux-track">
+    <div class="ux-phase">
+      <svg class="ux-icon" viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="icon-face" cx="60" cy="60" r="44"/>
+        <path class="icon-line" d="M60 60 V30 M60 60 L78 70"/>
+        <circle class="icon-dot" cx="60" cy="16" r="6"/><circle class="icon-dot" cx="104" cy="60" r="6"/>
+        <circle class="icon-dot" cx="60" cy="104" r="6"/><circle class="icon-dot" cx="16" cy="60" r="6"/>
+      </svg>
+      <div><h3>Vier keer per dag</h3><p>Om 00:15, 06:15, 12:15 en 18:15, de hele week door.</p></div>
+    </div>
+    <ol class="ux-steps">
+      {% call step("sec", "Secretaris", "De post ophalen") %}Hij haalt nieuwe berichten op bij
+        {{ numbers.sources | number_nl }} nieuwsbronnen: defensiesites, vakbladen en Google News. Wat hij al eerder
+        zag, gooit hij weg.{% endcall %}
+      {% call step("int", "Stagiair", "Eerste blik") %}Voor elke nieuwsbrief apart leest hij alleen de kop en de
+        eerste regels, en geeft een cijfer van 0 tot 10 met één zin uitleg. Een 6 of hoger betekent:
+        interessant.{% endcall %}
+      {% call step("sec", "Secretaris", "Het hele artikel halen") %}Alleen van de interessante berichten.
+        Ongeveer 1 op de 6 lukt niet, bijvoorbeeld door een betaalmuur.{% endcall %}
+      {% call step("int", "Stagiair", "Samenvatten") %}Een korte, neutrale samenvatting per artikel. Die zie je
+        terug op deze site bij <a href="/artikelen">Artikelen</a>.{% endcall %}
+      {% call step("int", "Stagiair", "Tweede blik") %}Nu met de samenvatting erbij beoordeelt hij elk artikel
+        opnieuw. Wat eerst onschuldig leek, kan alsnog geselecteerd worden, en andersom.{% endcall %}
+    </ol>
+    </div>
+
+    <div class="ux-track">
+    <div class="ux-phase">
+      <svg class="ux-icon" viewBox="0 0 120 120" aria-hidden="true">
+        <rect class="icon-face" x="18" y="24" width="84" height="78" rx="8"/>
+        <path class="icon-line" d="M18 46 H102 M40 16 V32 M80 16 V32"/>
+        <text class="icon-text" x="60" y="85">MA</text>
+      </svg>
+      <div><h3>Maandagochtend, per nieuwsbrief</h3><p>Om 07:00 gaat de mail de deur uit.</p></div>
+    </div>
+    <ol class="ux-steps" start="6">
+      {% call step("ed", "Redacteur", "Plannen") %}Hij krijgt alle geselecteerde artikelen van de week op zijn
+        bureau, met wat de nieuwsbrief de afgelopen 4 weken al bracht. Hij kiest 3 hoofdverhalen en hooguit 6 korte
+        berichten.{% endcall %}
+      {% call step("ed", "Redacteur", "Schrijven") %}Hij leest de hoofdverhalen helemaal (hooguit 8 artikelen) en
+        schrijft de editie in het Nederlands: kort, 250 tot 400 woorden.{% endcall %}
+      {% call step("sec", "Secretaris", "Controleren en versturen") %}Hij controleert elke link, en daarna gaat de
+        mail naar de abonnees.{% endcall %}
+    </ol>
+    </div>
+  </div>
+</section>
+
+<section class="ux-section">
+  <header>
+    <h2>Het cijfer van de stagiair</h2>
+    <p>Elk bericht krijgt per nieuwsbrief een cijfer. Hetzelfde bericht kan voor de ene nieuwsbrief een 8 krijgen
+      en voor de andere een 2.</p>
+    <p>De stagiair is streng: het meeste defensienieuws scoort laag.</p>
+  </header>
+  <div class="card ux-ruler">
+    <div class="ux-scale" aria-hidden="true">
+      {% for n in range(11) %}<span class="{{ 'pass' if n >= 6 else '' }}">{{ n }}</span>{% endfor %}
+    </div>
+    <p class="ux-threshold"><span>Vanaf 6: door naar de volgende stap</span></p>
+    <dl class="ux-bands">
+      <div><dt>9–10</dt><dd><strong>Moet je lezen.</strong> Bijvoorbeeld plannen of aanschaf van Defensie op dit
+        gebied, of een open subsidie of aanbesteding.</dd></div>
+      <div><dt>7–8</dt><dd><strong>Duidelijk relevant.</strong> Belangrijk nieuws in Europa of Oekraïne, of een
+        stap van een partner of concurrent.</dd></div>
+      <div><dt>5–6</dt><dd><strong>Nuttige achtergrond.</strong> Trends, en grote programma&rsquo;s elders die
+        Europa waarschijnlijk volgt.</dd></div>
+      <div><dt>3–4</dt><dd><strong>Zijdelings.</strong> Raakt het onderwerp maar even.</dd></div>
+      <div><dt>0–2</dt><dd><strong>Niet relevant.</strong> Beursnieuws, ander onderwerp.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="ux-section">
+  <header>
+    <h2>Van nieuwsberg tot editie</h2>
+    <p>Zo ging het de afgelopen 7 dagen. Van alle berichten die binnenkwamen, haalt per nieuwsbrief maar een
+      handjevol de editie.</p>
+  </header>
+  <div class="card ux-funnel">
+    <div class="row sec"><div class="bar" style="--w: 100%"><strong>{{ numbers.fetched | number_nl }}</strong> berichten</div>
+      <p><strong>Secretaris</strong> haalt alles op</p></div>
+    <div class="row int"><div class="bar" style="--w: 74%"><strong>{{ numbers.selected | number_nl }}</strong> interessant</div>
+      <p><strong>Stagiair</strong> vindt ze interessant voor minstens één nieuwsbrief</p></div>
+    <div class="row int"><div class="bar" style="--w: 60%"><strong>{{ numbers.summarized | number_nl }}</strong> samengevat</div>
+      <p><strong>Secretaris en stagiair</strong> halen de hele tekst op en vatten samen</p></div>
+    <div class="row int"><div class="bar" style="--w: 40%"><strong>± {{ numbers.per_topic | number_nl }}</strong></div>
+      <p>Gemiddeld geselecteerd <strong>per nieuwsbrief</strong> ({{ numbers.topics }} nieuwsbrieven)</p></div>
+    <div class="row ed"><div class="bar" style="--w: 26%"><strong>3 + 6</strong></div>
+      <p><strong>Redacteur</strong> kiest 3 hoofdverhalen en hooguit 6 korte berichten</p></div>
+  </div>
+</section>
+
+<section class="ux-section">
+  <header>
+    <h2>Waar kan het misgaan?</h2>
+    <p>AI is niet onfeilbaar. Dit zijn de bekende zwakke plekken, en wat we ertegen doen.</p>
+  </header>
+  <div>
+    <div class="card ux-risks">
+      <div class="risk"><p>De stagiair beoordeelt een bericht eerst alleen op de kop, en mist zo iets
+        belangrijks.</p>
+        <p class="fix">Hij kijkt een tweede keer, met de samenvatting van het hele artikel erbij.</p></div>
+      <div class="risk"><p>AI kan dingen verzinnen.</p>
+        <p class="fix">De redacteur mag alleen linken naar artikelen die echt in ons archief staan. De secretaris
+          controleert elke link; een editie met een verzonnen link wordt geweigerd.</p></div>
+      <div class="risk"><p>Een artikel zit achter een betaalmuur.</p>
+        <p class="fix">Dan is er alleen de kop en de eerste regels, en maakt de redacteur er geen hoofdverhaal
+          van.</p></div>
+      <div class="risk"><p>Hetzelfde nieuws komt elke week terug.</p>
+        <p class="fix">De redacteur ziet wat er de afgelopen 4 weken al in stond, en herhaalt het alleen bij echt
+          nieuws.</p></div>
+      <div class="risk"><p>De selectie past niet bij wat jij belangrijk vindt.</p>
+        <p class="fix">Laat het ons weten (zie hieronder): per nieuwsbrief kunnen we bijsturen wat telt.</p></div>
+    </div>
+    <p class="ux-callout">Lees bij belangrijke beslissingen altijd het originele artikel. Elke editie linkt
+      ernaar.</p>
+  </div>
+</section>
+
+<section class="ux-section">
+  <header>
+    <h2>Jij helpt mee</h2>
+    <p>Twee manieren om de nieuwsbrief beter te maken.</p>
+  </header>
+  <div class="ux-help">
+    <div class="card">
+      <span class="ux-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 11v9H4.5A1.5 1.5 0 0 1 3 18.5v-6A1.5 1.5 0 0 1 4.5 11zM7 11l4-7.5a2 2 0 0 1 2.9 1.6L13.5 9h5.3a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.6 20H7"/></svg></span>
+      <h3>Vind je een artikel nuttig?</h3>
+      <p>Klik in de editie op het duimpje achter het verhaal. Dat is anoniem, en zo zien we welke onderwerpen echt
+        waardevol zijn.</p>
+    </div>
+    <div class="card">
+      <span class="ux-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3.5 6.5h17v11h-17zM3.5 6.5l8.5 6.5 8.5-6.5"/></svg></span>
+      <h3>Mis je iets, of klopt er iets niet?</h3>
+      <p>Mail naar <a href="mailto:{{ subscribe_email }}?subject={{ ('Feedback ' ~ site_name) | urlencode }}">{{ subscribe_email }}</a>.
+        Daarvan leren wij het meest.</p>
+    </div>
+  </div>
+</section>
+
+<section class="ux-section">
+  <header>
+    <h2>Vragen</h2>
+  </header>
+  <div class="card ux-faq">
+    <details>
+      <summary>Waar gaat onze informatie naartoe?</summary>
+      <p>Naar Claude gaan openbare nieuwsberichten, plus een beschrijving van waar elke nieuwsbrief over gaat en
+        waar TNO naar zoekt. Er gaan geen gegevens van lezers naartoe: wie je bent en wat je liket, blijft bij
+        ons.</p>
+    </details>
+    <details>
+      <summary>Waarom Engels nieuws en een Nederlandse nieuwsbrief?</summary>
+      <p>De meeste bronnen zijn Engelstalig. De stagiair werkt in het Engels; de redacteur vertaalt en vat samen in
+        het Nederlands.</p>
+    </details>
+    <details>
+      <summary>Kan hetzelfde artikel in meer nieuwsbrieven staan?</summary>
+      <p>Ja. Elke nieuwsbrief beoordeelt elk bericht zelf. Nieuws dat zowel de Marine als de Luchtmacht raakt, kan
+        in beide verschijnen.</p>
+    </details>
+  </div>
+</section>
+</div>
+{% endblock %}

@@ -473,3 +473,21 @@ def test_action_starts_job(admin, monkeypatch):
 def test_read_log_rejects_paths_outside_log_dir():
     with pytest.raises(FileNotFoundError):
         jobs.read_log("../.env")
+
+
+def test_reader_explanation_page(reader, db):
+    html = reader.get("/uitleg").text
+    tabs = html.split('<nav class="phone-tabs"')[1].split("</nav>")[0]
+    assert 'href="/uitleg" class="active"' in tabs
+    for words in ("De secretaris", "De stagiair", "De redacteur", "Claude Haiku", "Claude Sonnet", "3 + 6"):
+        assert words in html
+    assert "digest" not in html.lower()  # the reader says "editie" and "nieuwsbrief"
+    sent = add_digest(db, topic_id=1, status="sent")
+    assert 'href="/uitleg"' in reader.get(f"/nieuwsfeeds/autonomous-systems/{sent}").text.split("<main>")[1]
+
+
+def test_office_numbers_count_the_last_week(db):
+    from web.reader.app import office_numbers
+    numbers = office_numbers(db)
+    assert set(numbers) == {"fetched", "selected", "summarized", "per_topic", "sources", "topics"}
+    assert numbers["fetched"] >= numbers["selected"] >= 0

@@ -30,7 +30,9 @@ plain code, no AI (fetch, extract, link checks in `digest.validate`, email). The
 summaries, rescore per topic = the second look). The **editor** is Sonnet, one
 per topic (the digest's plan and write calls). So "the editor's desk" is what a
 digest call gets in its request, and "filing" something means storing it in
-the database. Keep that section up to date when a stage changes.
+the database. Keep that section up to date when a stage changes, and also the
+reader's **Uitleg** page (`web/reader/templates/uitleg.html`), which tells the
+same story to readers in plain Dutch.
 
 ## Commands
 

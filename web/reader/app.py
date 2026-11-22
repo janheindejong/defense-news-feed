@@ -19,6 +19,7 @@ import html
 import re
 import secrets
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -32,7 +33,7 @@ from web import common
 
 HERE = Path(__file__).resolve().parent
 SITE_NAME = "AI Nieuws Analist"
-NAV = [("/nieuwsfeeds", "Nieuwsbrieven"), ("/artikelen", "Artikelen")]
+NAV = [("/nieuwsfeeds", "Nieuwsbrieven"), ("/artikelen", "Artikelen"), ("/uitleg", "Uitleg")]
 # "Abonneren" opens an email to this address with the chosen feeds (mailto:, the site itself stores nothing).
 SUBSCRIBE_EMAIL = "janhein.dejong@tno.nl"
 
@@ -247,6 +248,42 @@ def subscribe(request: Request, nieuwsfeed: str = "", conn: sqlite3.Connection =
     if request.headers.get("HX-Request") == "true":
         return templates.TemplateResponse(request, "_subscribe.html", context)
     return page(request, "subscribe.html", "", **context)
+
+
+def office_numbers(conn: sqlite3.Connection, days: int = 7) -> dict:
+    """The numbers in the funnel on /uitleg: what came in during the last `days` days and how much of it survived.
+
+    - fetched: articles collected; selected: those at least one active topic selected (or were included by hand);
+    - summarized: those with a summary; per_topic: selected per active topic, on average;
+    - sources: active news sources; topics: active topics.
+    """
+    since = db.to_iso(datetime.now(timezone.utc) - timedelta(days=days))
+    row = conn.execute(
+        """
+        SELECT COUNT(*) AS fetched,
+               COUNT(*) FILTER (WHERE a.status IN ('selected', 'extracted', 'failed')) AS selected,
+               COUNT(*) FILTER (WHERE a.summary IS NOT NULL) AS summarized
+        FROM articles a WHERE a.fetched_at >= ?
+        """,
+        (since,),
+    ).fetchone()
+    topics = conn.execute("SELECT COUNT(*) FROM topics WHERE active = 1").fetchone()[0]
+    chosen = conn.execute(
+        """
+        SELECT COUNT(*) FROM article_topics at
+        JOIN articles a ON a.id = at.article_id JOIN topics t ON t.id = at.topic_id
+        WHERE t.active = 1 AND a.fetched_at >= ? AND COALESCE(at.override, at.status) IN ('selected', 'include')
+        """,
+        (since,),
+    ).fetchone()[0]
+    sources = conn.execute("SELECT COUNT(*) FROM sources WHERE active = 1").fetchone()[0]
+    return {**dict(row), "per_topic": round(chosen / topics) if topics else 0, "sources": sources, "topics": topics}
+
+
+@app.get("/uitleg", response_class=HTMLResponse)
+def explanation(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+    """How an edition is made, told as a small office (the secretary, the intern, the editor), for readers."""
+    return page(request, "uitleg.html", "/uitleg", numbers=office_numbers(conn), subscribe_email=SUBSCRIBE_EMAIL)
 
 
 # --- old URLs -----------------------------------------------------------------------
