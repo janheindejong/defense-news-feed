@@ -311,8 +311,10 @@ tbody tr, table tr { transition: background-color .12s; }
 tr:hover > td { background: var(--surface-hover); }
 td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 /* Admin tables sort by a column when its header is clicked (admin.js); the sorted one is darker. */
-.sortable-tables main table tr:first-child > th { cursor: pointer; user-select: none; }
-.sortable-tables main table tr:first-child > th:hover { color: var(--ink); }
+.sortable-tables main table tr:first-child > th:not([data-nosort]) { cursor: pointer; user-select: none; }
+.sortable-tables main table tr:first-child > th:not([data-nosort]):hover { color: var(--ink); }
+main table th a { color: inherit; }
+main table th a:hover { color: var(--ink); text-decoration: none; }
 .sortable-tables main table th[aria-sort] { color: var(--ink); }
 .sortable-tables main table th[aria-sort=descending]::after { content: " ↓"; }
 .sortable-tables main table th[aria-sort=ascending]::after { content: " ↑"; }

@@ -13,7 +13,7 @@
 
 <h2 class="section-label">Per topic</h2>
 <div class="table-wrap"><table>
-  <tr><th>Topic</th><th class="num">Score</th><th>Verdict</th><th>Reason and tags</th><th>Override</th></tr>
+  <tr><th>Topic</th><th class="num">Score</th><th>Verdict</th><th data-nosort>Reason and tags</th><th data-nosort>Override</th></tr>
   {% for v in a.topics %}{% include "_verdict.html" %}{% endfor %}
   {% for t in unscored %}
   <tr><td>{{ t.name }}</td><td colspan="4" class="muted small">Not scored by this topic (articles fetched more than {{ score_window }} days ago aren't scored by a new topic).</td></tr>

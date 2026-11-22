@@ -8,7 +8,7 @@
 <div class="table-wrap"><table>
   <tr><th>Feed</th><th>Topic</th><th class="num">Fetched</th><th class="num">Selected</th>
     <th class="num">Extracted</th><th class="num">In edition</th><th class="num">Yield</th><th class="num">Clicks</th>
-    <th class="num">Likes</th><th>Health</th></tr>
+    <th class="num">Likes</th><th data-nosort>Health</th></tr>
   {% for f in feeds %}
   <tr {% if not f.active %}class="muted"{% endif %}>
     <td><a class="row-title" href="/articles?source={{ f.id }}&days=all">{{ f.name }}</a>{% if not f.active %} <span class="badge">inactive</span>{% endif %}
@@ -21,7 +21,7 @@
     <td class="num">{% if f.yield is none %}–{% else %}{{ "%.1f" | format(f.yield * 100) }}%{% endif %}</td>
     <td class="num">{{ f.clicks }}</td>
     <td class="num">{{ f.likes }}</td>
-    <td class="small" data-sort="{{ 2 if f.last_error else (f.fail_rate or 0) }}">
+    <td class="small">
       {% if f.last_error %}<span class="badge bad" title="{{ f.last_error }}">fetch error</span>
       {% elif f.fail_warn %}<span class="badge warn" title="{{ f.failed }} of {{ f.extracted + f.failed }} downloads failed">{{ "%.0f" | format(f.fail_rate * 100) }}% failed</span>
       {% else %}<span class="date">{{ f.last_fetched_at | local_time }}</span>{% endif %}

@@ -93,3 +93,15 @@ def likes_per_topic(conn: sqlite3.Connection) -> dict[int, int]:
     """{topic_id: likes}, all time."""
     rows = conn.execute("SELECT topic_id, count(*) AS n FROM telemetry.likes GROUP BY topic_id")
     return defaultdict(int, {r["topic_id"]: r["n"] for r in rows})
+
+
+# The same counts per article as SQL expressions on articles "a", for sorting a list of articles in the
+# database (the admin's Articles page). They need telemetry.db attached; the click rule is the one above.
+ARTICLE_CLICKS = f"""(
+    SELECT count(DISTINCT c.visitor || ':' || c.digest_id) FROM telemetry.events c
+    WHERE c.kind = 'click' AND c.article_id = a.id
+      AND NOT (c.new_visitor = 1
+               AND (SELECT count(*) FROM telemetry.events o
+                    WHERE o.kind = 'click' AND o.new_visitor = 1 AND o.digest_id = c.digest_id AND o.id != c.id
+                      AND abs(julianday(o.at) - julianday(c.at)) * 86400 <= {SCANNER_SECONDS}) >= {SCANNER_BURST - 1}))"""
+ARTICLE_LIKES = "(SELECT count(*) FROM telemetry.likes l WHERE l.article_id = a.id)"

@@ -246,11 +246,17 @@ VERDICTS = [("selected", "Selected"), ("rejected", "Rejected"), ("include", "Inc
 @app.get("/articles", response_class=HTMLResponse)
 def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     f = common.ArticleFilter.from_query(request.query_params)
-    result = common.find_articles(conn, f, public=False)
+    result = None
+    if common.article_order(f)[0] in ("clicks", "likes"):  # sorted in the database, with telemetry.db attached
+        result = reader_numbers(conn, lambda: common.find_articles(conn, f, public=False), None)
+        if result is None:  # no telemetry.db: newest first
+            f.sort, f.dir = "", ""
+    result = result or common.find_articles(conn, f, public=False)
     numbers = reader_numbers(conn, lambda: reach.per_article(conn), {})
     for row in result.rows:
         row["readers"] = numbers.get(row["id"], NO_READERS)
-    context = {"f": f, "params": f.as_params(), "result": result}
+    context = {"f": f, "params": f.as_params(), "result": result, "order": common.article_order(f),
+               "sorts": common.ARTICLE_SORTS}
     if request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target") == "results":
         return fragment(request, "_article_results.html", **context)
     options = common.filter_options(conn, f, lambda d: f"Last {d} days", "All time")

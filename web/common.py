@@ -23,7 +23,7 @@ from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, FileSystemLoader
 from markupsafe import Markup, escape
 
-from app import db, llm, stats, triage
+from app import db, llm, reach, stats, triage
 from app.digest import DUTCH_MONTHS
 from app.topics import configured_topic
 
@@ -207,6 +207,8 @@ class ArticleFilter:
     q: str = ""           # search in title and summary
     status: str = ""      # admin only: articles.status
     verdict: str = ""     # admin only: selected / rejected / include / exclude / unscored
+    sort: str = ""        # admin only: a key of ARTICLE_SORTS; empty = newest first
+    dir: str = ""         # admin only: asc / desc; empty = the sort's own direction
     page: int = 1
 
     @classmethod
@@ -234,6 +236,24 @@ class ArticleFilter:
         return {f.name: getattr(self, f.name) for f in fields(self)}
 
 
+# The admin's Articles list sorts on these columns, over all matching articles: (SQL, first direction).
+# Clicks and likes are in telemetry.db, which must be attached for them (app.db.attach_telemetry).
+ARTICLE_SORTS = {
+    "date": ("COALESCE(a.published_at, a.fetched_at)", "desc"),
+    "title": ("a.title COLLATE NOCASE", "asc"),
+    "status": ("a.status", "asc"),
+    "clicks": (reach.ARTICLE_CLICKS, "desc"),
+    "likes": (reach.ARTICLE_LIKES, "desc"),
+}
+
+
+def article_order(f: "ArticleFilter") -> tuple[str, str]:
+    """The sort key and direction the list is in: the filter's, or newest first."""
+    key = f.sort if f.sort in ARTICLE_SORTS else "date"
+    direction = f.dir if f.dir in ("asc", "desc") and key == f.sort else ARTICLE_SORTS[key][1]
+    return key, direction
+
+
 @dataclass
 class ArticlePage:
     rows: list[dict]
@@ -243,7 +263,7 @@ class ArticlePage:
 
 
 def find_articles(conn: sqlite3.Connection, f: ArticleFilter, public: bool) -> ArticlePage:
-    """Articles matching the filter, newest first, with their per-topic verdicts.
+    """Articles matching the filter, newest first (the admin: in f.sort's order), with their per-topic verdicts.
 
     public=True (reader site): only extracted/failed articles chosen by at least
     one active topic; topic, tag and score filters apply to the chosen verdicts.
@@ -305,13 +325,15 @@ def find_articles(conn: sqlite3.Connection, f: ArticleFilter, public: bool) -> A
     pages = max(1, math.ceil(total / PAGE_SIZE))
     page = min(f.page, pages)
 
+    key, direction = article_order(f) if not public else ("date", "desc")
+    order = f"{ARTICLE_SORTS[key][0]} {direction.upper()}, a.id {direction.upper()}"
     rows = [dict(r) for r in conn.execute(
         f"""
         SELECT a.id, a.title, a.url, a.final_url, a.published_at, a.fetched_at, a.status, a.summary,
                a.rss_summary, s.name AS source
         FROM articles a JOIN sources s ON s.id = a.source_id
         {sql_where}
-        ORDER BY COALESCE(a.published_at, a.fetched_at) DESC, a.id DESC
+        ORDER BY {order}
         LIMIT ? OFFSET ?
         """,
         args + [PAGE_SIZE, (page - 1) * PAGE_SIZE],

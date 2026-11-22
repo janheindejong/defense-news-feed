@@ -1,4 +1,6 @@
-// Admin: every table sorts by a column when its header is clicked; clicking again reverses.
+// Admin: every table sorts by a column when its header is clicked; clicking again reverses. A header
+// with data-nosort doesn't: its column has no single value to sort on (or, on the Articles page, the
+// server sorts it over all pages through a link in the header).
 // Numbers (also $1.23, 12.5%, "Week 47") sort high to low first, text A to Z. A cell can give
 // its own sort value in data-sort (dates do). A checkbox sorts by whether it's ticked, a text box
 // by its value. Rows marked class="total" or data-pin stay at the bottom, and a table with a
@@ -72,7 +74,7 @@
 
   document.addEventListener("click", function (event) {
     var th = event.target.closest("main table th");
-    if (!th || event.target.closest("a, button, input")) return;
+    if (!th || th.hasAttribute("data-nosort") || event.target.closest("a, button, input")) return;
     var table = th.closest("table");
     if (headerRow(table) !== th.parentNode) return;
     sortTable(table, Array.prototype.indexOf.call(th.parentNode.cells, th), th);

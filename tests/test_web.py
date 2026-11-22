@@ -648,3 +648,24 @@ def test_telemetry_has_a_per_feed_section(admin, reader, db):
     section = html.split("Per feed</h2>")[1].split("</table>")[0]
     row = section.split("Test feed")[1].split("</tr>")[0]
     assert re.findall(r'<td class="num">([\d.%–]+)</td>', row) == ["4", "2", "50.0%", "1", "1", "0.5"]
+
+
+def test_articles_sort_over_all_pages(admin, reader, db, monkeypatch):
+    monkeypatch.setattr(common, "PAGE_SIZE", 2)
+    edition = telemetry_data(db, reader)  # a click on article 1
+    reader.post("/leuk", data={"editie": edition, "artikel": 4, "waarde": "op"}, headers=HTMX)
+    db.execute("UPDATE articles SET published_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-' || id || ' hours')")
+    db.commit()
+
+    def ids(url):
+        return [int(i) for i in re.findall(r'class="row-title" href="/articles/(\d+)"', admin.get(url).text)]
+
+    assert ids("/articles?days=all") == [1, 2]                         # newest first
+    assert ids("/articles?days=all&sort=likes") == [4, 3]              # 4 (liked) was on page 2; ties by id
+    assert ids("/articles?days=all&sort=clicks") == [1, 4]
+    assert ids("/articles?days=all&sort=date&dir=asc") == [4, 3]
+    assert ids("/articles?days=all&sort=title") == [3, 2]              # "Excluded story", "Rejected story"
+    html = admin.get("/articles?days=all&sort=likes").text
+    assert "sort=likes" in html.split('class="pager"')[1]              # the next page keeps the order
+    assert 'aria-sort="descending"' in html and "<th data-nosort>Topics (score)</th>" in html
+    assert ids("/articles?days=all&sort=nonsense") == [1, 2]

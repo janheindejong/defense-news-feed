@@ -3,7 +3,7 @@
 {% block title %}Articles{% endblock %}
 {% block content %}
 <header class="page-head"><div><h1>Articles</h1></div></header>
-<form class="filters" action="/articles" hx-get="/articles" hx-target="#results" hx-push-url="true"
+<form class="filters" action="/articles" hx-get="/articles" hx-target="#results" hx-push-url="true" hx-include="#sort-state"
       hx-trigger="change, input changed delay:400ms from:input[name=q], submit">
   <label class="grow">Search title and summary <input type="search" name="q" value="{{ f.q }}" placeholder="Words in the title or summary"></label>
   <label>Topic {{ select("topic", f.topic, options.topic, "All topics") }}</label>
