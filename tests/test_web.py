@@ -586,3 +586,36 @@ def test_a_test_sends_links_redirect_without_counting(reader, db):
     draft = edition_with_votes(db, status="draft")
     response = reader.get(f"/lees/{draft}/1", follow_redirects=False)
     assert response.status_code == 302 and stored_events() == []
+
+
+# --- telemetry ------------------------------------------------------------------------
+
+def telemetry_data(db, reader):
+    """A sent edition of topic 1 with a subscriber, two filed calls, and a view and a click on the site."""
+    edition = edition_with_votes(db)
+    add_recipient(db, 1, 1)
+    db.executemany(
+        "INSERT INTO llm_calls (called_at, stage, topic_id, article_id, model, input_tokens, output_tokens) "
+        "VALUES (strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 day'), ?, ?, ?, 'claude-sonnet-5-5', ?, 0)",
+        [("digest_write", 1, None, 1_000_000), ("summarize", None, 1, 500_000)],
+    )
+    db.commit()
+    reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}")
+    reader.get(f"/lees/{edition}/1", follow_redirects=False)
+    return edition
+
+
+def test_telemetry_sets_cost_against_reach(admin, reader, db):
+    telemetry_data(db, reader)
+    html = admin.get("/telemetry").text
+    # $2 for the write call, plus the summary ($1) of article 1, which only topic 1 selected
+    assert "$3.00" in html and "Autonomous Systems" in html
+    assert html.count("$3.00") >= 4  # the card, the topic row, its per edition and per view and per click
+    assert 'class="trend"' in html and admin.get("/telemetry?days=0").status_code == 200
+
+
+def test_topic_page_shows_its_editions_with_reach_and_cost(admin, reader, db):
+    edition = telemetry_data(db, reader)
+    html = admin.get("/topics/autonomous-systems").text
+    assert "Reach and cost" in html and f'href="/digests/{edition}"' in html
+    assert "Editor $2.00" in html and "Intern, summaries (share) $1.00" in html

@@ -1,0 +1,85 @@
+import pytest
+
+from app import costs, reach
+from tests.conftest import ROOT, add_digest
+
+PRICES = {"haiku": costs.Price(input=1.0, output=0.0, cache_read=0.0, cache_write=0.0)}
+
+
+@pytest.fixture
+def v(conn):
+    """conn with an empty votes.db attached as "v", as the admin does (app.votes.attach)."""
+    conn.execute("ATTACH DATABASE ':memory:' AS v")
+    for path in sorted((ROOT / "db" / "votes").glob("[0-9][0-9][0-9]_*.sql")):
+        sql = path.read_text(encoding="utf-8")
+        sql = sql.replace("CREATE TABLE ", "CREATE TABLE v.").replace("CREATE INDEX idx", "CREATE INDEX v.idx")
+        conn.executescript(sql.replace("PRAGMA user_version", "PRAGMA v.user_version"))
+    return conn
+
+
+def event(conn, kind, visitor, at, *, digest_id=1, topic_id=1, article_id=None, new_visitor=0, via="site"):
+    conn.execute(
+        "INSERT INTO v.events (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, via) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, via),
+    )
+
+
+def test_views_and_clicks_count_once_per_visitor(v):
+    event(v, "view", "a", "2026-11-16T08:00:00Z")
+    event(v, "view", "a", "2026-11-16T09:00:00Z")      # a reload, same day
+    event(v, "view", "a", "2026-11-17T08:00:00Z")      # the next day: a new view
+    event(v, "view", "b", "2026-11-16T08:00:00Z", topic_id=2, digest_id=2)
+    event(v, "click", "a", "2026-11-16T08:01:00Z", article_id=7)
+    event(v, "click", "a", "2026-11-16T08:05:00Z", article_id=7)  # same article again
+    event(v, "click", "c", "2026-11-16T10:00:00Z", article_id=8, new_visitor=1, via="email")  # a lone new reader
+
+    assert reach.totals(v, None) == {"views": 3, "clicks": 2, "readers": 3, "scanner_clicks": 0}
+    per_topic = reach.per_topic(v, None)
+    assert (per_topic[1]["views"], per_topic[1]["clicks"], per_topic[1]["readers"]) == (2, 2, 2)
+    assert reach.per_week(v, None) == {"2026-11-16": {"week": "2026-11-16", "views": 3, "clicks": 2, "readers": 3}}
+    assert reach.totals(v, "2026-11-17T00:00:00Z")["views"] == 1
+
+
+def test_a_burst_of_new_visitor_clicks_is_a_mail_scanner(v):
+    for n, article in enumerate((1, 2, 3, 4)):  # one email's links, followed within seconds, never a cookie
+        event(v, "click", f"scan{n}", f"2026-11-16T07:00:0{n}Z", article_id=article, new_visitor=1, via="email")
+    event(v, "click", "late", "2026-11-16T09:00:00Z", article_id=1, new_visitor=1, via="email")
+    event(v, "click", "known", "2026-11-16T07:00:01Z", article_id=2)  # has a cookie: a reader
+
+    totals = reach.totals(v, None)
+    assert totals["scanner_clicks"] == 4 and totals["clicks"] == 2 and totals["readers"] == 2
+
+
+def test_likes_per_edition(v):
+    v.execute("INSERT INTO v.votes (voter, article_id, topic_id, digest_id, vote, via, created_at, updated_at) "
+              "VALUES ('a', 1, 1, 5, 1, 'site', 'x', 'x'), ('b', 1, 1, 5, 1, 'site', 'x', 'x')")
+    assert reach.likes_per_edition(v, 1) == {5: 2} and reach.likes_per_edition(v, 1)[9] == 0
+
+
+def file_call(conn, called_at, topic_id=1, tokens=1_000_000):
+    conn.execute("INSERT INTO llm_calls (called_at, stage, topic_id, model, input_tokens, output_tokens) "
+                 "VALUES (?, 'triage', ?, 'haiku', ?, 0)", (called_at, topic_id, tokens))
+    conn.commit()
+
+
+def test_cost_per_week(conn):
+    file_call(conn, "2026-11-16T06:00:00Z")
+    file_call(conn, "2026-11-22T23:00:00Z", topic_id=2)  # Sunday: same week
+    file_call(conn, "2026-11-23T00:15:00Z")              # Monday: the next
+    assert costs.per_week(conn, None, PRICES) == {"2026-11-16": 2.0, "2026-11-23": 1.0}
+
+
+def test_an_edition_costs_what_was_filed_since_the_previous_one(conn):
+    first, second = add_digest(conn, status="sent"), add_digest(conn, status="sent")
+    add_digest(conn)  # a draft: not an edition yet
+    conn.execute("UPDATE digests SET created_at = '2026-11-09T07:00:00Z' WHERE id = ?", (first,))
+    conn.execute("UPDATE digests SET created_at = '2026-11-16T07:00:00Z' WHERE id = ?", (second,))
+    file_call(conn, "2026-11-01T00:00:00Z")  # more than a week before the first: in no edition
+    file_call(conn, "2026-11-05T00:00:00Z")
+    file_call(conn, "2026-11-09T07:00:00Z")  # the first's own write call, filed the same second
+    file_call(conn, "2026-11-12T00:00:00Z")
+    file_call(conn, "2026-11-12T00:00:00Z", topic_id=2)  # another topic
+
+    editions = costs.sent_editions(conn, 1, PRICES)
+    assert [(e["id"], e["cost"]) for e in editions] == [(second, 1.0), (first, 2.0)]

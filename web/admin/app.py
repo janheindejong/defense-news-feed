@@ -32,7 +32,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import db, llm, triage, votes
+from app import costs, db, llm, reach, triage, votes
 from app.topics import SHARED_CONTEXT, configured_topic
 from web import common
 from web.admin import jobs
@@ -44,7 +44,17 @@ HERE = Path(__file__).resolve().parent
 templates = common.templates(HERE)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 NAV = [("/", "Dashboard"), ("/articles", "Articles"), ("/topics", "Topics"), ("/feeds", "Feeds"),
-       ("/digests", "Digests"), ("/votes", "Votes"), ("/subscribers", "Subscribers")]
+       ("/digests", "Digests"), ("/votes", "Votes"), ("/telemetry", "Telemetry"), ("/subscribers", "Subscribers")]
+
+
+def usd(value: float | None) -> str:
+    """Dollars for the telemetry: cents for small amounts, "–" when there is nothing to divide by."""
+    if value is None:
+        return "–"
+    return f"${value:.3f}" if 0 < value < 0.1 else f"${value:,.2f}"
+
+
+templates.env.filters["usd"] = usd
 
 
 # Shown in the header and the browser tab (the reader is "AI Nieuws Analist").
@@ -301,7 +311,7 @@ def topic_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
 
 
 @app.get("/topics/{slug}", response_class=HTMLResponse)
-def topic_detail(request: Request, slug: str, conn: sqlite3.Connection = Depends(get_db)):
+def topic_detail(request: Request, slug: str, days: int = 28, conn: sqlite3.Connection = Depends(get_db)):
     row = conn.execute("SELECT * FROM topics WHERE slug = ?", (slug,)).fetchone()
     if row is None:
         raise HTTPException(404, "No such topic")
@@ -332,6 +342,8 @@ def topic_detail(request: Request, slug: str, conn: sqlite3.Connection = Depends
 
     return page(
         request, "topic.html", "/topics", topic=row, files=files, full_triage=full_triage, error=error,
+        telemetry=topic_telemetry(conn, row["id"], days if days in TELEMETRY_PERIODS else 28),
+        periods=TELEMETRY_PERIODS,
         tags=common.topic_tags(slug), threshold=triage.SELECT_THRESHOLD, path=f"config/topics/{slug}/",
         feeds=conn.execute("SELECT * FROM sources WHERE topic_id = ? ORDER BY name", (row["id"],)).fetchall(),
     )
@@ -453,6 +465,133 @@ def digest_email(digest_id: int, conn: sqlite3.Connection = Depends(get_db)):
     # Shown in a sandboxed iframe on the digest page: the email exactly as sent.
     return HTMLResponse(digest_or_404(conn, digest_id)["body_html"],
                         headers={"Content-Security-Policy": "script-src 'none'"})
+
+
+# --- telemetry ------------------------------------------------------------------------
+
+TELEMETRY_PERIODS = {28: "4 weeks", 84: "12 weeks", 0: "All"}
+
+
+def per(amount: float, count: float) -> float | None:
+    return amount / count if count else None
+
+
+def with_reach(conn: sqlite3.Connection, read):
+    """read() with votes.db attached as "v"; (result, None), or (None, why not) without a usable votes.db."""
+    if not votes.available(common.db_path()):
+        return None, "data/votes.db doesn't exist yet."
+    try:
+        votes.attach(conn, common.db_path())
+    except db.SchemaError as e:
+        return None, str(e)
+    try:
+        return read(), None
+    finally:
+        conn.execute("DETACH DATABASE v")
+
+
+def subscriber_counts(conn: sqlite3.Connection) -> tuple[dict[int, int], int]:
+    """({topic_id: active subscribers}, active subscribers of any topic)."""
+    rows = conn.execute("SELECT s.topic_id, count(*) AS n FROM subscriptions s JOIN recipients r ON r.id = s.recipient_id "
+                        "WHERE r.active = 1 GROUP BY s.topic_id")
+    total = conn.execute("SELECT count(DISTINCT r.id) FROM recipients r JOIN subscriptions s ON s.recipient_id = r.id "
+                         "WHERE r.active = 1").fetchone()[0]
+    return {r["topic_id"]: r["n"] for r in rows}, total
+
+
+def editions_sent(conn: sqlite3.Connection, since: str | None) -> dict[int, int]:
+    """{topic_id: editions written in the period that reached someone}."""
+    rows = conn.execute(
+        """
+        SELECT topic_id, count(*) AS n FROM digests d
+        WHERE (:since IS NULL OR d.created_at >= :since)
+          AND (d.status = 'sent' OR EXISTS (SELECT 1 FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent'))
+        GROUP BY topic_id
+        """,
+        {"since": since},
+    )
+    return {r["topic_id"]: r["n"] for r in rows}
+
+
+def period_weeks(conn: sqlite3.Connection, days: int) -> float:
+    """The period's length in weeks; "All" runs from the first filed call (at least one week)."""
+    if days:
+        return days / 7
+    first = common.parse_iso(conn.execute("SELECT min(called_at) FROM llm_calls").fetchone()[0])
+    return max((datetime.now(timezone.utc) - first).days / 7, 1) if first else 1
+
+
+def trend_chart(cost_weeks: dict[str, float], reach_weeks: dict[str, dict]) -> list[dict]:
+    """Per week (oldest first): cost and views, each scaled 0–100 against the highest week."""
+    weeks = sorted(set(cost_weeks) | set(reach_weeks))
+    top_cost = max(cost_weeks.values(), default=0) or 1
+    top_views = max((w["views"] for w in reach_weeks.values()), default=0) or 1
+    return [{"week": week, "cost": cost_weeks.get(week, 0.0), "views": reach_weeks.get(week, {}).get("views", 0),
+             "clicks": reach_weeks.get(week, {}).get("clicks", 0),
+             "cost_pct": 100 * cost_weeks.get(week, 0.0) / top_cost,
+             "views_pct": 100 * reach_weeks.get(week, {}).get("views", 0) / top_views} for week in weeks]
+
+
+def topic_telemetry(conn: sqlite3.Connection, topic_id: int, days: int) -> dict:
+    """The topic page's reach and cost: the period's numbers, the cost per role, and every sent edition."""
+    since = iso_days_ago(days) if days else None
+    prices = costs.load_prices()
+    the_bill = costs.bill(conn, since or "", db.to_iso(datetime.now(timezone.utc) + timedelta(seconds=1)), prices)
+    cost = the_bill.topic(topic_id)
+    subscribers = subscriber_counts(conn)[0].get(topic_id, 0)
+    editions = costs.sent_editions(conn, topic_id, prices)
+    reached, reach_missing = with_reach(conn, lambda: (
+        reach.per_topic(conn, since).get(topic_id, {}), reach.per_edition(conn, topic_id),
+        reach.likes_per_edition(conn, topic_id)))
+    seen, per_edition, likes = reached or ({}, {}, {})
+    for edition in editions:
+        edition.update(per_edition.get(edition["id"], {"views": 0, "clicks": 0, "readers": 0}),
+                       likes=likes.get(edition["id"], 0))
+    views, clicks = seen.get("views", 0), seen.get("clicks", 0)
+    roles = costs.by_role(the_bill.costs.get(topic_id, {}))
+    return {"days": days, "cost": cost, "editions_sent": editions_sent(conn, since).get(topic_id, 0),
+            "subscribers": subscribers, "per_subscriber_week": per(cost, subscribers * period_weeks(conn, days)),
+            "views": views, "per_view": per(cost, views), "clicks": clicks, "per_click": per(cost, clicks),
+            "roles": [(role, amount, 100 * amount / cost if cost else 0) for role, amount in roles.items()],
+            "editions": editions, "reach_missing": reach_missing}
+
+
+@app.get("/telemetry", response_class=HTMLResponse)
+def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depends(get_db)):
+    """What the office costs (app.costs) against what readers do with it (app.reach), per topic."""
+    days = days if days in TELEMETRY_PERIODS else 28
+    since = iso_days_ago(days) if days else None
+    prices = costs.load_prices()
+    the_bill = costs.bill(conn, since or "", db.to_iso(datetime.now(timezone.utc) + timedelta(seconds=1)), prices)
+    weeks = period_weeks(conn, days)
+    subscribers, all_subscribers = subscriber_counts(conn)
+    editions = editions_sent(conn, since)
+    reached, reach_missing = with_reach(
+        conn, lambda: (reach.per_topic(conn, since), reach.totals(conn, since), reach.per_week(conn, since)))
+    topic_reach, total_reach, reach_weeks = reached or (
+        {}, {"views": 0, "clicks": 0, "readers": 0, "scanner_clicks": 0}, {})
+
+    rows = []
+    for t in common.topics(conn, include_inactive=True):
+        cost, seen = the_bill.topic(t["id"]), topic_reach.get(t["id"], {})
+        if not (cost or editions.get(t["id"]) or seen or (t["active"] and subscribers.get(t["id"]))):
+            continue
+        views, clicks, subs = seen.get("views", 0), seen.get("clicks", 0), subscribers.get(t["id"], 0)
+        rows.append({"topic": t, "cost": cost, "editions": editions.get(t["id"], 0),
+                     "per_edition": per(cost, editions.get(t["id"], 0)), "subscribers": subs,
+                     "per_subscriber_week": per(cost, subs * weeks), "views": views, "per_view": per(cost, views),
+                     "clicks": clicks, "per_click": per(cost, clicks), "readers": seen.get("readers", 0)})
+    rows.sort(key=lambda r: -r["cost"])
+
+    total = the_bill.total
+    summary = {"cost": total, "per_week": total / weeks, "editions": sum(editions.values()),
+               "per_edition": per(total, sum(editions.values())), "subscribers": all_subscribers,
+               "per_subscriber_week": per(total, all_subscribers * weeks), **total_reach,
+               "per_view": per(total, total_reach["views"]), "per_click": per(total, total_reach["clicks"])}
+    return page(request, "telemetry.html", "/telemetry", days=days, periods=TELEMETRY_PERIODS, rows=rows,
+                summary=summary, unassigned=the_bill.topic(None), unpriced=the_bill.unpriced_calls,
+                calls=the_bill.calls, reach_missing=reach_missing,
+                trend=trend_chart(costs.per_week(conn, since, prices), reach_weeks))
 
 
 # --- votes ----------------------------------------------------------------------------

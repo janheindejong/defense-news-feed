@@ -7,6 +7,39 @@
   {% if topic.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %} ·
   <a href="/articles?topic={{ topic.slug }}&verdict=selected">selected articles</a> ·
   <a href="/digests?topic={{ topic.slug }}">digests</a></p>
+{% set m = telemetry %}
+<div class="section-head">
+<h2 class="section-label">Reach and cost</h2>
+<nav class="tabs small-tabs" aria-label="Period">
+  {% for d, label in periods.items() %}<a href="/topics/{{ topic.slug }}?days={{ d }}" {% if m.days == d %}class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+</div>
+{% if m.reach_missing %}<div class="flash bad">No views or clicks: {{ m.reach_missing }}</div>{% endif %}
+<dl class="stats wide">
+  <div><dt>Cost</dt><dd>{{ m.cost | usd }}</dd><p class="small muted">{{ m.editions_sent }} editions sent</p></div>
+  <div><dt>Subscribers</dt><dd>{{ m.subscribers }}</dd><p class="small muted">{{ m.per_subscriber_week | usd }} per week each</p></div>
+  <div><dt>Views</dt><dd>{{ m.views }}</dd><p class="small muted">{{ m.per_view | usd }} each</p></div>
+  <div><dt>Clicks</dt><dd>{{ m.clicks }}</dd><p class="small muted">{{ m.per_click | usd }} each</p></div>
+</dl>
+{% if m.cost %}
+<p class="small muted" style="margin-bottom:.35rem">Where the money goes</p>
+<div class="money-bar" role="img" aria-label="Cost per role">
+  {% for role, amount, pct in m.roles %}{% if pct %}<span class="role-{{ loop.index }}" style="width:{{ pct }}%" title="{{ role }}: {{ amount | usd }}"></span>{% endif %}{% endfor %}
+</div>
+<p class="legend small muted">{% for role, amount, pct in m.roles %}<span class="key role-{{ loop.index }}"></span>{{ role }} {{ amount | usd }}{% endfor %}</p>
+{% endif %}
+<div class="table-wrap"><table>
+  <tr><th>Edition</th><th>Sent</th><th class="num">Recipients</th><th class="num">Views</th><th class="num">Clicks</th>
+    <th class="num">Likes</th><th class="num">Cost</th></tr>
+  {% for e in m.editions %}
+  <tr><td><a class="row-title" href="/digests/{{ e.id }}">Week {{ e.week }}</a></td><td class="date">{{ (e.sent_at or e.created_at) | local_time }}</td>
+    <td class="num">{{ e.recipients }}</td><td class="num">{{ e.views }}</td><td class="num">{{ e.clicks }}</td>
+    <td class="num">{{ e.likes }}</td><td class="num">{{ e.cost | usd }}</td></tr>
+  {% else %}
+  <tr><td colspan="7" class="muted">No edition sent yet.</td></tr>
+  {% endfor %}
+</table></div>
+
 <p class="small muted">Read-only, shown as the model gets it (HTML comments removed). The context the model sees is the
   shared context, then the division's (if the topic has one), then the topic focus. Triage and digest prompts and the tag list
   are the topic's own if it has them, otherwise the division's, otherwise the shared ones in <code>config/prompts/</code>. Edit the files in the repository.</p>

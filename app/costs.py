@@ -13,9 +13,11 @@ import json
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from app import triage
+from app.db import to_iso
 from app.feeds import table_rows
 from app.llm import CONFIG_DIR
 
@@ -102,3 +104,68 @@ def bill(conn: sqlite3.Connection, start: str, end: str, prices: dict[str, Price
 
 def _ids(json_array: str | None) -> list[int]:
     return [i for i in json.loads(json_array or "[]") if i is not None]
+
+
+# The office's roles (ARCHITECTURE.md), as the topic page shows where a topic's money goes.
+ROLES = {"triage": "Intern, first look", "summarize": "Intern, summaries (share)",
+         "rescore": "Intern, second look", "digest_plan": "Editor", "digest_write": "Editor"}
+
+
+def by_role(costs_by_stage: dict) -> dict[str, float]:
+    """{role: dollars}, in the order of ROLES."""
+    result: dict[str, float] = {}
+    for stage, role in ROLES.items():
+        result[role] = result.get(role, 0.0) + costs_by_stage.get(stage, 0.0)
+    return result
+
+
+def per_week(conn: sqlite3.Connection, since: str | None, prices: dict[str, Price] | None = None) -> dict[str, float]:
+    """{Monday of the week (YYYY-MM-DD): dollars}, all topics. Calls by unpriced models count as 0 here."""
+    prices = load_prices() if prices is None else prices
+    rows = conn.execute(
+        """
+        SELECT date(called_at, '-6 days', 'weekday 1') AS week, model, sum(input_tokens) AS input_tokens,
+               sum(output_tokens) AS output_tokens, sum(cache_read_tokens) AS cache_read_tokens,
+               sum(cache_write_tokens) AS cache_write_tokens
+        FROM llm_calls WHERE :since IS NULL OR called_at >= :since GROUP BY week, model
+        """,
+        {"since": since},
+    )
+    weeks: dict[str, float] = defaultdict(float)
+    for row in rows:
+        price = prices.get(row["model"])
+        weeks[row["week"]] += price.of(row) if price else 0.0
+    return dict(weeks)
+
+
+def sent_editions(conn: sqlite3.Connection, topic_id: int, prices: dict[str, Price] | None = None) -> list[dict]:
+    """The topic's editions that reached someone, newest first, each with its cost.
+
+    An edition's cost is the topic's share of everything filed after the previous
+    edition was written, up to and including its own writing (the first edition:
+    the week before it).
+    """
+    prices = load_prices() if prices is None else prices
+    rows = conn.execute(
+        """
+        SELECT d.id, d.created_at, d.period_end,
+               (SELECT min(sent_at) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS sent_at,
+               (SELECT count(*) FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent') AS recipients
+        FROM digests d
+        WHERE d.topic_id = ?
+          AND (d.status = 'sent' OR EXISTS (SELECT 1 FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent'))
+        ORDER BY d.created_at, d.id
+        """,
+        (topic_id,),
+    ).fetchall()
+    editions, start = [], None
+    for row in rows:
+        created = datetime.fromisoformat(row["created_at"].replace("Z", "+00:00"))
+        end = to_iso(created + timedelta(seconds=1))  # the write call is filed just before the digest
+        start = start or to_iso(created - timedelta(days=7))
+        edition = dict(row)
+        edition["cost"] = bill(conn, start, end, prices).topic(topic_id)
+        edition["week"] = datetime.fromisoformat(row["period_end"].replace("Z", "+00:00")).isocalendar().week
+        editions.append(edition)
+        start = end
+    return editions[::-1]

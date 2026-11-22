@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Telemetry{% endblock %}
+{% block content %}
+<header class="page-head"><div><h1>Telemetry</h1></div></header>
+<nav class="tabs" aria-label="Period">
+  {% for d, label in periods.items() %}<a href="/telemetry?days={{ d }}" {% if days == d %}class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% if reach_missing %}<div class="flash bad">No views or clicks: {{ reach_missing }}</div>{% endif %}
+
+<dl class="stats wide">
+  <div><dt>Cost</dt><dd>{{ summary.cost | usd }}</dd><p class="small muted">{{ summary.per_week | usd }} per week</p></div>
+  <div><dt>Editions sent</dt><dd>{{ summary.editions }}</dd><p class="small muted">{{ summary.per_edition | usd }} each</p></div>
+  <div><dt>Subscribers</dt><dd>{{ summary.subscribers }}</dd><p class="small muted">{{ summary.per_subscriber_week | usd }} per week each</p></div>
+  <div><dt>Views</dt><dd>{{ summary.views }}</dd><p class="small muted">{{ summary.per_view | usd }} each · {{ summary.readers }} readers</p></div>
+  <div><dt>Article clicks</dt><dd>{{ summary.clicks }}</dd><p class="small muted">{{ summary.per_click | usd }} each</p></div>
+</dl>
+
+<h2 class="section-label">Per week</h2>
+{% if trend %}
+<p class="legend small muted"><span class="key cost"></span>Cost <span class="key views"></span>Views</p>
+<svg class="trend" viewBox="0 0 {{ trend | length * 10 }} 100" preserveAspectRatio="none" role="img"
+     aria-label="Cost and views per week">
+  {% for w in trend %}<rect class="bar" x="{{ loop.index0 * 10 + 2 }}" y="{{ 100 - w.cost_pct * 0.92 }}" width="6"
+    height="{{ w.cost_pct * 0.92 }}"><title>Week of {{ w.week }}: {{ w.cost | usd }}, {{ w.views }} views, {{ w.clicks }} clicks</title></rect>{% endfor %}
+  {% if trend | length > 1 %}<polyline class="line" vector-effect="non-scaling-stroke"
+    points="{% for w in trend %}{{ loop.index0 * 10 + 5 }},{{ 100 - w.views_pct * 0.92 }} {% endfor %}"/>{% endif %}
+</svg>
+<div class="trend-labels small muted"><span>{{ trend[0].week | date_en }}</span>{% if trend | length > 1 %}<span>{{ trend[-1].week | date_en }}</span>{% endif %}</div>
+{% else %}<p class="muted">Nothing filed in this period yet.</p>{% endif %}
+
+<h2 class="section-label">Per topic</h2>
+<div class="table-wrap"><table>
+  <tr><th>Topic</th><th class="num">Cost</th><th class="num">Editions</th><th class="num">Per edition</th>
+    <th class="num">Subscribers</th><th class="num">Per sub / week</th><th class="num">Views</th><th class="num">Per view</th>
+    <th class="num">Clicks</th><th class="num">Per click</th></tr>
+  {% for r in rows %}
+  <tr {% if not r.topic.active %}class="muted"{% endif %}>
+    <td><a class="row-title" href="/topics/{{ r.topic.slug }}">{{ r.topic.name }}</a>{% if not r.topic.active %} <span class="badge">inactive</span>{% endif %}</td>
+    <td class="num">{{ r.cost | usd }}</td><td class="num">{{ r.editions }}</td><td class="num">{{ r.per_edition | usd }}</td>
+    <td class="num">{{ r.subscribers }}</td><td class="num">{{ r.per_subscriber_week | usd }}</td>
+    <td class="num">{{ r.views }}</td><td class="num">{{ r.per_view | usd }}</td>
+    <td class="num">{{ r.clicks }}</td><td class="num">{{ r.per_click | usd }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="10" class="muted">Nothing filed in this period yet.</td></tr>
+  {% endfor %}
+  {% if unassigned %}
+  <tr class="muted"><td>Summaries no topic selected</td><td class="num">{{ unassigned | usd }}</td><td colspan="8"></td></tr>
+  {% endif %}
+  {% if rows %}
+  <tr class="total"><td><strong>Total</strong></td><td class="num"><strong>{{ summary.cost | usd }}</strong></td>
+    <td class="num">{{ summary.editions }}</td><td class="num">{{ summary.per_edition | usd }}</td>
+    <td class="num">{{ summary.subscribers }}</td><td class="num">{{ summary.per_subscriber_week | usd }}</td>
+    <td class="num">{{ summary.views }}</td><td class="num">{{ summary.per_view | usd }}</td>
+    <td class="num">{{ summary.clicks }}</td><td class="num">{{ summary.per_click | usd }}</td></tr>
+  {% endif %}
+</table></div>
+<p class="small muted">{{ calls }} Claude calls in this period{% if unpriced %}, {{ unpriced }} by a model missing from
+  <code>config/prices.md</code> (not in the cost){% endif %}.
+  {% if summary.scanner_clicks %}{{ summary.scanner_clicks }} clicks left out as a mail scanner's.{% endif %}</p>
+{% endblock %}

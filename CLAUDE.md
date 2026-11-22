@@ -25,7 +25,10 @@ that answered) through `llm.record_usage`, right after the response and before
 the answer is checked, since rejected answers are billed too. `app/costs.py`
 prices them with `config/prices.md` (dollars per million tokens), sharing a
 summary's cost over the topics that selected the article at the first look.
-A new Claude call must file its usage the same way.
+A new Claude call must file its usage the same way. The admin's **Telemetry**
+page sets that cost against the readers' views and clicks (`app/reach.py`,
+counting rules in its docstring), in total and per topic; each topic page
+shows the same per edition and where its money goes per office role.
 
 Jobs: `daily` = fetch → triage → extract → summarize → rescore (every 6 h on
 the Pi); `weekly` = summarize → rescore → digest → email (Monday 07:00).

@@ -162,8 +162,9 @@ without a tracking pixel (Outlook blocks images anyway). Opening the email
 itself isn't counted; "Lees online" brings readers to the site. A visitor is
 the random `lezer` cookie, never a name or address, and nothing goes to third
 parties. Mail scanners click every link right after a send; their clicks come
-from new visitors in a burst (`new_visitor`), so they can be left out when
-counting.
+from new visitors in a burst (`new_visitor`) and are left out when counting
+(`app/reach.py`). The admin's Telemetry page sets cost per topic against
+these: cost per edition, per subscriber per week, per view and per click.
 
 **A Raspberry Pi is enough.** It only fetches pages, runs SQLite and calls an
 API; the AI runs at Anthropic. systemd timers with `Persistent=true` catch up
