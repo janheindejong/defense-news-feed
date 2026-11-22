@@ -1,13 +1,6 @@
-{% from "macros.html" import pager, score_chip %}
+{% from "macros.html" import pager, score_chip, sort_th as header %}
 <p class="result-count">{{ result.total }} article{{ '' if result.total == 1 else 's' }}</p>
-{# Sorted in the database, over all pages (common.ARTICLE_SORTS): a header is a link to the list in that order. #}
-{% macro sort_th(key, label, num=False) -%}
-{%- set on = order[0] == key -%}
-{%- set flip = ('asc' if order[1] == 'desc' else 'desc') if on else sorts[key][1] -%}
-{%- set url = "/articles?" ~ query_string(params, sort=key, dir=flip, page=1) -%}
-<th data-nosort {% if num %}class="num"{% endif %} {% if on %}aria-sort="{{ 'descending' if order[1] == 'desc' else 'ascending' }}"{% endif %}>
-  <a href="{{ url }}" hx-get="{{ url }}" hx-target="#results" hx-push-url="true">{{ label }}</a></th>
-{%- endmacro %}
+{% macro sort_th(key, label, num=False) %}{{ header(key, label, order, params, "/articles", sorts[key][1], num) }}{% endmacro %}
 <span id="sort-state" hidden><input type="hidden" name="sort" value="{{ f.sort }}"><input type="hidden" name="dir" value="{{ f.dir }}"></span>
 <div class="table-wrap"><table>
 <tr>{{ sort_th("date", "Date") }}{{ sort_th("title", "Article") }}{{ sort_th("status", "Status") }}<th data-nosort>Topics (score)</th>

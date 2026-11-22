@@ -317,7 +317,8 @@ def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     result = common.find_articles(conn, f, public=True)
     for row in result.rows:
         row["tags"] = common.article_tags(row, f.topic)
-    context = {"f": f, "params": f.as_params(), "result": result}
+    context = {"f": f, "params": f.as_params(), "result": result, "order": common.article_order(f, public=True),
+               "sorts": common.ARTICLE_SORTS}
     if request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target") == "results":
         return templates.TemplateResponse(request, "_article_results.html", context)
     options = common.filter_options(conn, f, lambda d: f"Laatste {d} dagen", "Alles")

@@ -9,10 +9,10 @@
 <header class="page-head">
   <div>
     <h1>Artikelen</h1>
-    <p class="lead">Alle geselecteerde artikelen, nieuwste eerst.</p>
+    <p class="lead">Alle geselecteerde artikelen.</p>
   </div>
 </header>
-<form class="filters" action="/artikelen" hx-get="/artikelen" hx-target="#results" hx-push-url="true"
+<form class="filters" action="/artikelen" hx-get="/artikelen" hx-target="#results" hx-push-url="true" hx-include="#sort-state"
       hx-trigger="change, input changed delay:400ms from:input[name=q], submit">
   <label class="grow">Zoek in titel en samenvatting <input type="search" name="q" value="{{ f.q }}" placeholder="Bijvoorbeeld drone, USV, PNT…"></label>
   <label>Nieuwsbrief {{ select("topic", f.topic, options.topic, "Alle nieuwsbrieven") }}</label>

@@ -315,9 +315,10 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .sortable-tables main table tr:first-child > th:not([data-nosort]):hover { color: var(--ink); }
 main table th a { color: inherit; }
 main table th a:hover { color: var(--ink); text-decoration: none; }
-.sortable-tables main table th[aria-sort] { color: var(--ink); }
-.sortable-tables main table th[aria-sort=descending]::after { content: " ↓"; }
-.sortable-tables main table th[aria-sort=ascending]::after { content: " ↑"; }
+/* Server-sorted headers (the article lists) carry aria-sort without JS; admin.js sets it on the others. */
+main table th[aria-sort] { color: var(--ink); }
+main table th[aria-sort=descending]::after { content: " ↓"; }
+main table th[aria-sort=ascending]::after { content: " ↑"; }
 /* Narrow checkbox columns: the header wraps, the box is centred. */
 th.check { white-space: normal; text-align: center; min-width: 6.5rem; max-width: 9rem; line-height: 1.35; vertical-align: bottom; }
 td.check { text-align: center; vertical-align: middle; }

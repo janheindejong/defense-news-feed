@@ -35,3 +35,14 @@
   {% endfor %}
 </select>
 {%- endmacro %}
+
+{# A column header of an article list sorted in the database (common.ARTICLE_SORTS), over all pages:
+   a link to the list in that order, the other way round when it is already sorted on it.
+   order: (key, direction) from common.article_order; base: the list's path. #}
+{% macro sort_th(key, label, order, params, base, first_dir, num=False) -%}
+{%- set on = order[0] == key -%}
+{%- set flip = ('asc' if order[1] == 'desc' else 'desc') if on else first_dir -%}
+{%- set url = base ~ "?" ~ query_string(params, sort=key, dir=flip, page=1) -%}
+<th data-nosort {% if num %}class="num"{% endif %} {% if on %}aria-sort="{{ 'descending' if order[1] == 'desc' else 'ascending' }}"{% endif %}>
+  <a href="{{ url }}" hx-get="{{ url }}" hx-target="#results" hx-push-url="true">{{ label }}</a></th>
+{%- endmacro %}

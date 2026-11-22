@@ -138,6 +138,30 @@ def test_highlight_escapes_and_ignores_case():
     assert common.highlight(None, "a") == ""
 
 
+def test_reader_articles_sort_on_their_columns(reader, db):
+    """Sorted over all matching articles in the database; Relevantie is the best score in the filtered topics."""
+    db.execute("INSERT INTO sources (id, name, url) VALUES (2, 'Alpha feed', 'https://alpha.example/feed')")
+    add_article(db, 5, status="extracted", title="Newest story")
+    db.execute("UPDATE articles SET source_id = 2, published_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = 5")
+    add_score(db, 5, topic_id=2, score=6)
+
+    def ids(query):
+        html = reader.get("/artikelen" + query).text
+        return [int(i) for i in re.findall(r'class="title-cell"><a href="https://example.com/(\d+)"', html)]
+
+    assert ids("") == [5, 4, 1]                              # newest first; ties by id
+    assert ids("?sort=score") == [1, 4, 5]
+    assert ids("?sort=score&topic=space") == [4, 5]          # the score in the chosen topic
+    assert ids("?sort=source&dir=asc") == [5, 1, 4]          # Alpha feed, then Test feed
+    assert ids("?sort=title") == [5, 1, 4]
+    assert ids("?sort=title&dir=desc") == [4, 1, 5]
+    assert ids("?sort=clicks") == ids("?sort=status") == [5, 4, 1]  # admin-only columns: newest first
+    html = reader.get("/artikelen?sort=score").text
+    header = html.split('<table class="article-table">')[1].split("</tr>")[0]
+    assert 'aria-sort="descending"' in header and "sort=score&amp;dir=asc" in header  # clicking again flips it
+    assert 'name="sort" value="score"' in html                # the filters keep the order
+
+
 def test_reader_partial_for_htmx(reader):
     response = reader.get("/artikelen?topic=space", headers={"HX-Request": "true", "HX-Target": "results"})
     assert "<html" not in response.text and "Space story" in response.text

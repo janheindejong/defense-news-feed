@@ -163,7 +163,8 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   only for that password and sets a session cookie signed with it.
   Every table sorts by clicking a column header (`web/static/admin.js`, in the
   browser: give a cell `data-sort` when its text doesn't sort right, mark a
-  total row `class="total"`). The Articles list sorts only its current page.
+  total row `class="total"`). The Articles list is sorted in the database
+  instead, over all pages (see the shared article query below).
   Every write must be an HTMX request (`HX-Request` header, CSRF guard). Jobs
   started from the admin (`web/admin/jobs.py`) run `run_pipeline.py` under
   `flock` and log to `data/logs/`. Never add a job that emails the recipient
@@ -182,9 +183,15 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   `:root[data-theme="dark"]` in `style.css`, not `prefers-color-scheme`.
 - The shared article query and filters are in `web/common.py`
   (`find_articles`); keep both sites on it. Its search (`q`) matches title or
-  summary. On the reader's `/artikelen` a row opens to the whole summary and
-  the tags (tag = filter link); "Compact" / "Uitgebreid" closes or opens all
-  rows, remembered per browser (`data-article-view` on `<html>`, `reader.js`).
+  summary. Both article lists sort in the database, over all pages: a column
+  header (`sort_th` in `web/templates/macros.html`) links to the list in
+  `common.ARTICLE_SORTS` order (`?sort=…&dir=…`), and the filters keep it
+  (`#sort-state`). The reader sorts only on `READER_SORTS` (date, title,
+  source, score: the best score among the verdicts matching the filters);
+  readers' clicks and likes stay admin-only. On the reader's `/artikelen` a row
+  opens to the whole summary and the tags (tag = filter link); "Compact" /
+  "Uitgebreid" closes or opens all rows, remembered per browser
+  (`data-article-view` on `<html>`, `reader.js`).
 
 ## Services and timers (Raspberry Pi)
 

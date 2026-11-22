@@ -207,8 +207,8 @@ class ArticleFilter:
     q: str = ""           # search in title and summary
     status: str = ""      # admin only: articles.status
     verdict: str = ""     # admin only: selected / rejected / include / exclude / unscored
-    sort: str = ""        # admin only: a key of ARTICLE_SORTS; empty = newest first
-    dir: str = ""         # admin only: asc / desc; empty = the sort's own direction
+    sort: str = ""        # a key of ARTICLE_SORTS (the reader: of READER_SORTS); empty = newest first
+    dir: str = ""         # asc / desc; empty = the sort's own direction
     page: int = 1
 
     @classmethod
@@ -236,20 +236,26 @@ class ArticleFilter:
         return {f.name: getattr(self, f.name) for f in fields(self)}
 
 
-# The admin's Articles list sorts on these columns, over all matching articles: (SQL, first direction).
+# The article lists sort on these columns, over all matching articles: (SQL, first direction).
+# "score" is the highest score among the verdicts that match the filters (built in find_articles).
 # Clicks and likes are in telemetry.db, which must be attached for them (app.db.attach_telemetry).
 ARTICLE_SORTS = {
     "date": ("COALESCE(a.published_at, a.fetched_at)", "desc"),
     "title": ("a.title COLLATE NOCASE", "asc"),
+    "source": ("s.name COLLATE NOCASE", "asc"),
+    "score": (None, "desc"),
     "status": ("a.status", "asc"),
     "clicks": (reach.ARTICLE_CLICKS, "desc"),
     "likes": (reach.ARTICLE_LIKES, "desc"),
 }
+# The reader's columns: no status, and readers' clicks and likes stay in the admin.
+READER_SORTS = ("date", "title", "source", "score")
 
 
-def article_order(f: "ArticleFilter") -> tuple[str, str]:
+def article_order(f: "ArticleFilter", public: bool = False) -> tuple[str, str]:
     """The sort key and direction the list is in: the filter's, or newest first."""
-    key = f.sort if f.sort in ARTICLE_SORTS else "date"
+    allowed = READER_SORTS if public else ARTICLE_SORTS
+    key = f.sort if f.sort in allowed else "date"
     direction = f.dir if f.dir in ("asc", "desc") and key == f.sort else ARTICLE_SORTS[key][1]
     return key, direction
 
@@ -263,7 +269,7 @@ class ArticlePage:
 
 
 def find_articles(conn: sqlite3.Connection, f: ArticleFilter, public: bool) -> ArticlePage:
-    """Articles matching the filter, newest first (the admin: in f.sort's order), with their per-topic verdicts.
+    """Articles matching the filter in article_order's order (newest first by default), with their per-topic verdicts.
 
     public=True (reader site): only extracted/failed articles chosen by at least
     one active topic; topic, tag and score filters apply to the chosen verdicts.
@@ -325,8 +331,13 @@ def find_articles(conn: sqlite3.Connection, f: ArticleFilter, public: bool) -> A
     pages = max(1, math.ceil(total / PAGE_SIZE))
     page = min(f.page, pages)
 
-    key, direction = article_order(f) if not public else ("date", "desc")
-    order = f"{ARTICLE_SORTS[key][0]} {direction.upper()}, a.id {direction.upper()}"
+    key, direction = article_order(f, public)
+    sort_sql, sort_args = ARTICLE_SORTS[key][0], []
+    if key == "score":
+        sort_sql = ("(SELECT max(t.score) FROM article_topics t JOIN topics tp ON tp.id = t.topic_id "
+                    "WHERE t.article_id = a.id" + "".join(f" AND {v}" for v in verdict) + ")")
+        sort_args = verdict_args
+    order = f"{sort_sql} {direction.upper()}, a.id {direction.upper()}"
     rows = [dict(r) for r in conn.execute(
         f"""
         SELECT a.id, a.title, a.url, a.final_url, a.published_at, a.fetched_at, a.status, a.summary,
@@ -336,7 +347,7 @@ def find_articles(conn: sqlite3.Connection, f: ArticleFilter, public: bool) -> A
         ORDER BY {order}
         LIMIT ? OFFSET ?
         """,
-        args + [PAGE_SIZE, (page - 1) * PAGE_SIZE],
+        args + sort_args + [PAGE_SIZE, (page - 1) * PAGE_SIZE],
     )]
     attach_verdicts(conn, rows, public)
     return ArticlePage(rows, total, page, pages)

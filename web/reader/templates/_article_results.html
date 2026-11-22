@@ -1,5 +1,6 @@
 {% from "macros.html" import pager %}
 <p class="result-count">{{ result.total }} artikel{{ '' if result.total == 1 else 'en' }}</p>
+<span id="sort-state" hidden><input type="hidden" name="sort" value="{{ f.sort }}"><input type="hidden" name="dir" value="{{ f.dir }}"></span>
 {% if result.rows %}
 {% with rows = result.rows %}{% include "_article_table.html" %}{% endwith %}
 {% else %}
