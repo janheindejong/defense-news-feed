@@ -550,10 +550,14 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 
 /* Likes (app.likes): a thumbs up with the number of likes at the end of each
    top story and short item in an edition. Quiet until hovered or chosen. */
+/* Centred on the text of its line at any button size: "middle" centres it on the lowercase letters, the
+   small lift on the whole line of text; the negative margins keep the button from widening the line. */
 .edition .prose .like {
   display: inline-flex;
-  margin-left: .35rem;
-  vertical-align: -.35em;
+  position: relative;
+  top: -.16em;
+  margin: -.5rem 0 -.5rem .35rem;
+  vertical-align: middle;
   white-space: nowrap;
 }
 .edition .prose .like button {
