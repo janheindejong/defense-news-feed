@@ -140,7 +140,10 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   through `data-theme` on `<html>`). Dark colours are tokens under
   `:root[data-theme="dark"]` in `style.css`, not `prefers-color-scheme`.
 - The shared article query and filters are in `web/common.py`
-  (`find_articles`); keep both sites on it.
+  (`find_articles`); keep both sites on it. Its search (`q`) matches title or
+  summary. On the reader's `/artikelen` a row opens to the whole summary and
+  the tags (tag = filter link); "Compact" / "Uitgebreid" closes or opens all
+  rows, remembered per browser (`data-article-view` on `<html>`, `reader.js`).
 
 ## Services and timers (Raspberry Pi)
 

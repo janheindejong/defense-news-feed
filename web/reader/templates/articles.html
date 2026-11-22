@@ -2,16 +2,21 @@
 {% from "macros.html" import select %}
 {% block title %}Artikelen{% endblock %}
 {% block content %}
+{# Compact or full view, remembered per browser; set before the rows render so they don't jump.
+   The attribute also tells the CSS that reader.js runs (otherwise everything shows, without toggles). #}
+<script>try { document.documentElement.dataset.articleView =
+  localStorage.getItem("articleView") === "full" ? "full" : "compact"; } catch (e) { document.documentElement.dataset.articleView = "compact"; }</script>
 <header class="page-head">
   <div>
     <h1>Artikelen</h1>
     <p class="lead">Alle artikelen die voor minstens één nieuwsbrief zijn geselecteerd, nieuwste eerst. De score (0–10)
-      geeft aan hoe relevant een artikel voor die nieuwsbrief is.</p>
+      geeft aan hoe relevant een artikel voor die nieuwsbrief is. Klik op een artikel voor de hele samenvatting
+      en de tags.</p>
   </div>
 </header>
 <form class="filters" action="/artikelen" hx-get="/artikelen" hx-target="#results" hx-push-url="true"
       hx-trigger="change, input changed delay:400ms from:input[name=q], submit">
-  <label class="grow">Zoek in titel <input type="search" name="q" value="{{ f.q }}" placeholder="Bijvoorbeeld drone, USV, PNT…"></label>
+  <label class="grow">Zoek in titel en samenvatting <input type="search" name="q" value="{{ f.q }}" placeholder="Bijvoorbeeld drone, USV, PNT…"></label>
   <label>Nieuwsbrief {{ select("topic", f.topic, options.topic, "Alle nieuwsbrieven") }}</label>
   <label>Tag {{ select("tag", f.tag, options.tag, "Alle tags") }}</label>
   <label>Minimale score {{ select("min_score", f.min_score or "", options.score, "Alle") }}</label>
@@ -19,5 +24,11 @@
   <label>Periode {{ select("days", f.days or "all", options.days, None) }}</label>
   <noscript><button>Filter</button></noscript>
 </form>
+<div class="view-switch">
+  <span id="view-label">Weergave</span>
+  <span class="segmented" role="group" aria-labelledby="view-label">
+    <button type="button" data-view="compact">Compact</button><button type="button" data-view="full">Uitgebreid</button>
+  </span>
+</div>
 <div id="results" class="results">{% include "_article_results.html" %}</div>
 {% endblock %}

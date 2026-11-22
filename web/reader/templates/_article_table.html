@@ -1,13 +1,18 @@
 {% from "macros.html" import score_chip %}
+{# A row shows two lines of summary; clicking it (or its arrow) opens the whole summary and the tags.
+   The "Uitgebreid" view opens every row (reader.js, reader.css). #}
 <div class="table-wrap"><table class="article-table">
-  <tr><th>Datum</th><th>Artikel</th><th>Bron</th><th>Relevantie per nieuwsbrief</th></tr>
+  <tr><th>Datum</th><th>Artikel</th><th>Bron</th><th>Relevantie per nieuwsbrief</th><th class="toggle"><span class="visually-hidden">Openen</span></th></tr>
   {% for a in rows %}
-  <tr>
+  <tr class="article-row">
     <td class="date">{{ (a.published_at or a.fetched_at) | date_nl }}</td>
-    <td class="title-cell"><a href="{{ a.link }}" rel="noopener noreferrer" target="_blank">{{ a.title }}</a>
-      {% if a.summary %}<span class="summary" title="{{ a.summary }}">{{ a.summary }}</span>{% endif %}</td>
+    <td class="title-cell"><a href="{{ a.link }}" rel="noopener noreferrer" target="_blank">{{ a.title | highlight(f.q) }}</a>
+      {% if a.summary %}<p class="summary">{{ a.summary | highlight(f.q) }}</p>{% endif %}
+      {% if a.tags %}<p class="tags">{% for t in a.tags %}<a class="chip tag" href="/artikelen?{{ query_string(params, tag=t, page=1) }}" title="Alle artikelen met de tag {{ t }}">{{ t }}</a>{% endfor %}</p>{% endif %}</td>
     <td class="source">{{ a.source }}</td>
     <td class="topics">{% for v in a.topics %}{{ score_chip(v.name, v.score, v.reason) }}{% endfor %}</td>
+    <td class="toggle"><button type="button" class="row-toggle" aria-expanded="false" aria-label="Hele samenvatting en tags tonen">
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td>
   </tr>
   {% endfor %}
 </table></div>

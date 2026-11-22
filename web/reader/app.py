@@ -230,6 +230,8 @@ def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     f = common.ArticleFilter.from_query(request.query_params)
     f.status = f.verdict = ""  # admin-only filters
     result = common.find_articles(conn, f, public=True)
+    for row in result.rows:
+        row["tags"] = common.article_tags(row, f.topic)
     context = {"f": f, "params": f.as_params(), "result": result}
     if request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target") == "results":
         return templates.TemplateResponse(request, "_article_results.html", context)

@@ -10,6 +10,7 @@ DEFENSE_NEWS_DB overrides the database path, e.g. to click through a copy:
 import json
 import math
 import os
+import re
 import sqlite3
 from dataclasses import dataclass, fields
 from datetime import datetime, timedelta, timezone
@@ -20,7 +21,7 @@ from zoneinfo import ZoneInfo
 import markdown
 from fastapi.templating import Jinja2Templates
 from jinja2 import ChoiceLoader, FileSystemLoader
-from markupsafe import Markup
+from markupsafe import Markup, escape
 
 from app import db, llm, stats, triage
 from app.digest import DUTCH_MONTHS
@@ -58,7 +59,7 @@ def templates(app_dir: Path) -> Jinja2Templates:
     env.loader = ChoiceLoader([FileSystemLoader(str(app_dir / "templates")),
                                FileSystemLoader(str(WEB_DIR / "templates"))])
     env.filters.update(local_time=local_time, date_nl=date_nl, date_en=date_en, md=render_markdown, number_nl=number_nl,
-                       from_json=lambda v: json.loads(v) if v else [])
+                       from_json=lambda v: json.loads(v) if v else [], highlight=highlight)
     env.globals["query_string"] = query_string
     env.globals["asset_version"] = asset_version
     return env_templates
@@ -116,6 +117,20 @@ def render_markdown(text: str | None) -> Markup:
     if not text:
         return Markup("")
     return Markup(markdown.markdown(text, extensions=["extra", "sane_lists"]))
+
+
+def highlight(text: str | None, query: str = "") -> Markup:
+    """Text, escaped, with each case-insensitive occurrence of query in <mark>."""
+    if not text:
+        return Markup("")
+    if not query:
+        return escape(text)
+    parts, pos = [], 0
+    for m in re.finditer(re.escape(query), text, re.IGNORECASE):
+        parts += [escape(text[pos:m.start()]), Markup("<mark>%s</mark>") % m.group()]
+        pos = m.end()
+    parts.append(escape(text[pos:]))
+    return Markup("").join(parts)
 
 
 def split_digest(body_md: str) -> tuple[str, str]:
@@ -189,7 +204,7 @@ class ArticleFilter:
     source: int = 0       # source id
     days: int = 30        # 0 = all time
     min_score: int = 0
-    q: str = ""           # title search
+    q: str = ""           # search in title and summary
     status: str = ""      # admin only: articles.status
     verdict: str = ""     # admin only: selected / rejected / include / exclude / unscored
     page: int = 1
@@ -243,8 +258,9 @@ def find_articles(conn: sqlite3.Connection, f: ArticleFilter, public: bool) -> A
         where.append("a.source_id = ?")
         args.append(f.source)
     if f.q:
-        where.append("a.title LIKE ? ESCAPE '\\'")
-        args.append("%" + f.q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+        where.append("(a.title LIKE ? ESCAPE '\\' OR a.summary LIKE ? ESCAPE '\\')")
+        pattern = "%" + f.q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        args += [pattern, pattern]
     if public:
         where.append("a.status IN ('extracted', 'failed')")
     elif f.status:
@@ -328,6 +344,11 @@ def attach_verdicts(conn: sqlite3.Connection, rows: list[dict], public: bool) ->
     for r in rows:
         r["topics"] = verdicts[r["id"]]
         r["link"] = r["final_url"] or r["url"]
+
+
+def article_tags(row: dict, topic_slug: str = "") -> list[str]:
+    """The tags of an article's verdicts (only that topic's, if given), sorted, each once."""
+    return sorted({t for v in row["topics"] if not topic_slug or v["slug"] == topic_slug for t in v["tags"]})
 
 
 def sources(conn: sqlite3.Connection) -> list[sqlite3.Row]:

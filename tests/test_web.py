@@ -110,7 +110,31 @@ def test_reader_filters_by_topic_tag_and_score(reader):
     html = reader.get("/artikelen?min_score=8").text
     assert "Selected drone story" in html and "Space story" not in html
     html = reader.get("/artikelen?q=drone").text
-    assert "Selected drone story" in html and "Space story" not in html
+    assert "Selected <mark>drone</mark> story" in html and "Space story" not in html
+
+
+def test_reader_search_includes_summary_and_marks_matches(reader, db):
+    db.execute("UPDATE articles SET summary = 'Trials with a <b>USV</b> swarm.' WHERE id = 4")
+    db.commit()
+    html = reader.get("/artikelen?q=usv").text
+    assert "Space story" in html and "Selected drone story" not in html
+    assert "Trials with a &lt;b&gt;<mark>USV</mark>&lt;/b&gt; swarm." in html
+
+
+def test_reader_rows_show_tags_as_filter_links_and_a_view_switch(reader):
+    html = reader.get("/artikelen").text
+    assert 'class="chip tag" href="/artikelen?tag=aerial' in html and ">ukraine</a>" in html
+    assert 'class="row-toggle" aria-expanded="false"' in html
+    assert 'data-view="compact"' in html and 'data-view="full"' in html
+    # With a topic chosen, a row shows only that topic's tags, so a tag link keeps finding the article.
+    html = reader.get("/artikelen?topic=space").text
+    assert ">launch</a>" in html and ">aerial</a>" not in html
+
+
+def test_highlight_escapes_and_ignores_case():
+    assert common.highlight("A <USV> and a usv", "usv") == "A &lt;<mark>USV</mark>&gt; and a <mark>usv</mark>"
+    assert common.highlight("x < y", "") == "x &lt; y"
+    assert common.highlight(None, "a") == ""
 
 
 def test_reader_partial_for_htmx(reader):

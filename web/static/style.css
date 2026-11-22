@@ -8,6 +8,7 @@
   --ink: #0c1422;
   --text: #1b2331;
   --prose-text: #2c3545;
+  --mark: #fdeaa7;
   --muted: #5e6a7b;
   --faint: #8c96a5;
   --line: #e4e7ec;
@@ -50,6 +51,7 @@
   --ink: #f2f4f8;
   --text: #dde2ea;
   --prose-text: #b4bdca;
+  --mark: rgba(234, 179, 8, .32);
   --muted: #97a1b0;
   --faint: #6d7787;
   --line: #232c3a;

@@ -4,6 +4,9 @@
 // - The menu tabs on phones (.phone-tabs, see reader.css) stick to the top once
 //   the header has scrolled away; they slide away while scrolling down and come
 //   back when scrolling up.
+// - The articles overview (/artikelen): clicking a row opens or closes its whole
+//   summary and tags; "Compact" / "Uitgebreid" closes or opens them all, and is
+//   remembered per browser (articles.html applies it before the rows render).
 (function () {
   "use strict";
 
@@ -19,6 +22,43 @@
       if (Math.abs(delta) > 6) lastY = y;  // ignore jitter, but follow real movement
     }, { passive: true });
   }
+
+  var root = document.documentElement;
+
+  function showView() {
+    Array.prototype.forEach.call(document.querySelectorAll(".view-switch [data-view]"), function (button) {
+      button.setAttribute("aria-pressed", String(button.dataset.view === root.dataset.articleView));
+    });
+  }
+  showView();
+
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest(".view-switch [data-view]");
+    if (!button) return;
+    root.dataset.articleView = button.dataset.view;
+    try { localStorage.setItem("articleView", button.dataset.view); } catch (e) {}
+    Array.prototype.forEach.call(document.querySelectorAll(".article-row.open"), function (row) { toggleRow(row, false); });
+    showView();
+  });
+
+  function toggleRow(row, open) {
+    row.classList.toggle("open", open);
+    var button = row.querySelector(".row-toggle");
+    if (button) {
+      button.setAttribute("aria-expanded", String(open));
+      button.setAttribute("aria-label", open ? "Samenvatting inklappen" : "Hele samenvatting en tags tonen");
+    }
+  }
+
+  // A click anywhere in a row opens or closes it, except on its links (title, tags,
+  // scores) and when the click ended a text selection.
+  document.addEventListener("click", function (event) {
+    var row = event.target.closest(".article-row");
+    if (!row || root.dataset.articleView === "full") return;
+    var onToggle = event.target.closest(".row-toggle");
+    if (!onToggle && (event.target.closest("a, .chip") || String(window.getSelection()))) return;
+    toggleRow(row, !row.classList.contains("open"));
+  });
 
   document.addEventListener("htmx:afterSwap", function (event) {
     var dialog = event.detail.target;
