@@ -143,8 +143,8 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   on an article in a sent edition (`app/likes.py`), shown with the number of
   likes, stored in the separate `data/telemetry.db` so `news.db`
   stays read-only. Likes are anonymous (random id in the `lezer` cookie), need
-  the `HX-Request` header, and are keyed per article *and topic*, so they can be
-  set against that topic's tags (admin page **Likes**). Liking is only on the
+  the `HX-Request` header, and are keyed per article *and topic*; the admin
+  shows them per article, edition, topic and feed. Liking is only on the
   site, not in the email. The reader also files anonymous **views and clicks**
   in `telemetry.db` (`events`, `app/events.py`): a view when an edition page opens,
   a click when someone follows an article link, which on the site and in the

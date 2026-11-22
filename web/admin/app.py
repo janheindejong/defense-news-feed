@@ -32,7 +32,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import costs, db, likes, llm, reach, triage
+from app import costs, db, llm, reach, triage
 from app.topics import SHARED_CONTEXT, configured_topic
 from web import common
 from web.admin import jobs
@@ -43,8 +43,9 @@ load_dotenv(db.ROOT / ".env")
 HERE = Path(__file__).resolve().parent
 templates = common.templates(HERE)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-NAV = [("/", "Dashboard"), ("/articles", "Articles"), ("/topics", "Topics"), ("/feeds", "Feeds"),
-       ("/digests", "Digests"), ("/likes", "Likes"), ("/telemetry", "Telemetry"), ("/subscribers", "Subscribers")]
+# The menu. The dashboard (/) is the site name in the header.
+NAV = [("/topics", "Topics"), ("/digests", "Digests"), ("/articles", "Articles"), ("/feeds", "Feeds"),
+       ("/telemetry", "Telemetry"), ("/subscribers", "Subscribers")]
 
 
 def usd(value: float | None) -> str:
@@ -497,6 +498,7 @@ def digest_email(digest_id: int, conn: sqlite3.Connection = Depends(get_db)):
 # --- telemetry ------------------------------------------------------------------------
 
 TELEMETRY_PERIODS = {28: "4 weeks", 84: "12 weeks", 0: "All"}
+TELEMETRY_FEEDS = 15  # the Per feed table shows the feeds with the most clicks; the rest on the Feeds page
 
 
 def per(amount: float, count: float) -> float | None:
@@ -623,29 +625,15 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
                "per_edition": per(total, sum(editions.values())), "subscribers": all_subscribers,
                "per_subscriber_week": per(total, all_subscribers * weeks), **total_reach,
                "per_view": per(total, total_reach["views"]), "per_click": per(total, total_reach["clicks"])}
+    feeds = feed_funnel(conn, since)
+    add_feed_readers(conn, feeds, since)
+    feeds = [{**f, "per_article": per(f["clicks"], f["in_edition"])} for f in feeds if f["fetched"] or f["clicks"]]
+    feeds.sort(key=lambda f: (-f["clicks"], -f["likes"], -f["in_edition"], f["name"].casefold()))
     return page(request, "telemetry.html", "/telemetry", days=days, periods=TELEMETRY_PERIODS, rows=rows,
+                feeds=feeds[:TELEMETRY_FEEDS], more_feeds=max(len(feeds) - TELEMETRY_FEEDS, 0),
                 summary=summary, unassigned=the_bill.topic(None), unpriced=the_bill.unpriced_calls,
                 calls=the_bill.calls, reach_missing=reach_missing,
                 trend=trend_chart(costs.per_week(conn, since, prices), reach_weeks))
-
-
-# --- likes (app.likes) ----------------------------------------------------------------
-
-@app.get("/likes", response_class=HTMLResponse)
-def like_overview(request: Request, topic: str = "", conn: sqlite3.Connection = Depends(get_db)):
-    """Readers' likes (app.likes, in telemetry.db) against the triage tags of the liked articles."""
-    topic_list = common.topics(conn, include_inactive=True)
-    chosen = next((t for t in topic_list if t["slug"] == topic), None)
-    context = {"topics": topic_list, "topic": chosen["slug"] if chosen else ""}
-    if not db.telemetry_available(common.db_path()):
-        return page(request, "likes.html", "/likes", **context, missing=True)
-    topic_id = chosen["id"] if chosen else None
-    db.attach_telemetry(conn, common.db_path())
-    try:
-        return page(request, "likes.html", "/likes", **context, missing=False, totals=likes.totals(conn, topic_id),
-                    tags=likes.tag_summary(conn, topic_id), articles=likes.article_summary(conn, topic_id))
-    finally:
-        conn.execute("DETACH DATABASE telemetry")
 
 
 # --- subscribers (table recipients) -----------------------------------------------------------------------

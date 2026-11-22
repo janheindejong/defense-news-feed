@@ -9,8 +9,7 @@ it, withdrawing deletes it.
 People like an article with the thumbs up button on the reader's edition page
 (POST /leuk), which also shows how many people liked it (counts).
 
-The point is to learn which kinds of news readers like: tag_summary joins the
-likes with the tags triage gave each article for that topic (admin page Likes).
+The admin counts them per article, edition, topic and feed (app.reach).
 """
 
 import sqlite3
@@ -68,59 +67,3 @@ def edition_article(conn: sqlite3.Connection, digest_id: int, article_id: int) -
         (digest_id, article_id),
     ).fetchone()
     return row["topic_id"] if row else None
-
-
-# --- the admin's Likes page: on a news.db connection with telemetry.db attached (db.attach_telemetry) ---
-
-def tag_summary(conn: sqlite3.Connection, topic_id: int | None = None) -> list[sqlite3.Row]:
-    """Per tag: how often it was in a sent edition, and the likes of those articles.
-
-    "shown" is the number of (edition, article) pairs with the tag, so a tag's
-    likes can be read against how often people saw it. Tags come from
-    article_topics of the topic the article was liked in.
-    """
-    return conn.execute(
-        """
-        WITH shown AS (
-            SELECT j.value AS tag, count(*) AS shown
-            FROM digests d JOIN digest_articles da ON da.digest_id = d.id
-            JOIN article_topics t ON t.article_id = da.article_id AND t.topic_id = d.topic_id, json_each(t.tags) j
-            WHERE d.status = 'sent' AND (:topic IS NULL OR d.topic_id = :topic)
-            GROUP BY j.value
-        ), liked AS (
-            SELECT j.value AS tag, count(DISTINCT l.article_id || '-' || l.topic_id) AS articles, count(*) AS likes
-            FROM telemetry.likes l
-            JOIN article_topics t ON t.article_id = l.article_id AND t.topic_id = l.topic_id, json_each(t.tags) j
-            WHERE :topic IS NULL OR l.topic_id = :topic
-            GROUP BY j.value
-        )
-        SELECT shown.tag, shown.shown, COALESCE(liked.articles, 0) AS articles, COALESCE(liked.likes, 0) AS likes
-        FROM shown LEFT JOIN liked ON liked.tag = shown.tag
-        ORDER BY likes DESC, shown.shown DESC, shown.tag
-        """,
-        {"topic": topic_id},
-    ).fetchall()
-
-
-def article_summary(conn: sqlite3.Connection, topic_id: int | None = None, limit: int = 100) -> list[sqlite3.Row]:
-    """The liked articles, most recently liked first, with their number of likes."""
-    return conn.execute(
-        """
-        SELECT a.id, a.title, tp.name AS topic, t.tags, count(*) AS likes, max(l.updated_at) AS last_like
-        FROM telemetry.likes l JOIN articles a ON a.id = l.article_id JOIN topics tp ON tp.id = l.topic_id
-        LEFT JOIN article_topics t ON t.article_id = l.article_id AND t.topic_id = l.topic_id
-        WHERE :topic IS NULL OR l.topic_id = :topic
-        GROUP BY l.article_id, l.topic_id
-        ORDER BY last_like DESC LIMIT :limit
-        """,
-        {"topic": topic_id, "limit": limit},
-    ).fetchall()
-
-
-def totals(conn: sqlite3.Connection, topic_id: int | None = None) -> sqlite3.Row:
-    """Number of likes and of people (browsers) who liked something."""
-    return conn.execute(
-        "SELECT count(*) AS likes, count(DISTINCT visitor) AS people FROM telemetry.likes "
-        "WHERE :topic IS NULL OR topic_id = :topic",
-        {"topic": topic_id},
-    ).fetchone()

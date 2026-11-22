@@ -340,25 +340,6 @@ def test_without_telemetry_db_editions_show_without_buttons(reader, db):
     assert reader.post("/leuk", data=like, headers=HTMX).status_code == 503
 
 
-def test_admin_likes_page_counts_likes_per_tag(admin, reader, db):
-    edition = edition_with_likes(db)
-    for client, article in ((reader, 1), (TestClient(reader_app), 1), (reader, 4)):
-        client.post("/leuk", data={"editie": edition, "artikel": article, "waarde": "op"}, headers=HTMX)
-    from app import db as app_db, likes
-    app_db.attach_telemetry(db, common.db_path())
-    rows = {r["tag"]: dict(r) for r in likes.tag_summary(db)}
-    assert rows["ukraine"] == {"tag": "ukraine", "shown": 1, "articles": 1, "likes": 2}
-    assert rows["aerial"]["likes"] == 2 and rows["aerial"]["articles"] == 1  # article 4 isn't scored in topic 1
-    assert dict(likes.totals(db)) == {"likes": 3, "people": 2}
-    db.execute("DETACH DATABASE telemetry")
-
-    html = admin.get("/likes").text
-    assert ">ukraine</span>" in html and "<strong>2</strong>" in html and "Selected drone story" in html
-    assert admin.get("/likes?topic=space").status_code == 200
-    common.db_path().with_name("telemetry.db").unlink()
-    assert "doesn't exist yet" in admin.get("/likes").text
-
-
 # --- admin -----------------------------------------------------------------------
 
 def test_admin_requires_login(db):
@@ -393,7 +374,7 @@ def test_admin_refuses_without_configured_password(admin, monkeypatch):
 
 
 @pytest.mark.parametrize("url", ["/", "/articles", "/articles/1", "/topics", "/topics/autonomous-systems",
-                                 "/feeds", "/digests", "/likes", "/telemetry", "/subscribers"])
+                                 "/feeds", "/digests", "/telemetry", "/subscribers"])
 def test_admin_pages_render(admin, url):
     assert admin.get(url).status_code == 200
 
@@ -645,3 +626,12 @@ def test_topics_page_has_a_table_per_division(admin, db):
     assert html.count("<table>") == 2 and html.count('class="section-label"') == 2
     heading = html.index(f'<h2 class="section-label">{division["name"]}'.replace("&", "&amp;"))
     assert heading < html.index('href="/topics/autonomous-systems"')
+
+
+def test_telemetry_has_a_per_feed_section(admin, reader, db):
+    edition = telemetry_data(db, reader)  # articles 1 and 4 of "Test feed" in the edition, a click on 1
+    reader.post("/leuk", data={"editie": edition, "artikel": 1, "waarde": "op"}, headers=HTMX)
+    html = admin.get("/telemetry").text
+    section = html.split("Per feed</h2>")[1].split("</table>")[0]
+    row = section.split("Test feed")[1].split("</tr>")[0]
+    assert re.findall(r'<td class="num">([\d.%–]+)</td>', row) == ["4", "2", "50.0%", "1", "1", "0.5"]
