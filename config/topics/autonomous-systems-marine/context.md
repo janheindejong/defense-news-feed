@@ -19,9 +19,19 @@ Core subjects:
   in other navies.
 - Seabed warfare and the protection of critical undersea infrastructure
   (cables, pipelines, offshore wind) in the North Sea and the Baltic.
-- Unmanned aerial systems operated from ships, and drones in amphibious and
-  littoral operations of the Korps Mariniers.
-- Defence of ships and ports against aerial, surface and underwater drones.
+- Unmanned aircraft for the fleet: mid-sized platforms, larger than the small
+  tactical drones of ground forces but smaller than high-altitude ones,
+  operated from ships or the coast, mainly for ISR: surveillance of the sea and
+  coastal areas, at longer range than ground forces need.
+- Unmanned systems for long-range strike and anti-ship warfare, such as
+  one-way attack drones and other strike drones launched from ships.
+- Drones of the Korps Mariniers: small tactical drones for reconnaissance and
+  attack in amphibious and littoral operations. The Mariniers use them much as
+  ground forces do, but they belong to the Navy, so such news belongs here when
+  it concerns marines, amphibious or littoral operations.
+- Counter-UAS at sea: defending ships and naval task groups against aerial,
+  surface and underwater drones, with counter-drone systems fired or operated
+  from the ships themselves, and protecting naval ports.
 - Naval autonomy software, maritime perception and sensor fusion, underwater
   navigation and communications, and manned-unmanned teaming at sea.
 - Use of sea drones in Ukraine (Black Sea) and lessons learned from it.
