@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Back up data/news.db and data/votes.db to data/backups/ and keep the newest
+# Back up data/news.db and data/telemetry.db to data/backups/ and keep the newest
 # KEEP backups of each.
 # Uses SQLite's online backup, so it's safe while the pipeline is running.
 #
@@ -12,8 +12,8 @@ KEEP=8
 mkdir -p data/backups
 
 stamp=$(date +%Y%m%d-%H%M%S)
-for name in news votes; do
-    [[ -f "data/$name.db" ]] || continue  # votes.db exists once db/migrate.sh created it
+for name in news telemetry; do
+    [[ -f "data/$name.db" ]] || continue  # telemetry.db exists once db/migrate.sh created it
     target="data/backups/$name-$stamp.db"
     sqlite3 "data/$name.db" ".backup '$target'"
     gzip "$target"

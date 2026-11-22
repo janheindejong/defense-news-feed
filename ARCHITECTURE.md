@@ -151,12 +151,12 @@ the reader site and the emails show summaries and link to the publisher.
 admin site (password) are separate apps, so access to each can be managed on
 its own. Neither calls the AI or sends email; they share only the database
 with the pipeline, so the parts can't break each other. The reader opens
-`news.db` read-only; readers' likes go to a separate `votes.db`, set against
+`news.db` read-only; readers' likes go to a separate `telemetry.db`, set against
 the triage tags in the admin to learn which kinds of news readers value.
 
 **Views and clicks, counted anonymously.** To set reach against cost, the
 reader files a view when an edition is opened and a click when an article
-link is followed, from the site or the email, in `votes.db` (`events`). Email
+link is followed, from the site or the email, in `telemetry.db` (`events`). Email
 links go through the reader's `/lees` redirect, so a click is counted
 without a tracking pixel (Outlook blocks images anyway). Opening the email
 itself isn't counted; "Lees online" brings readers to the site. A visitor is

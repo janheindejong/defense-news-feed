@@ -1,6 +1,6 @@
-"""Who read what: the views and clicks in votes.db (app.events), counted for the admin.
+"""Who read what: the views, clicks and likes in telemetry.db (app.events, app.likes), counted for the admin.
 
-Run these on a news.db connection with votes.db attached as "v" (app.votes.attach).
+Run these on a news.db connection with telemetry.db attached (app.db.attach_telemetry).
 
 Counting rules:
 - a view is one visitor opening one edition on one day (reloads count once);
@@ -20,7 +20,7 @@ SCANNER_BURST = 3
 
 # The period's events, with scanner clicks marked. :since is ISO-8601 UTC, or NULL for all time.
 EVENTS = """
-    WITH e AS (SELECT * FROM v.events WHERE :since IS NULL OR at >= :since),
+    WITH e AS (SELECT * FROM telemetry.events WHERE :since IS NULL OR at >= :since),
     scanner AS (
         SELECT c.id FROM e c
         WHERE c.kind = 'click' AND c.new_visitor = 1
@@ -77,19 +77,19 @@ def per_article(conn: sqlite3.Connection) -> dict[int, dict]:
                         _params(None))
     for r in rows:
         articles[r["article_id"]]["clicks"] = r["clicks"]
-    for r in conn.execute("SELECT article_id, count(*) AS n FROM v.votes WHERE vote = 1 GROUP BY article_id"):
+    for r in conn.execute("SELECT article_id, count(*) AS n FROM telemetry.likes GROUP BY article_id"):
         articles[r["article_id"]]["likes"] = r["n"]
     return articles
 
 
 def likes_per_edition(conn: sqlite3.Connection, topic_id: int | None = None) -> dict[int, int]:
     """{digest_id: likes cast in that edition}; one topic's editions, or all."""
-    rows = conn.execute("SELECT digest_id, count(*) AS n FROM v.votes WHERE vote = 1 "
-                        "AND (:topic IS NULL OR topic_id = :topic) GROUP BY digest_id", {"topic": topic_id})
+    rows = conn.execute("SELECT digest_id, count(*) AS n FROM telemetry.likes "
+                        "WHERE :topic IS NULL OR topic_id = :topic GROUP BY digest_id", {"topic": topic_id})
     return defaultdict(int, {r["digest_id"]: r["n"] for r in rows})
 
 
 def likes_per_topic(conn: sqlite3.Connection) -> dict[int, int]:
     """{topic_id: likes}, all time."""
-    rows = conn.execute("SELECT topic_id, count(*) AS n FROM v.votes WHERE vote = 1 GROUP BY topic_id")
+    rows = conn.execute("SELECT topic_id, count(*) AS n FROM telemetry.likes GROUP BY topic_id")
     return defaultdict(int, {r["topic_id"]: r["n"] for r in rows})

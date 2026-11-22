@@ -1,13 +1,13 @@
-{# The like button (thumbs up) for one article in an edition (app.votes), with how many people liked it.
-   Pressing it again withdraws the like. Inserted into the edition text by add_vote_buttons, and the
-   answer to POST /stem (htmx swaps the whole group). #}
-<span class="vote" id="stem-{{ article_id }}">
+{# The like button (thumbs up) for one article in an edition (app.likes), with how many people liked it.
+   Pressing it again withdraws the like. Inserted into the edition text by add_like_buttons, and the
+   answer to POST /leuk (htmx swaps the whole group). #}
+<span class="like" id="leuk-{{ article_id }}">
   <button type="button" aria-pressed="{{ 'true' if liked else 'false' }}"
           title="{{ 'Je vindt dit interessant (klik nogmaals om in te trekken)' if liked else 'Interessant' }}"
           aria-label="Interessant{{ ', %d keer gegeven' % count if count else '' }}"
-          hx-post="/stem" hx-target="#stem-{{ article_id }}" hx-swap="outerHTML"
+          hx-post="/leuk" hx-target="#leuk-{{ article_id }}" hx-swap="outerHTML"
           hx-vals='{{ {"editie": digest_id, "artikel": article_id, "waarde": "geen" if liked else "op"} | tojson }}'>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4.5A1.5 1.5 0 0 1 3 18.5v-6A1.5 1.5 0 0 1 4.5 11zM7 11l4-7.5a2 2 0 0 1 2.9 1.6L13.5 9h5.3a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.6 20H7"/></svg>
-    {%- if count %}<span class="vote-count" aria-hidden="true">{{ count }}</span>{% endif %}
+    {%- if count %}<span class="like-count" aria-hidden="true">{{ count }}</span>{% endif %}
   </button>
 </span>

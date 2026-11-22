@@ -1,8 +1,8 @@
-"""Readers' views and clicks, filed by the reader site in votes.db (events).
+"""Readers' views and clicks, filed by the reader site in telemetry.db (events).
 
 A view is someone opening an edition; a click is someone following an
 article link in it, from the site or the email, through the reader's
-/lees/<edition>/<article> redirect. Like votes, it is anonymous: the visitor
+/lees/<edition>/<article> redirect. Like likes (app.likes), it is anonymous: the visitor
 is the random id in the "lezer" cookie. The admin sets these against the
 cost of each topic (app.costs).
 
@@ -25,16 +25,32 @@ def is_bot(user_agent: str | None) -> bool:
     return not user_agent or bool(BOT.search(user_agent))
 
 
-def record(votes: sqlite3.Connection, kind: str, *, visitor: str, new_visitor: bool, topic_id: int,
+def record(telemetry: sqlite3.Connection, kind: str, *, visitor: str, new_visitor: bool, topic_id: int,
            digest_id: int, via: str, article_id: int | None = None, position: int | None = None) -> None:
-    with votes:
-        votes.execute(
+    with telemetry:
+        telemetry.execute(
             """
             INSERT INTO events (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, position, via)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (db.utc_now(), kind, visitor, int(new_visitor), topic_id, digest_id, article_id, position, via),
         )
+
+
+def edition_links(conn: sqlite3.Connection, digest_id: int) -> dict[str, int]:
+    """{URL as written in the edition's Markdown: article id} for the articles of an edition.
+
+    app.digest.validate writes final_url, else url, for each article:ID link. The reader site
+    and the email point these links at /lees (and the reader adds the like buttons by them).
+    """
+    rows = conn.execute(
+        """
+        SELECT a.id, COALESCE(a.final_url, a.url) AS link FROM digest_articles da
+        JOIN articles a ON a.id = da.article_id WHERE da.digest_id = ?
+        """,
+        (digest_id,),
+    )
+    return {r["link"]: r["id"] for r in rows}
 
 
 def link_target(conn: sqlite3.Connection, digest_id: int, article_id: int) -> sqlite3.Row | None:

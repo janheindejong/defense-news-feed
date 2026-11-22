@@ -548,15 +548,15 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   .phone-tabs { transition: none; }
 }
 
-/* Likes (app.votes): a thumbs up with the number of likes at the end of each
+/* Likes (app.likes): a thumbs up with the number of likes at the end of each
    top story and short item in an edition. Quiet until hovered or chosen. */
-.edition .prose .vote {
+.edition .prose .like {
   display: inline-flex;
   margin-left: .35rem;
   vertical-align: -.35em;
   white-space: nowrap;
 }
-.edition .prose .vote button {
+.edition .prose .like button {
   gap: .3rem;
   min-width: 1.85rem;
   height: 1.85rem;
@@ -571,10 +571,10 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   font-variant-numeric: tabular-nums;
   transition: color .15s, background-color .15s, border-color .15s;
 }
-.edition .prose .vote button:hover { color: var(--accent-ink); background: var(--accent-soft); }
-.edition .prose .vote button:active { transform: none; }
-.edition .prose .vote button[aria-pressed=true] { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-line); }
-.edition .prose .vote svg {
+.edition .prose .like button:hover { color: var(--accent-ink); background: var(--accent-soft); }
+.edition .prose .like button:active { transform: none; }
+.edition .prose .like button[aria-pressed=true] { color: var(--accent-ink); background: var(--accent-soft); border-color: var(--accent-line); }
+.edition .prose .like svg {
   width: 1rem;
   height: 1rem;
   flex: none;
@@ -584,9 +584,9 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.edition .prose .vote button[aria-pressed=true] svg { fill: currentColor; fill-opacity: .18; }
+.edition .prose .like button[aria-pressed=true] svg { fill: currentColor; fill-opacity: .18; }
 @media (max-width: 720px) {
-  .edition .prose .vote button { min-width: 2.4rem; height: 2.4rem; }  /* finger-sized */
+  .edition .prose .like button { min-width: 2.4rem; height: 2.4rem; }  /* finger-sized */
 }
 
 /* Explanation page (/uitleg): how an edition is made, told as an office with

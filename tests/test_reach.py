@@ -8,18 +8,18 @@ PRICES = {"haiku": costs.Price(input=1.0, output=0.0, cache_read=0.0, cache_writ
 
 @pytest.fixture
 def v(conn):
-    """conn with an empty votes.db attached as "v", as the admin does (app.votes.attach)."""
-    conn.execute("ATTACH DATABASE ':memory:' AS v")
-    for path in sorted((ROOT / "db" / "votes").glob("[0-9][0-9][0-9]_*.sql")):
+    """conn with an empty telemetry.db attached, as the admin does (app.db.attach_telemetry)."""
+    conn.execute("ATTACH DATABASE ':memory:' AS telemetry")
+    for path in sorted((ROOT / "db" / "telemetry").glob("[0-9][0-9][0-9]_*.sql")):
         sql = path.read_text(encoding="utf-8")
-        sql = sql.replace("CREATE TABLE ", "CREATE TABLE v.").replace("CREATE INDEX idx", "CREATE INDEX v.idx")
-        conn.executescript(sql.replace("PRAGMA user_version", "PRAGMA v.user_version"))
+        sql = sql.replace("CREATE TABLE ", "CREATE TABLE telemetry.").replace("CREATE INDEX idx", "CREATE INDEX telemetry.idx")
+        conn.executescript(sql.replace("PRAGMA user_version", "PRAGMA telemetry.user_version"))
     return conn
 
 
 def event(conn, kind, visitor, at, *, digest_id=1, topic_id=1, article_id=None, new_visitor=0, via="site"):
     conn.execute(
-        "INSERT INTO v.events (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, via) "
+        "INSERT INTO telemetry.events (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, via) "
         "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, via),
     )
@@ -52,8 +52,8 @@ def test_a_burst_of_new_visitor_clicks_is_a_mail_scanner(v):
 
 
 def test_likes_per_edition(v):
-    v.execute("INSERT INTO v.votes (voter, article_id, topic_id, digest_id, vote, via, created_at, updated_at) "
-              "VALUES ('a', 1, 1, 5, 1, 'site', 'x', 'x'), ('b', 1, 1, 5, 1, 'site', 'x', 'x')")
+    v.execute("INSERT INTO telemetry.likes (visitor, article_id, topic_id, digest_id, created_at, updated_at) "
+              "VALUES ('a', 1, 1, 5, 'x', 'x'), ('b', 1, 1, 5, 'x', 'x')")
     assert reach.likes_per_edition(v, 1) == {5: 2} and reach.likes_per_edition(v, 1)[9] == 0
 
 

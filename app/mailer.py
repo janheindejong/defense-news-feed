@@ -27,7 +27,7 @@ from string import Template
 
 import markdown
 
-from app import stats as edition_stats, topics, votes
+from app import events, stats as edition_stats, topics
 from app.db import ROOT, utc_now
 from app.topics import Topic
 
@@ -196,7 +196,7 @@ def refresh_html(conn: sqlite3.Connection, digest: sqlite3.Row, topic: Topic) ->
     reader = os.environ.get("READER_URL", "").strip().rstrip("/")
     online_url = None
     if reader:
-        body = tracked_markdown(body, votes.edition_links(conn, digest["id"]), digest["id"], reader)
+        body = tracked_markdown(body, events.edition_links(conn, digest["id"]), digest["id"], reader)
         online_url = f"{reader}/nieuwsfeeds/{topic.slug}/{digest['id']}?bron=email"
     html_body = render_email(subject=digest["subject"], title=topic.subject, headline=first_line.removeprefix("# "),
                              period=format_period(start, end), body_md=body.strip(), week=end.isocalendar().week,
@@ -214,7 +214,7 @@ MARKDOWN_LINK = re.compile(r"\]\((https?://[^)\s]+)\)")
 def tracked_markdown(body_md: str, links: dict[str, int], digest_id: int, reader_url: str) -> str:
     """Point the edition's article links at the reader's /lees redirect, marked as coming from the email.
 
-    links: {URL as written in the Markdown: article id} (app.votes.edition_links). Other links stay as they are.
+    links: {URL as written in the Markdown: article id} (app.events.edition_links). Other links stay as they are.
     """
     def swap(match: re.Match) -> str:
         article_id = links.get(match[1])

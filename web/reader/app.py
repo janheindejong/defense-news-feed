@@ -9,8 +9,8 @@ Words on this site: a "nieuwsbrief" is a topic from config/topics.md, an
 (/nieuwsfeeds/<slug>): links already sent around keep working.
 
 Read-only by construction: news.db is opened with mode=ro. The only writes go
-to the separate votes.db: a reader's like on an article in an edition (POST
-/stem, app.votes), and the anonymous views and clicks (app.events): opening an
+to the separate telemetry.db: a reader's like on an article in an edition (POST
+/leuk, app.likes), and the anonymous views and clicks (app.events): opening an
 edition, and following its article links through /lees/<edition>/<article>. It never shows full article text (copyright):
 only title, source, date, our summary, feed scores, and a link to the
 publisher. Draft digests and rejected articles are not shown.
@@ -29,7 +29,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from markupsafe import Markup
 
-from app import db, events, stats, votes
+from app import db, events, likes, stats
 from app.digest import format_period
 from web import common
 
@@ -45,10 +45,10 @@ app = FastAPI(title=SITE_NAME, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=common.STATIC_DIR), name="static")
 get_db = common.connection(readonly=True)
 
-# The anonymous voter id (app.votes): a random string, kept for two years.
-VOTER_COOKIE = "lezer"
-VOTER_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
-VOTER_COOKIE_DAYS = 730
+# The anonymous visitor id (likes, views and clicks): a random string, kept for two years.
+VISITOR_COOKIE = "lezer"
+VISITOR_ID = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+VISITOR_COOKIE_DAYS = 730
 
 
 def page(request: Request, name: str, active: str, **context) -> HTMLResponse:
@@ -174,27 +174,27 @@ def read_article(request: Request, digest_id: int, article_id: int, conn: sqlite
 def track(request: Request, response: Response, kind: str, **fields) -> None:
     """File a view or click, giving the browser a lezer cookie if it has none yet.
 
-    Never breaks the page: without votes.db, or when the write fails, the visit just isn't counted.
+    Never breaks the page: without telemetry.db, or when the write fails, the visit just isn't counted.
     """
     if request.method != "GET" or events.is_bot(request.headers.get("user-agent")):
         return
     if request.cookies.get(OPT_OUT_COOKIE) == "1":
         return
-    visitor = voter_id(request)
+    visitor = visitor_id(request)
     new_visitor = visitor is None
     if new_visitor:
         visitor = secrets.token_urlsafe(16)
-        response.set_cookie(VOTER_COOKIE, visitor, max_age=VOTER_COOKIE_DAYS * 86400, httponly=True,
+        response.set_cookie(VISITOR_COOKIE, visitor, max_age=VISITOR_COOKIE_DAYS * 86400, httponly=True,
                             samesite="lax")
-    if not votes.available(common.db_path()):
+    if not db.telemetry_available(common.db_path()):
         return
     via = "email" if request.query_params.get("bron") == "email" else "site"
     try:
-        votes_conn = db.connect_votes(common.db_path())
+        telemetry = db.connect_telemetry(common.db_path())
         try:
-            events.record(votes_conn, kind, visitor=visitor, new_visitor=new_visitor, via=via, **fields)
+            events.record(telemetry, kind, visitor=visitor, new_visitor=new_visitor, via=via, **fields)
         finally:
-            votes_conn.close()
+            telemetry.close()
     except (sqlite3.Error, db.SchemaError) as e:
         log.warning("%s not filed: %s", kind, e)
 
@@ -207,7 +207,7 @@ def opt_out(request: Request, uit: int = 0):
     if counting:
         response.delete_cookie(OPT_OUT_COOKIE)
     else:
-        response.set_cookie(OPT_OUT_COOKIE, "1", max_age=VOTER_COOKIE_DAYS * 86400, httponly=True, samesite="lax")
+        response.set_cookie(OPT_OUT_COOKIE, "1", max_age=VISITOR_COOKIE_DAYS * 86400, httponly=True, samesite="lax")
     return response
 
 
@@ -222,31 +222,31 @@ def tracked_links(body: str, links: dict[str, int], digest_id: int) -> str:
 HREF = re.compile(r'href="([^"]+)"')
 
 
-# --- votes ------------------------------------------------------------------------
+# --- likes (app.likes) ------------------------------------------------------------
 
-def voter_id(request: Request) -> str | None:
-    value = request.cookies.get(VOTER_COOKIE, "")
-    return value if VOTER_ID.match(value) else None
+def visitor_id(request: Request) -> str | None:
+    value = request.cookies.get(VISITOR_COOKIE, "")
+    return value if VISITOR_ID.match(value) else None
 
 
 def edition_body(request: Request, conn: sqlite3.Connection, topic_id: int, edition: dict) -> Markup:
     """The edition's text as HTML, with a like button (and the number of likes) after each top story and short item.
 
-    Without votes.db (not created yet) the edition shows without buttons. The article links go
+    Without telemetry.db (not created yet) the edition shows without buttons. The article links go
     through /lees, so clicks are counted (app.events).
     """
     body = common.render_markdown(edition["body"])
-    links = votes.edition_links(conn, edition["id"])
-    if votes.available(common.db_path()):
-        voter = voter_id(request)
-        votes_conn = db.connect_votes(common.db_path(), readonly=True)
+    links = events.edition_links(conn, edition["id"])
+    if db.telemetry_available(common.db_path()):
+        visitor = visitor_id(request)
+        telemetry = db.connect_telemetry(common.db_path(), readonly=True)
         try:
-            mine = votes.voter_votes(votes_conn, voter, topic_id) if voter else {}
-            counts = votes.likes(votes_conn, topic_id)
+            mine = likes.liked_by(telemetry, visitor, topic_id) if visitor else set()
+            counts = likes.counts(telemetry, topic_id)
         finally:
-            votes_conn.close()
-        body = add_vote_buttons(body, links, edition["id"], mine, counts)
-    # After the buttons: add_vote_buttons finds the stories by their publisher links.
+            telemetry.close()
+        body = add_like_buttons(body, links, edition["id"], mine, counts)
+    # After the buttons: add_like_buttons finds the stories by their publisher links.
     return Markup(tracked_links(str(body), links, edition["id"]))
 
 
@@ -255,10 +255,10 @@ def edition_body(request: Request, conn: sqlite3.Connection, topic_id: int, edit
 ITEM_START = re.compile(r'<(p|li)><strong><a href="([^"]+)"')
 
 
-def add_vote_buttons(body: str, links: dict[str, int], digest_id: int, mine: dict[int, int],
+def add_like_buttons(body: str, links: dict[str, int], digest_id: int, mine: set[int],
                      counts: dict[int, int]) -> Markup:
-    """Insert _vote.html at the end of each story or item that links an article of the edition (once per article)."""
-    vote_template = templates.env.get_template("_vote.html")
+    """Insert _like.html at the end of each story or item that links an article of the edition (once per article)."""
+    like_template = templates.env.get_template("_like.html")
     out, position, seen = [], 0, set()
     for match in ITEM_START.finditer(body):
         article_id = links.get(html.unescape(match[2]))
@@ -268,43 +268,45 @@ def add_vote_buttons(body: str, links: dict[str, int], digest_id: int, mine: dic
         if end < 0:
             continue
         seen.add(article_id)
-        out += [body[position:end], vote_template.render(digest_id=digest_id, article_id=article_id,
-                                                         liked=mine.get(article_id) == 1,
+        out += [body[position:end], like_template.render(digest_id=digest_id, article_id=article_id,
+                                                         liked=article_id in mine,
                                                          count=counts.get(article_id, 0))]
         position = end
     out.append(body[position:])
     return Markup("".join(out))
 
 
-@app.post("/stem", response_class=HTMLResponse)
-def vote(request: Request, editie: int = Form(...), artikel: int = Form(...), waarde: str = Form(...),
+@app.post("/leuk", response_class=HTMLResponse)
+def like(request: Request, editie: int = Form(...), artikel: int = Form(...), waarde: str = Form(...),
          conn: sqlite3.Connection = Depends(get_db)):
     """Like ("op") or withdraw the like ("geen"); answers with the button in its new state and count (htmx).
 
     Only htmx requests: a page on another site can't add the HX-Request header,
-    so it can't vote on someone's behalf.
+    so it can't like something on someone's behalf.
     """
     if request.headers.get("HX-Request") != "true":
-        return PlainTextResponse("Stemmen kan alleen via de knoppen op de site.", 403)
-    if waarde not in votes.VALUES:
-        return PlainTextResponse("Onbekende stem.", 400)
-    topic_id = votes.edition_article(conn, editie, artikel)
+        return PlainTextResponse("Dit kan alleen via de knoppen op de site.", 403)
+    if waarde not in likes.VALUES:
+        return PlainTextResponse("Onbekende waarde.", 400)
+    topic_id = likes.edition_article(conn, editie, artikel)
     if topic_id is None:
         return PlainTextResponse("Dit artikel staat niet in een verschenen editie.", 404)
-    if not votes.available(common.db_path()):
-        return PlainTextResponse("Stemmen is (nog) niet mogelijk.", 503)
+    if not db.telemetry_available(common.db_path()):
+        return PlainTextResponse("Dit is (nog) niet mogelijk.", 503)
 
-    voter = voter_id(request) or secrets.token_urlsafe(16)
-    votes_conn = db.connect_votes(common.db_path())
+    visitor = visitor_id(request) or secrets.token_urlsafe(16)
+    telemetry = db.connect_telemetry(common.db_path())
     try:
-        votes.cast(votes_conn, voter=voter, article_id=artikel, topic_id=topic_id, digest_id=editie,
-                   vote=votes.VALUES[waarde])
-        count = votes.likes(votes_conn, topic_id, artikel).get(artikel, 0)
+        if waarde == "op":
+            likes.like(telemetry, visitor=visitor, article_id=artikel, topic_id=topic_id, digest_id=editie)
+        else:
+            likes.unlike(telemetry, visitor=visitor, article_id=artikel, topic_id=topic_id)
+        count = likes.counts(telemetry, topic_id, artikel).get(artikel, 0)
     finally:
-        votes_conn.close()
-    response = templates.TemplateResponse(request, "_vote.html", {
+        telemetry.close()
+    response = templates.TemplateResponse(request, "_like.html", {
         "digest_id": editie, "article_id": artikel, "liked": waarde == "op", "count": count})
-    response.set_cookie(VOTER_COOKIE, voter, max_age=VOTER_COOKIE_DAYS * 86400, httponly=True, samesite="lax")
+    response.set_cookie(VISITOR_COOKIE, visitor, max_age=VISITOR_COOKIE_DAYS * 86400, httponly=True, samesite="lax")
     return response
 
 

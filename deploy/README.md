@@ -7,7 +7,7 @@ services:
 |---|---|---|
 | `defense-news-collect` | 00:15, 06:15, 12:15, 18:15 | `run_pipeline.py daily`: fetch → triage → extract → summarize |
 | `defense-news-weekly` | Monday 07:00 | `run_pipeline.py weekly`: summarize → digest → email |
-| `defense-news-backup` | Sunday 03:30 | `deploy/backup.sh`: backup of `news.db` and `votes.db`, keeps the newest 8 of each |
+| `defense-news-backup` | Sunday 03:30 | `deploy/backup.sh`: backup of `news.db` and `telemetry.db`, keeps the newest 8 of each |
 
 | Service | Port | Site |
 |---|---|---|
@@ -120,8 +120,9 @@ rsync -av pi@raspberrypi.local:defense-news/data/backups/ ~/defense-news-backups
 ```
 
 To restore: stop the timers, unpack a backup over `data/news.db`, start them again.
-Votes (`data/votes.db`, written by the reader site) restore the same way from a
-`votes-*.db.gz`, with `defense-news-reader` stopped instead of the timers.
+Likes, views and clicks (`data/telemetry.db`, written by the reader site)
+restore the same way from a `telemetry-*.db.gz`, with `defense-news-reader`
+stopped instead of the timers.
 
 ```bash
 sudo systemctl stop defense-news-collect.timer defense-news-weekly.timer

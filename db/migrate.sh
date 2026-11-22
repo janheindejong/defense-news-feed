@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Create the databases or apply pending schema files, using the sqlite3 tool.
 #
-#   db/migrate.sh                            # data/news.db (db/*.sql) and data/votes.db (db/votes/*.sql)
-#   db/migrate.sh path/to/other.db           # another copy of news.db
-#   db/migrate.sh path/to/votes.db db/votes  # another copy of votes.db
+#   db/migrate.sh                                    # data/news.db (db/*.sql) and data/telemetry.db (db/telemetry/*.sql)
+#   db/migrate.sh path/to/other.db                   # another copy of news.db
+#   db/migrate.sh path/to/telemetry.db db/telemetry  # another copy of telemetry.db
 #
 # Each NNN_*.sql file ends with "PRAGMA user_version = NNN". Files numbered
 # above the database's current user_version are applied in order. An existing
@@ -60,5 +60,12 @@ if (( $# )); then
     migrate "$1" "${2:-db}"
 else
     migrate data/news.db db
-    migrate data/votes.db db/votes
+    # telemetry.db was called votes.db until schema version 3: rename it once.
+    if [[ -f data/votes.db && ! -e data/telemetry.db ]]; then
+        echo "Renaming data/votes.db to data/telemetry.db"
+        for suffix in "" -wal -shm; do
+            if [[ -e "data/votes.db$suffix" ]]; then mv "data/votes.db$suffix" "data/telemetry.db$suffix"; fi
+        done
+    fi
+    migrate data/telemetry.db db/telemetry
 fi

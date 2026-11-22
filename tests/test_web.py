@@ -4,7 +4,7 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.conftest import (add_article, add_digest, add_recipient, add_score, apply_schema, apply_votes_schema,
+from tests.conftest import (add_article, add_digest, add_recipient, add_score, apply_schema, apply_telemetry_schema,
                             two_test_topics)
 from web.admin import app as admin_module
 from web import common
@@ -39,9 +39,9 @@ def db(tmp_path, monkeypatch):
                  "summary = 'A summary.'")
     conn.commit()
 
-    votes_conn = sqlite3.connect(tmp_path / "votes.db")
-    apply_votes_schema(votes_conn)
-    votes_conn.close()
+    telemetry = sqlite3.connect(tmp_path / "telemetry.db")
+    apply_telemetry_schema(telemetry)
+    telemetry.close()
 
     monkeypatch.setenv("DEFENSE_NEWS_DB", str(path))
     monkeypatch.setenv("ADMIN_PASSWORD", "secret")
@@ -49,10 +49,10 @@ def db(tmp_path, monkeypatch):
     conn.close()
 
 
-def stored_votes(tmp_db_conn) -> list[tuple]:
-    path = common.db_path().with_name("votes.db")
-    with sqlite3.connect(path) as votes_conn:
-        return votes_conn.execute("SELECT article_id, topic_id, digest_id, vote, via FROM votes").fetchall()
+def stored_likes(tmp_db_conn) -> list[tuple]:
+    path = common.db_path().with_name("telemetry.db")
+    with sqlite3.connect(path) as telemetry:
+        return telemetry.execute("SELECT article_id, topic_id, digest_id FROM likes").fetchall()
 
 
 EDITION_BODY = """# Kop
@@ -71,7 +71,7 @@ Inleiding met [een link](https://example.com/1) in de tekst.
 - **[Niet in de editie](https://other.example/9)**: een zin."""
 
 
-def edition_with_votes(db, status="sent") -> int:
+def edition_with_likes(db, status="sent") -> int:
     """A sent edition of topic 1 with article 1 as top story and article 4 as short item."""
     db.execute("UPDATE articles SET url = 'https://example.com/4?a=1&b=2' WHERE id = 4")
     digest_id = add_digest(db, topic_id=1, status=status)
@@ -280,84 +280,82 @@ def test_reader_has_no_writes_and_opens_read_only(reader, db):
     conn.close()
 
 
-# --- votes -----------------------------------------------------------------------
+# --- likes ------------------------------------------------------------------------
 
 def test_edition_has_like_buttons_after_stories_and_items(reader, db):
-    edition = edition_with_votes(db)
+    edition = edition_with_likes(db)
     html = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text
-    assert html.count('class="vote"') == 2  # top story and the short item; not the lead, not an unknown link
+    assert html.count('class="like"') == 2  # top story and the short item; not the lead, not an unknown link
     story = html.split(f'<strong><a href="/lees/{edition}/1"')[1].split("</p>")[0]  # links count clicks
-    assert 'id="stem-1"' in story
+    assert 'id="leuk-1"' in story
     item = html.split("Space story")[1].split("</li>")[0]
-    assert 'id="stem-4"' in item and f'"editie": {edition}' in item
+    assert 'id="leuk-4"' in item and f'"editie": {edition}' in item
     assert '"waarde": "op"' in item and 'aria-pressed="false"' in item
-    assert "vote-count" not in item and "neer" not in html  # no likes yet, and no thumbs down
+    assert "like-count" not in item  # no likes yet
 
 
-def test_liking_stores_it_counts_it_and_remembers_the_voter(reader, db):
-    edition = edition_with_votes(db)
+def test_liking_stores_it_counts_it_and_remembers_the_visitor(reader, db):
+    edition = edition_with_likes(db)
     like = {"editie": edition, "artikel": 4, "waarde": "op"}
-    response = reader.post("/stem", data=like, headers=HTMX)
+    response = reader.post("/leuk", data=like, headers=HTMX)
     assert response.status_code == 200
     assert 'aria-pressed="true"' in response.text and '"waarde": "geen"' in response.text  # pressing again withdraws
-    assert '<span class="vote-count" aria-hidden="true">1</span>' in response.text
-    voter = response.cookies.get("lezer")
-    assert voter and len(voter) >= 16
-    assert stored_votes(db) == [(4, 1, edition, 1, "site")]
+    assert '<span class="like-count" aria-hidden="true">1</span>' in response.text
+    visitor = response.cookies.get("lezer")
+    assert visitor and len(visitor) >= 16
+    assert stored_likes(db) == [(4, 1, edition)]
 
     # Another browser likes it too: both see the total, only the first as their own like.
     other = TestClient(reader_app)
-    assert 'vote-count" aria-hidden="true">2</span>' in other.post("/stem", data=like, headers=HTMX).text
-    page = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text.split('id="stem-4"')[1].split("</span>\n</span>")[0]
+    assert 'like-count" aria-hidden="true">2</span>' in other.post("/leuk", data=like, headers=HTMX).text
+    page = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text.split('id="leuk-4"')[1].split("</span>\n</span>")[0]
     assert 'aria-pressed="true"' in page and ">2</span>" in page and "2 keer gegeven" in page
 
-    reader.post("/stem", data=like | {"waarde": "geen"}, headers=HTMX)
-    assert len(stored_votes(db)) == 1
-    page = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text.split('id="stem-4"')[1]
+    reader.post("/leuk", data=like | {"waarde": "geen"}, headers=HTMX)
+    assert len(stored_likes(db)) == 1
+    page = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text.split('id="leuk-4"')[1]
     assert 'aria-pressed="false"' in page.split("</button>")[0] and ">1</span>" in page.split("</button>")[0]
-    assert reader.post("/stem", data=like | {"waarde": "neer"}, headers=HTMX).status_code == 400
+    assert reader.post("/leuk", data=like | {"waarde": "neer"}, headers=HTMX).status_code == 400
 
 
-def test_voting_is_checked(reader, db):
-    edition = edition_with_votes(db)
-    vote = {"editie": edition, "artikel": 1, "waarde": "op"}
-    assert reader.post("/stem", data=vote).status_code == 403  # not from the page (no HX-Request)
-    assert reader.post("/stem", data=vote | {"waarde": "super"}, headers=HTMX).status_code == 400
-    assert reader.post("/stem", data=vote | {"artikel": 3}, headers=HTMX).status_code == 404  # not in it
-    draft = edition_with_votes(db, status="draft")
-    assert reader.post("/stem", data=vote | {"editie": draft}, headers=HTMX).status_code == 404
+def test_liking_is_checked(reader, db):
+    edition = edition_with_likes(db)
+    like = {"editie": edition, "artikel": 1, "waarde": "op"}
+    assert reader.post("/leuk", data=like).status_code == 403  # not from the page (no HX-Request)
+    assert reader.post("/leuk", data=like | {"waarde": "super"}, headers=HTMX).status_code == 400
+    assert reader.post("/leuk", data=like | {"artikel": 3}, headers=HTMX).status_code == 404  # not in it
+    draft = edition_with_likes(db, status="draft")
+    assert reader.post("/leuk", data=like | {"editie": draft}, headers=HTMX).status_code == 404
     reader.cookies.set("lezer", "bad cookie!")
-    assert reader.post("/stem", data=vote, headers=HTMX).cookies.get("lezer") != "bad cookie!"
-    assert stored_votes(db) == [(1, 1, edition, 1, "site")]
+    assert reader.post("/leuk", data=like, headers=HTMX).cookies.get("lezer") != "bad cookie!"
+    assert stored_likes(db) == [(1, 1, edition)]
 
 
-def test_without_votes_db_editions_show_without_buttons(reader, db):
-    edition = edition_with_votes(db)
-    common.db_path().with_name("votes.db").unlink()
+def test_without_telemetry_db_editions_show_without_buttons(reader, db):
+    edition = edition_with_likes(db)
+    common.db_path().with_name("telemetry.db").unlink()
     html = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text
-    assert "Drone story" in html and 'class="vote"' not in html
-    vote = {"editie": edition, "artikel": 1, "waarde": "op"}
-    assert reader.post("/stem", data=vote, headers=HTMX).status_code == 503
+    assert "Drone story" in html and 'class="like"' not in html
+    like = {"editie": edition, "artikel": 1, "waarde": "op"}
+    assert reader.post("/leuk", data=like, headers=HTMX).status_code == 503
 
 
-def test_admin_votes_page_counts_votes_per_tag(admin, reader, db):
-    edition = edition_with_votes(db)
-    for client, article, value in ((reader, 1, "op"), (TestClient(reader_app), 1, "op"), (reader, 4, "op")):
-        client.post("/stem", data={"editie": edition, "artikel": article, "waarde": value}, headers=HTMX)
-    from app import votes
-    votes.attach(db, common.db_path())
-    rows = {r["tag"]: dict(r) for r in votes.tag_summary(db)}
-    assert rows["ukraine"] == {"tag": "ukraine", "shown": 1, "articles": 1, "up": 2, "down": 0, "net": 2}
-    assert rows["aerial"]["up"] == 2 and rows["aerial"]["articles"] == 1  # article 4 isn't scored in topic 1
-    assert votes.totals(db)["voters"] == 2
-    db.execute("DETACH DATABASE v")
+def test_admin_likes_page_counts_likes_per_tag(admin, reader, db):
+    edition = edition_with_likes(db)
+    for client, article in ((reader, 1), (TestClient(reader_app), 1), (reader, 4)):
+        client.post("/leuk", data={"editie": edition, "artikel": article, "waarde": "op"}, headers=HTMX)
+    from app import db as app_db, likes
+    app_db.attach_telemetry(db, common.db_path())
+    rows = {r["tag"]: dict(r) for r in likes.tag_summary(db)}
+    assert rows["ukraine"] == {"tag": "ukraine", "shown": 1, "articles": 1, "likes": 2}
+    assert rows["aerial"]["likes"] == 2 and rows["aerial"]["articles"] == 1  # article 4 isn't scored in topic 1
+    assert dict(likes.totals(db)) == {"likes": 3, "people": 2}
+    db.execute("DETACH DATABASE telemetry")
 
     html = admin.get("/likes").text
     assert ">ukraine</span>" in html and "<strong>2</strong>" in html and "Selected drone story" in html
     assert admin.get("/likes?topic=space").status_code == 200
-    old = admin.get("/votes?topic=space", follow_redirects=False)
-    assert old.status_code == 301 and old.headers["location"] == "/likes?topic=space"
-    common.db_path().with_name("votes.db").unlink()
+    common.db_path().with_name("telemetry.db").unlink()
     assert "doesn't exist yet" in admin.get("/likes").text
 
 
@@ -544,13 +542,13 @@ def test_old_recipients_address_redirects_to_subscribers(admin):
 # --- views and clicks (app.events) ---------------------------------------------------
 
 def stored_events() -> list[dict]:
-    with sqlite3.connect(common.db_path().with_name("votes.db")) as votes_conn:
-        votes_conn.row_factory = sqlite3.Row
-        return [dict(r) for r in votes_conn.execute("SELECT * FROM events ORDER BY id")]
+    with sqlite3.connect(common.db_path().with_name("telemetry.db")) as telemetry:
+        telemetry.row_factory = sqlite3.Row
+        return [dict(r) for r in telemetry.execute("SELECT * FROM events ORDER BY id")]
 
 
 def test_opening_an_edition_files_a_view_and_gives_a_cookie(reader, db):
-    edition = edition_with_votes(db)
+    edition = edition_with_likes(db)
     first = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}")
     assert first.cookies.get("lezer")
     reader.get(f"/nieuwsfeeds/autonomous-systems?bron=email")  # the latest edition, from the email's link
@@ -561,7 +559,7 @@ def test_opening_an_edition_files_a_view_and_gives_a_cookie(reader, db):
 
 
 def test_bots_and_opted_out_browsers_are_not_counted(reader, db):
-    edition = edition_with_votes(db)
+    edition = edition_with_likes(db)
     reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}", headers={"User-Agent": "Googlebot/2.1"})
     assert "telt niet mee" in reader.get("/niet-meetellen").text
     reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}")
@@ -573,7 +571,7 @@ def test_bots_and_opted_out_browsers_are_not_counted(reader, db):
 
 
 def test_article_links_go_through_the_click_redirect(reader, db):
-    edition = edition_with_votes(db)
+    edition = edition_with_likes(db)
     html = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text
     assert f'href="/lees/{edition}/4"' in html and 'href="https://example.com/4' not in html
     assert 'href="https://other.example/9"' in html  # not an article of the edition: left alone
@@ -586,7 +584,7 @@ def test_article_links_go_through_the_click_redirect(reader, db):
 
 
 def test_a_test_sends_links_redirect_without_counting(reader, db):
-    draft = edition_with_votes(db, status="draft")
+    draft = edition_with_likes(db, status="draft")
     response = reader.get(f"/lees/{draft}/1", follow_redirects=False)
     assert response.status_code == 302 and stored_events() == []
 
@@ -595,7 +593,7 @@ def test_a_test_sends_links_redirect_without_counting(reader, db):
 
 def telemetry_data(db, reader):
     """A sent edition of topic 1 with a subscriber, two filed calls, and a view and a click on the site."""
-    edition = edition_with_votes(db)
+    edition = edition_with_likes(db)
     add_recipient(db, 1, 1)
     db.executemany(
         "INSERT INTO llm_calls (called_at, stage, topic_id, article_id, model, input_tokens, output_tokens) "
@@ -626,7 +624,7 @@ def test_topic_page_shows_its_editions_with_reach_and_cost(admin, reader, db):
 
 def test_list_pages_show_views_clicks_and_likes(admin, reader, db):
     edition = telemetry_data(db, reader)  # a view of the edition and a click on article 1
-    reader.post("/stem", data={"editie": edition, "artikel": 1, "waarde": "op"}, headers=HTMX)
+    reader.post("/leuk", data={"editie": edition, "artikel": 1, "waarde": "op"}, headers=HTMX)
 
     article = admin.get("/articles?days=all").text.split("Selected drone story")[1].split("</tr>")[0]
     assert re.findall(r'<td class="num">(\d*)</td>', article) == ["1", "1"]  # clicks, likes: no views per article

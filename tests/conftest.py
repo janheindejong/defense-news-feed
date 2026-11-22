@@ -13,9 +13,9 @@ def apply_schema(conn: sqlite3.Connection, up_to: int | None = None) -> None:
             conn.executescript(path.read_text(encoding="utf-8"))
 
 
-def apply_votes_schema(conn: sqlite3.Connection) -> None:
-    """Apply db/votes/*.sql, the schema of votes.db."""
-    for path in sorted((ROOT / "db" / "votes").glob("[0-9][0-9][0-9]_*.sql")):
+def apply_telemetry_schema(conn: sqlite3.Connection) -> None:
+    """Apply db/telemetry/*.sql, the schema of telemetry.db."""
+    for path in sorted((ROOT / "db" / "telemetry").glob("[0-9][0-9][0-9]_*.sql")):
         conn.executescript(path.read_text(encoding="utf-8"))
 
 

@@ -32,7 +32,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import costs, db, llm, reach, triage, votes
+from app import costs, db, likes, llm, reach, triage
 from app.topics import SHARED_CONTEXT, configured_topic
 from web import common
 from web.admin import jobs
@@ -507,22 +507,22 @@ NO_READERS = {"clicks": 0, "likes": 0}
 
 
 def reader_numbers(conn: sqlite3.Connection, read, default):
-    """read() with votes.db attached, or default when there is no usable votes.db."""
+    """read() with telemetry.db attached, or default when there is no usable telemetry.db."""
     return with_reach(conn, read)[0] or default
 
 
 def with_reach(conn: sqlite3.Connection, read):
-    """read() with votes.db attached as "v"; (result, None), or (None, why not) without a usable votes.db."""
-    if not votes.available(common.db_path()):
-        return None, "data/votes.db doesn't exist yet."
+    """read() with telemetry.db attached; (result, None), or (None, why not) without a usable telemetry.db."""
+    if not db.telemetry_available(common.db_path()):
+        return None, "data/telemetry.db doesn't exist yet."
     try:
-        votes.attach(conn, common.db_path())
+        db.attach_telemetry(conn, common.db_path())
     except db.SchemaError as e:
         return None, str(e)
     try:
         return read(), None
     finally:
-        conn.execute("DETACH DATABASE v")
+        conn.execute("DETACH DATABASE telemetry")
 
 
 def subscriber_counts(conn: sqlite3.Connection) -> tuple[dict[int, int], int]:
@@ -629,29 +629,23 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
                 trend=trend_chart(costs.per_week(conn, since, prices), reach_weeks))
 
 
-# --- likes (app.votes) ----------------------------------------------------------------
-
-@app.get("/votes", include_in_schema=False)
-def old_votes_page(topic: str = ""):
-    """The page's old address, for bookmarks."""
-    return RedirectResponse(f"/likes?topic={topic}" if topic else "/likes", status_code=301)
-
+# --- likes (app.likes) ----------------------------------------------------------------
 
 @app.get("/likes", response_class=HTMLResponse)
 def like_overview(request: Request, topic: str = "", conn: sqlite3.Connection = Depends(get_db)):
-    """Readers' likes (app.votes, in votes.db) against the triage tags of the liked articles."""
+    """Readers' likes (app.likes, in telemetry.db) against the triage tags of the liked articles."""
     topic_list = common.topics(conn, include_inactive=True)
     chosen = next((t for t in topic_list if t["slug"] == topic), None)
     context = {"topics": topic_list, "topic": chosen["slug"] if chosen else ""}
-    if not votes.available(common.db_path()):
+    if not db.telemetry_available(common.db_path()):
         return page(request, "likes.html", "/likes", **context, missing=True)
     topic_id = chosen["id"] if chosen else None
-    votes.attach(conn, common.db_path())
+    db.attach_telemetry(conn, common.db_path())
     try:
-        return page(request, "likes.html", "/likes", **context, missing=False, totals=votes.totals(conn, topic_id),
-                    tags=votes.tag_summary(conn, topic_id), articles=votes.article_summary(conn, topic_id))
+        return page(request, "likes.html", "/likes", **context, missing=False, totals=likes.totals(conn, topic_id),
+                    tags=likes.tag_summary(conn, topic_id), articles=likes.article_summary(conn, topic_id))
     finally:
-        conn.execute("DETACH DATABASE v")
+        conn.execute("DETACH DATABASE telemetry")
 
 
 # --- subscribers (table recipients) -----------------------------------------------------------------------
