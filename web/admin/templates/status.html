@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}Status{% endblock %}
 {% block content %}
 <header class="page-head">
-  <div><h1>Dashboard</h1></div>
+  <div><h1>Status</h1></div>
   <button class="primary" hx-post="/actions/collect" hx-target="#job-result"
           hx-confirm="Run a collection now (fetch, triage, extract, summarize, rescore)? It waits if another run is busy.">
     Run collection now</button>

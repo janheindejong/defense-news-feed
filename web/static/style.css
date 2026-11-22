@@ -556,7 +556,7 @@ input[type=search] {
 }
 .empty-state h1 { font-size: 1.4rem; }
 
-/* Numbers on the admin dashboard. */
+/* Numbers on the admin's Status page. */
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .9rem 0; }
 .stats > div { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); padding: .55rem .7rem; }
 .stats dt { font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }

@@ -41,8 +41,8 @@ load_dotenv(db.ROOT / ".env")
 HERE = Path(__file__).resolve().parent
 templates = common.templates(HERE)
 EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-# The menu. The dashboard (/) is the site name in the header.
-NAV = [("/topics", "Topics"), ("/articles", "Articles"), ("/feeds", "Feeds"),
+# The menu. Status (/) is also the site name in the header.
+NAV = [("/", "Status"), ("/topics", "Topics"), ("/articles", "Articles"), ("/feeds", "Feeds"),
        ("/telemetry", "Telemetry"), ("/subscribers", "Subscribers")]
 
 
@@ -150,10 +150,10 @@ def iso_days_ago(days: int) -> str:
     return db.to_iso(datetime.now(timezone.utc) - timedelta(days=days))
 
 
-# --- dashboard ------------------------------------------------------------------
+# --- status ----------------------------------------------------------------------
 
 @app.get("/", response_class=HTMLResponse)
-def dashboard(request: Request, conn: sqlite3.Connection = Depends(get_db)):
+def status_page(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     week = iso_days_ago(7)
     runs = [dict(r) for r in conn.execute("SELECT * FROM runs ORDER BY id DESC LIMIT 15")]
     for r in runs:
@@ -200,7 +200,7 @@ def dashboard(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     ).fetchall()
 
     return page(
-        request, "dashboard.html", "/",
+        request, "status.html", "/",
         runs=runs,
         running=[r for r in runs if r["status"] == "running"],
         statuses=conn.execute("SELECT status, count(*) AS n FROM articles GROUP BY status ORDER BY n DESC").fetchall(),
