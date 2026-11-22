@@ -218,7 +218,7 @@ main { flex: 1; padding-top: 2.25rem; padding-bottom: 4rem; }
 .page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .5rem 1.5rem; margin-bottom: 1.75rem; }
 .page-head > div { min-width: 0; }
 .page-head h1 { margin: 0; }
-.page-head .lead { margin: .55rem 0 0; }
+.page-head .lead { margin: .3rem 0 0; font-size: .9rem; line-height: 1.5; }
 .lead { font-size: 1.02rem; color: var(--muted); max-width: 68ch; line-height: 1.6; }
 .eyebrow {
   display: block;
