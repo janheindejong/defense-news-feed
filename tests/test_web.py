@@ -285,7 +285,7 @@ def test_edition_has_like_buttons_after_stories_and_items(reader, db):
     edition = edition_with_votes(db)
     html = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text
     assert html.count('class="vote"') == 2  # top story and the short item; not the lead, not an unknown link
-    story = html.split("<strong><a href=\"https://example.com/1\"")[1].split("</p>")[0]
+    story = html.split(f'<strong><a href="/lees/{edition}/1"')[1].split("</p>")[0]  # links count clicks
     assert 'id="stem-1"' in story
     item = html.split("Space story")[1].split("</li>")[0]
     assert 'id="stem-4"' in item and f'"editie": {edition}' in item
@@ -536,3 +536,53 @@ def test_old_recipients_address_redirects_to_subscribers(admin):
     response = admin.get("/recipients", follow_redirects=False)
     assert response.status_code == 301 and response.headers["location"] == "/subscribers"
     assert "<h1>Subscribers</h1>" in admin.get("/subscribers").text
+
+
+# --- views and clicks (app.events) ---------------------------------------------------
+
+def stored_events() -> list[dict]:
+    with sqlite3.connect(common.db_path().with_name("votes.db")) as votes_conn:
+        votes_conn.row_factory = sqlite3.Row
+        return [dict(r) for r in votes_conn.execute("SELECT * FROM events ORDER BY id")]
+
+
+def test_opening_an_edition_files_a_view_and_gives_a_cookie(reader, db):
+    edition = edition_with_votes(db)
+    first = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}")
+    assert first.cookies.get("lezer")
+    reader.get(f"/nieuwsfeeds/autonomous-systems?bron=email")  # the latest edition, from the email's link
+    views = stored_events()
+    assert [(v["kind"], v["digest_id"], v["topic_id"], v["via"], v["new_visitor"]) for v in views] == \
+        [("view", edition, 1, "site", 1), ("view", edition, 1, "email", 0)]
+    assert views[0]["visitor"] == views[1]["visitor"] == first.cookies["lezer"]
+
+
+def test_bots_and_opted_out_browsers_are_not_counted(reader, db):
+    edition = edition_with_votes(db)
+    reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}", headers={"User-Agent": "Googlebot/2.1"})
+    assert "telt niet mee" in reader.get("/niet-meetellen").text
+    reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}")
+    reader.get(f"/lees/{edition}/1")
+    assert stored_events() == []
+    assert "telt weer mee" in reader.get("/niet-meetellen?uit=1").text
+    reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}")
+    assert len(stored_events()) == 1
+
+
+def test_article_links_go_through_the_click_redirect(reader, db):
+    edition = edition_with_votes(db)
+    html = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text
+    assert f'href="/lees/{edition}/4"' in html and 'href="https://example.com/4' not in html
+    assert 'href="https://other.example/9"' in html  # not an article of the edition: left alone
+
+    response = reader.get(f"/lees/{edition}/4?bron=email", follow_redirects=False)
+    assert response.status_code == 302 and response.headers["location"] == "https://example.com/4?a=1&b=2"
+    click = stored_events()[-1]
+    assert (click["kind"], click["article_id"], click["position"], click["via"]) == ("click", 4, 2, "email")
+    assert reader.get(f"/lees/{edition}/2", follow_redirects=False).status_code == 404  # not in the edition
+
+
+def test_a_test_sends_links_redirect_without_counting(reader, db):
+    draft = edition_with_votes(db, status="draft")
+    response = reader.get(f"/lees/{draft}/1", follow_redirects=False)
+    assert response.status_code == 302 and stored_events() == []

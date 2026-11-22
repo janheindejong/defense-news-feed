@@ -8,14 +8,16 @@ Words on this site: a "nieuwsbrief" is a topic from config/topics.md, an
 "editie" is one weekly digest of it. The URLs and code still say "nieuwsfeed"
 (/nieuwsfeeds/<slug>): links already sent around keep working.
 
-Read-only by construction: news.db is opened with mode=ro. The only write is a
-reader's vote on an article in an edition (POST /stem), which goes to the
-separate votes.db (app.votes). It never shows full article text (copyright):
+Read-only by construction: news.db is opened with mode=ro. The only writes go
+to the separate votes.db: a reader's like on an article in an edition (POST
+/stem, app.votes), and the anonymous views and clicks (app.events): opening an
+edition, and following its article links through /lees/<edition>/<article>. It never shows full article text (copyright):
 only title, source, date, our summary, feed scores, and a link to the
 publisher. Draft digests and rejected articles are not shown.
 """
 
 import html
+import logging
 import re
 import secrets
 import sqlite3
@@ -27,7 +29,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from markupsafe import Markup
 
-from app import db, stats, votes
+from app import db, events, stats, votes
 from app.digest import format_period
 from web import common
 
@@ -37,6 +39,7 @@ NAV = [("/nieuwsfeeds", "Nieuwsbrieven"), ("/artikelen", "Artikelen"), ("/uitleg
 # "Abonneren" opens an email to this address with the chosen feeds (mailto:, the site itself stores nothing).
 SUBSCRIBE_EMAIL = "janhein.dejong@tno.nl"
 
+log = logging.getLogger(__name__)
 templates = common.templates(HERE)
 app = FastAPI(title=SITE_NAME, docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=common.STATIC_DIR), name="static")
@@ -134,13 +137,89 @@ def edition(request: Request, slug: str, edition_id: int, conn: sqlite3.Connecti
 def feed_page(request: Request, conn: sqlite3.Connection, topic, items: list[dict],
               current: dict | None) -> HTMLResponse:
     index = items.index(current) if current else 0
-    return page(
+    response = page(
         request, "feed.html", "/nieuwsfeeds", topic=topic, editions=items, current=current,
         body=edition_body(request, conn, topic["id"], current) if current else "",
         stats=edition_stats(conn, topic["id"], current) if current else None,
         newer=items[index - 1] if current and index > 0 else None,
         older=items[index + 1] if current and index + 1 < len(items) else None,
     )
+    if current:
+        track(request, response, "view", topic_id=topic["id"], digest_id=current["id"])
+    return response
+
+
+# --- views and clicks (app.events) ----------------------------------------------
+
+# A browser with this cookie isn't counted (set on /niet-meetellen, e.g. by the admin for their own browsers).
+OPT_OUT_COOKIE = "niet_tellen"
+
+
+@app.get("/lees/{digest_id}/{article_id}")
+def read_article(request: Request, digest_id: int, article_id: int, conn: sqlite3.Connection = Depends(get_db)):
+    """An article link in an edition (site or email): count the click, then go to the publisher.
+
+    The target comes from the database, so this can't be used to redirect anywhere else.
+    """
+    target = events.link_target(conn, digest_id, article_id)
+    if target is None or not target["url"].startswith(("https://", "http://")):
+        raise HTTPException(404, "Dit artikel staat niet in deze editie.")
+    response = RedirectResponse(target["url"], status_code=302)
+    if target["sent"]:  # a test send's links work, but aren't counted
+        track(request, response, "click", topic_id=target["topic_id"], digest_id=digest_id,
+              article_id=article_id, position=target["position"])
+    return response
+
+
+def track(request: Request, response: Response, kind: str, **fields) -> None:
+    """File a view or click, giving the browser a lezer cookie if it has none yet.
+
+    Never breaks the page: without votes.db, or when the write fails, the visit just isn't counted.
+    """
+    if request.method != "GET" or events.is_bot(request.headers.get("user-agent")):
+        return
+    if request.cookies.get(OPT_OUT_COOKIE) == "1":
+        return
+    visitor = voter_id(request)
+    new_visitor = visitor is None
+    if new_visitor:
+        visitor = secrets.token_urlsafe(16)
+        response.set_cookie(VOTER_COOKIE, visitor, max_age=VOTER_COOKIE_DAYS * 86400, httponly=True,
+                            samesite="lax")
+    if not votes.available(common.db_path()):
+        return
+    via = "email" if request.query_params.get("bron") == "email" else "site"
+    try:
+        votes_conn = db.connect_votes(common.db_path())
+        try:
+            events.record(votes_conn, kind, visitor=visitor, new_visitor=new_visitor, via=via, **fields)
+        finally:
+            votes_conn.close()
+    except (sqlite3.Error, db.SchemaError) as e:
+        log.warning("%s not filed: %s", kind, e)
+
+
+@app.get("/niet-meetellen", response_class=HTMLResponse)
+def opt_out(request: Request, uit: int = 0):
+    """Stop (or, with ?uit=1, resume) counting this browser's views and clicks. Likes still count."""
+    counting = bool(uit)
+    response = page(request, "niet_meetellen.html", "", counting=counting)
+    if counting:
+        response.delete_cookie(OPT_OUT_COOKIE)
+    else:
+        response.set_cookie(OPT_OUT_COOKIE, "1", max_age=VOTER_COOKIE_DAYS * 86400, httponly=True, samesite="lax")
+    return response
+
+
+def tracked_links(body: str, links: dict[str, int], digest_id: int) -> str:
+    """Point the edition's article links at /lees/<edition>/<article>, so a click is counted."""
+    def swap(match: re.Match) -> str:
+        article_id = links.get(html.unescape(match[1]))
+        return f'href="/lees/{digest_id}/{article_id}"' if article_id else match[0]
+    return HREF.sub(swap, body)
+
+
+HREF = re.compile(r'href="([^"]+)"')
 
 
 # --- votes ------------------------------------------------------------------------
@@ -153,19 +232,22 @@ def voter_id(request: Request) -> str | None:
 def edition_body(request: Request, conn: sqlite3.Connection, topic_id: int, edition: dict) -> Markup:
     """The edition's text as HTML, with a like button (and the number of likes) after each top story and short item.
 
-    Without votes.db (not created yet) the edition shows without buttons.
+    Without votes.db (not created yet) the edition shows without buttons. The article links go
+    through /lees, so clicks are counted (app.events).
     """
     body = common.render_markdown(edition["body"])
-    if not votes.available(common.db_path()):
-        return body
-    voter = voter_id(request)
-    votes_conn = db.connect_votes(common.db_path(), readonly=True)
-    try:
-        mine = votes.voter_votes(votes_conn, voter, topic_id) if voter else {}
-        counts = votes.likes(votes_conn, topic_id)
-    finally:
-        votes_conn.close()
-    return add_vote_buttons(body, votes.edition_links(conn, edition["id"]), edition["id"], mine, counts)
+    links = votes.edition_links(conn, edition["id"])
+    if votes.available(common.db_path()):
+        voter = voter_id(request)
+        votes_conn = db.connect_votes(common.db_path(), readonly=True)
+        try:
+            mine = votes.voter_votes(votes_conn, voter, topic_id) if voter else {}
+            counts = votes.likes(votes_conn, topic_id)
+        finally:
+            votes_conn.close()
+        body = add_vote_buttons(body, links, edition["id"], mine, counts)
+    # After the buttons: add_vote_buttons finds the stories by their publisher links.
+    return Markup(tracked_links(str(body), links, edition["id"]))
 
 
 # A top story ("**[Title](url).** ...") and a short item ("- **[Title](url)**: ...")

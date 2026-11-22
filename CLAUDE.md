@@ -142,7 +142,14 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   stays read-only. Votes are anonymous (random id in the `lezer` cookie), need
   the `HX-Request` header, and are keyed per article *and topic*, so they can be
   set against that topic's tags (admin page **Votes**). Liking is only on the
-  site, not in the email. Reader-only styles and script are in `web/static/reader.css`
+  site, not in the email. The reader also files anonymous **views and clicks**
+  in `votes.db` (`events`, `app/events.py`): a view when an edition page opens,
+  a click when someone follows an article link, which on the site and in the
+  email goes through `/lees/<edition>/<article>` (it redirects to the URL from
+  `digest_articles`, never one from the link). `?bron=email` marks the email's
+  links. Not counted: bots, unsent (test) editions, and browsers that opted
+  out at `/niet-meetellen` (the admin's own). The `lezer` cookie is set on the
+  first view or click. Reader-only styles and script are in `web/static/reader.css`
   and `reader.js`. Its "Abonneren" button only opens an email (`mailto:` to
   `SUBSCRIBE_EMAIL` in `web/reader/app.py`) with the chosen feeds; the admin
   adds the subscriber by hand.
@@ -255,7 +262,10 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   with a labelled line such as "Waarom mogelijk relevant", "Kort") and writes tables with inline styles, since
   Outlook ignores most CSS. Keep both in step when the digest format changes.
   An unsent draft is rendered again with the current template when it is
-  (test-)sent (`mailer.refresh_html`); a partly sent one keeps its HTML.
+  (test-)sent (`mailer.refresh_html`); a partly sent one keeps its HTML. With
+  `READER_URL` in `.env` (the reader's public address), `refresh_html` also
+  points the article links at the reader's `/lees` redirect and adds a "Lees
+  online" link; without it, the email links straight to the publishers.
 - **The digest is Dutch and short** (250–400 words, 3 top stories, at most 6
   short items). Triage reasons and article summaries are English.
 - **Links in the digest come only from the database:** the model writes

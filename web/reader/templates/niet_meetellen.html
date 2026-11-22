@@ -1,0 +1,16 @@
+{% extends "layout.html" %}
+{% block title %}Niet meetellen{% endblock %}
+{% block content %}
+<div class="card empty-state">
+  {% if counting %}
+  <h1>Deze browser telt weer mee</h1>
+  <p>Bezoeken en klikken in deze browser worden weer (anoniem) geteld.</p>
+  <p class="actions" style="justify-content:center"><a class="button" href="/niet-meetellen">Toch niet meetellen</a></p>
+  {% else %}
+  <h1>Deze browser telt niet mee</h1>
+  <p>Bezoeken en klikken in deze browser worden niet meer geteld. Dat geldt alleen voor deze browser, op dit apparaat.</p>
+  <p class="actions" style="justify-content:center"><a class="button primary" href="/nieuwsfeeds">Naar de nieuwsbrieven</a>
+    <a class="button" href="/niet-meetellen?uit=1">Weer meetellen</a></p>
+  {% endif %}
+</div>
+{% endblock %}

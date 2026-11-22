@@ -4,6 +4,10 @@ and send failure alerts.
 SMTP settings come from the environment (.env):
     SMTP_HOST, SMTP_PORT (587 = STARTTLS, 465 = SSL), SMTP_USER, SMTP_PASSWORD,
     MAIL_FROM, and optionally ADMIN_EMAIL for failure alerts.
+Optional READER_URL, the reader site's public address (http://host:port): the
+email then links each article through the site's /lees redirect, which counts
+the click (app.events), and gets a "Lees online" link to the edition. Without
+it, articles link straight to the publisher.
 
 Each recipient gets their own email, so addresses aren't visible to each other.
 The sends table records every attempt; a re-run only sends to recipients that
@@ -23,7 +27,7 @@ from string import Template
 
 import markdown
 
-from app import stats as edition_stats, topics
+from app import stats as edition_stats, topics, votes
 from app.db import ROOT, utc_now
 from app.topics import Topic
 
@@ -146,7 +150,7 @@ def send_topic(conn: sqlite3.Connection, topic: Topic, to: str | None, dry_run: 
 
 
 def render_email(*, subject: str, title: str, headline: str, period: str, body_md: str,
-                 week: int | None = None, stats: dict | None = None) -> str:
+                 week: int | None = None, stats: dict | None = None, online_url: str | None = None) -> str:
     """The digest as an HTML email, laid out like the reader site's edition page.
 
     title: the digest's name in the email header, e.g. 'Autonomous Systems Digest'.
@@ -155,14 +159,18 @@ def render_email(*, subject: str, title: str, headline: str, period: str, body_m
     (**[Title](url).** text, then "> **Waarom mogelijk relevant:** ..."), and "## Kort" with
     a list. email_body lays that out with tables and inline styles; anything else
     still renders, as plain styled paragraphs and lists. stats (app.stats) adds the
-    strip with how much went into the edition, as on the reader site.
+    strip with how much went into the edition, as on the reader site. online_url
+    adds a "Lees online" link to the edition on the reader site.
     """
     template = Template(TEMPLATE_PATH.read_text(encoding="utf-8"))
     lead = next((b for b in body_md.split("\n\n") if b.strip() and not b.lstrip().startswith(("#", "-", ">"))), "")
     week_label = (f'<span style="font-weight:700; letter-spacing:1px; color:{ACCENT}; text-transform:uppercase;">'
                   f"Week {week}</span>&nbsp;&nbsp;&middot;&nbsp;&nbsp;") if week else ""
+    online = (f'&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="{html.escape(online_url, quote=True)}" '
+              f'style="color:{ACCENT}; text-decoration:none; font-weight:600;">Lees online</a>') if online_url else ""
     return template.substitute(subject=escape(subject), title=escape(title), headline=escape(headline),
-                               period=escape(period), week_label=week_label, body=email_body(body_md),
+                               period=escape(period), week_label=week_label, online=online,
+                               body=email_body(body_md),
                                stats=stats_strip(stats) if stats else "",
                                preheader=escape(plain_text(lead).split("\n\n--")[0].strip()[:150]))
 
@@ -185,14 +193,33 @@ def refresh_html(conn: sqlite3.Connection, digest: sqlite3.Row, topic: Topic) ->
     first_line, _, body = digest["body_md"].partition("\n")
     numbers = edition_stats.edition_stats(conn, topic.id, digest["period_start"], digest["period_end"],
                                           digest["articles_read"], digest["model_used"])
+    reader = os.environ.get("READER_URL", "").strip().rstrip("/")
+    online_url = None
+    if reader:
+        body = tracked_markdown(body, votes.edition_links(conn, digest["id"]), digest["id"], reader)
+        online_url = f"{reader}/nieuwsfeeds/{topic.slug}/{digest['id']}?bron=email"
     html_body = render_email(subject=digest["subject"], title=topic.subject, headline=first_line.removeprefix("# "),
                              period=format_period(start, end), body_md=body.strip(), week=end.isocalendar().week,
-                             stats=numbers)
+                             stats=numbers, online_url=online_url)
     if html_body != digest["body_html"]:
         with conn:
             conn.execute("UPDATE digests SET body_html = ? WHERE id = ?", (html_body, digest["id"]))
         log.info("%s: digest #%d re-rendered with the current email template", topic.slug, digest["id"])
     return digest | {"body_html": html_body}
+
+
+MARKDOWN_LINK = re.compile(r"\]\((https?://[^)\s]+)\)")
+
+
+def tracked_markdown(body_md: str, links: dict[str, int], digest_id: int, reader_url: str) -> str:
+    """Point the edition's article links at the reader's /lees redirect, marked as coming from the email.
+
+    links: {URL as written in the Markdown: article id} (app.votes.edition_links). Other links stay as they are.
+    """
+    def swap(match: re.Match) -> str:
+        article_id = links.get(match[1])
+        return f"]({reader_url}/lees/{digest_id}/{article_id}?bron=email)" if article_id else match[0]
+    return MARKDOWN_LINK.sub(swap, body_md)
 
 
 def stats_strip(stats: dict) -> str:

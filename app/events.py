@@ -1,0 +1,57 @@
+"""Readers' views and clicks, filed by the reader site in votes.db (events).
+
+A view is someone opening an edition; a click is someone following an
+article link in it, from the site or the email, through the reader's
+/lees/<edition>/<article> redirect. Like votes, it is anonymous: the visitor
+is the random id in the "lezer" cookie. The admin sets these against the
+cost of each topic (app.costs).
+
+Not filed: bots (by user agent), HEAD requests, browsers that opted out
+(/niet-meetellen, e.g. the admin's own), and clicks in editions that weren't
+sent to anyone (a test send's links still redirect).
+"""
+
+import re
+import sqlite3
+
+from app import db
+
+BOT = re.compile(r"bot|crawl|spider|slurp|preview|fetch|curl|wget|python|httpx|go-http|java/|headless|scan",
+                 re.I)
+
+
+def is_bot(user_agent: str | None) -> bool:
+    """No user agent, or one that names a bot, crawler, link preview or script."""
+    return not user_agent or bool(BOT.search(user_agent))
+
+
+def record(votes: sqlite3.Connection, kind: str, *, visitor: str, new_visitor: bool, topic_id: int,
+           digest_id: int, via: str, article_id: int | None = None, position: int | None = None) -> None:
+    with votes:
+        votes.execute(
+            """
+            INSERT INTO events (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, position, via)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (db.utc_now(), kind, visitor, int(new_visitor), topic_id, digest_id, article_id, position, via),
+        )
+
+
+def link_target(conn: sqlite3.Connection, digest_id: int, article_id: int) -> sqlite3.Row | None:
+    """Where /lees/<digest>/<article> goes: the article's URL as linked in the edition (final_url, else url),
+    with the edition's topic, the article's position, and whether the edition went to anyone.
+
+    None if the article isn't in that edition, so the redirect can't be pointed anywhere else.
+    """
+    return conn.execute(
+        """
+        SELECT COALESCE(a.final_url, a.url) AS url, d.topic_id, da.position,
+               (d.status = 'sent'
+                OR EXISTS (SELECT 1 FROM sends s WHERE s.digest_id = d.id AND s.status = 'sent')) AS sent
+        FROM digest_articles da
+        JOIN digests d ON d.id = da.digest_id
+        JOIN articles a ON a.id = da.article_id
+        WHERE da.digest_id = ? AND da.article_id = ?
+        """,
+        (digest_id, article_id),
+    ).fetchone()

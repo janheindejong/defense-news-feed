@@ -1,11 +1,12 @@
 import re
+from types import SimpleNamespace
 from datetime import date
 
 import pytest
 
 from app import extract, mailer
 from app.topics import Topic
-from tests.conftest import add_digest, add_recipient
+from tests.conftest import add_article, add_digest, add_recipient
 
 
 def test_plain_text_is_readable():
@@ -208,3 +209,26 @@ def test_topic_without_subscribers_stays_unsent(conn, smtp):
     add_digest(conn, topic_id=2)
     stats = mailer.run(conn, topic="space")
     assert smtp.sent == [] and stats["space"]["note"] == "no active subscribers"
+
+
+def test_email_links_count_clicks_when_the_reader_address_is_set(conn, monkeypatch):
+    add_article(conn, 1, url="https://example.com/1")
+    digest_id = add_digest(conn, topic_id=1)
+    body = ("# Kop\n\nIntro.\n\n## Belangrijkste nieuws\n\n**[Een](https://example.com/1).** Tekst.\n\n"
+            "## Kort\n\n- **[Elders](https://other.example/9)**: zin.")
+    conn.execute("UPDATE digests SET body_md = ? WHERE id = ?", (body, digest_id))
+    conn.execute("INSERT INTO digest_articles (digest_id, article_id, position) VALUES (?, 1, 1)", (digest_id,))
+    conn.commit()
+    digest = conn.execute("SELECT * FROM digests WHERE id = ?", (digest_id,)).fetchone()
+    topic = SimpleNamespace(id=1, slug="autonomous-systems", subject="AS Digest")
+
+    monkeypatch.delenv("READER_URL", raising=False)
+    plain = mailer.refresh_html(conn, digest, topic)["body_html"]
+    assert 'href="https://example.com/1"' in plain and "Lees online" not in plain
+
+    monkeypatch.setenv("READER_URL", "http://203.0.113.5:8000/")
+    tracked = mailer.refresh_html(conn, digest, topic)["body_html"]
+    assert f'href="http://203.0.113.5:8000/lees/{digest_id}/1?bron=email"' in tracked
+    assert 'href="https://other.example/9"' in tracked  # not an article of the edition
+    assert f'href="http://203.0.113.5:8000/nieuwsfeeds/autonomous-systems/{digest_id}?bron=email"' in tracked
+    assert "Lees online" in tracked

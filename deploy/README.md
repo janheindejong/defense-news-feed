@@ -19,6 +19,12 @@ to the Pi, so readers reach it from the internet by the home connection's
 public IP address. Never forward port 8010: the admin password is sent
 unencrypted, so the admin site stays on the home network.
 
+Put the reader's public address in `.env` as `READER_URL` (for example
+`READER_URL=http://<public-ip>:8000`). The email then links articles through
+the reader, so clicks are counted, and gets a "Lees online" link. Without it,
+the email links straight to the publishers. To keep your own visits out of
+the numbers, open `<reader>/niet-meetellen` once in each of your browsers.
+
 All timers catch up on missed runs after the Pi was off. Pipeline jobs never
 run at the same time (they share a lock file). Failed runs email `ADMIN_EMAIL`.
 

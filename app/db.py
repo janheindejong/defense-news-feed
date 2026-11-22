@@ -19,7 +19,7 @@ DB_PATH = ROOT / "data" / "news.db"
 # Bump together with a new db/NNN_*.sql file that sets PRAGMA user_version.
 SCHEMA_VERSION = 9
 # Bump together with a new db/votes/NNN_*.sql file.
-VOTES_SCHEMA_VERSION = 1
+VOTES_SCHEMA_VERSION = 2
 
 
 class SchemaError(RuntimeError):
