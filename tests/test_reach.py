@@ -41,6 +41,23 @@ def test_views_and_clicks_count_once_per_visitor(v):
     assert reach.totals(v, "2026-11-17T00:00:00Z")["views"] == 1
 
 
+def test_per_week_counts_a_reader_of_several_topics_once(v):
+    event(v, "view", "a", "2026-11-16T08:00:00Z")
+    event(v, "view", "a", "2026-11-16T08:00:00Z", topic_id=2, digest_id=2)
+    event(v, "view", "b", "2026-11-17T08:00:00Z", topic_id=3, digest_id=3)
+    assert reach.per_week(v, None, [1, 2])["2026-11-16"]["readers"] == 1
+    assert reach.per_week(v, None, [1, 2])["2026-11-16"]["views"] == 2
+    assert reach.per_week(v, None, [3])["2026-11-16"]["readers"] == 1
+    assert reach.per_week(v, None, [])  == {}
+    assert reach.per_week(v, None)["2026-11-16"]["readers"] == 2
+
+
+def test_likes_per_topic_since(v):
+    v.execute("INSERT INTO telemetry.likes (visitor, article_id, topic_id, digest_id, created_at, updated_at) "
+              "VALUES ('a', 1, 1, 5, '2026-11-01T00:00:00Z', 'x'), ('b', 1, 1, 5, '2026-11-20T00:00:00Z', 'x')")
+    assert reach.likes_per_topic(v) == {1: 2} and reach.likes_per_topic(v, "2026-11-10T00:00:00Z") == {1: 1}
+
+
 def test_a_burst_of_new_visitor_clicks_is_a_mail_scanner(v):
     for n, article in enumerate((1, 2, 3, 4)):  # one email's links, followed within seconds, never a cookie
         event(v, "click", f"scan{n}", f"2026-11-16T07:00:0{n}Z", article_id=article, new_visitor=1, via="email")
@@ -68,6 +85,16 @@ def test_cost_per_week(conn):
     file_call(conn, "2026-11-22T23:00:00Z", topic_id=2)  # Sunday: same week
     file_call(conn, "2026-11-23T00:15:00Z")              # Monday: the next
     assert costs.per_week(conn, None, PRICES) == {"2026-11-16": 2.0, "2026-11-23": 1.0}
+
+
+def test_cost_per_week_per_office_role(conn):
+    file_call(conn, "2026-11-16T06:00:00Z")  # triage: the intern
+    conn.execute("INSERT INTO llm_calls (called_at, stage, topic_id, model, input_tokens, output_tokens) "
+                 "VALUES ('2026-11-17T07:00:00Z', 'digest_write', 1, 'haiku', 3000000, 0)")
+    conn.commit()
+    assert costs.per_week_by_role(conn, None, PRICES) == {"2026-11-16": {"intern": 1.0, "editor": 3.0}}
+    bill = costs.bill(conn, "", "2026-12-01T00:00:00Z", PRICES)
+    assert bill.office_roles() == {"intern": 1.0, "editor": 3.0}
 
 
 def test_an_edition_costs_what_was_filed_since_the_previous_one(conn):

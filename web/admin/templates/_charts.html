@@ -1,0 +1,16 @@
+{# A weekly chart from web/admin/charts.week_chart: lines on one scale, or stacked bars; the legend above. #}
+{% macro week_chart(chart, label) -%}
+<p class="legend small muted">{% for s in chart.series %}<span class="key s{{ s.n }}{% if not chart.stacked %} line{% endif %}"></span>{{ s.label }}{% endfor %}</p>
+<div class="chart">
+<span class="chart-top small muted">{{ chart.top }}</span>
+<svg class="trend" viewBox="0 0 {{ chart.width }} 100" preserveAspectRatio="none" role="img" aria-label="{{ label }}">
+  <line class="grid" x1="0" x2="{{ chart.width }}" y1="8" y2="8" vector-effect="non-scaling-stroke"/>
+  {% for s in chart.series %}
+  {% if chart.stacked %}{% for b in s.bars %}<rect class="bar s{{ s.n }}" x="{{ b.x }}" y="{{ b.y }}" width="6" height="{{ b.height }}"/>{% endfor %}
+  {% else %}<polyline class="line s{{ s.n }}" vector-effect="non-scaling-stroke" points="{{ s.points }}"/>{% endif %}
+  {% endfor %}
+  {% for t in chart.tips %}<rect class="tip" x="{{ t.x }}" y="0" width="10" height="100"><title>{{ t.text }}</title></rect>{% endfor %}
+</svg>
+</div>
+<div class="trend-labels small muted"><span>Week of {{ chart.first }}</span>{% if chart.weeks | length > 1 %}<span>Week of {{ chart.last }}</span>{% endif %}</div>
+{%- endmacro %}

@@ -623,6 +623,21 @@ def test_topic_page_shows_its_editions_with_reach_and_cost(admin, reader, db):
     html = admin.get("/topics/autonomous-systems").text
     assert "Reach and cost" in html and f'href="/digests/{edition}"' in html
     assert "Editor $2.00" in html and "Intern, summaries (share) $1.00" in html
+    assert "<dt>Unique visitors</dt><dd>1</dd>" in html
+    assert 'aria-label="Views, clicks and unique visitors per week"' in html and "Unique visitors 1" in html
+
+
+def test_telemetry_splits_cost_over_intern_and_editor_and_charts_visitors(admin, reader, db):
+    telemetry_data(db, reader)  # a $2 write call (editor) and a $1 summary (intern), yesterday
+    html = admin.get("/telemetry").text
+    costs_section = html.split("Costs</h2>")[1].split("Visitors</h2>")[0]
+    assert re.findall(r"<dd>(\$[\d.]+)</dd>", costs_section) == ["$1.00", "$2.00", "$1.00", "$2.00"]
+    assert "Intern $1.00, Editor $2.00" in costs_section  # the week's tooltip
+    assert "Unique visitors 1, Clicks 1" in html.split("Visitors</h2>")[1]
+    per_topic = html.split("Per topic</h2>")[1].split("Per feed</h2>")[0]
+    assert "Unique visitors per topic per week" in per_topic and "Autonomous Systems 1" in per_topic
+    assert '<h3 class="chart-title">Cost per topic per week</h3>' in per_topic
+    assert "Autonomous Systems $3.00" in per_topic  # yesterday's write call and summary, both topic 1's
 
 
 def test_list_pages_show_views_clicks_and_likes(admin, reader, db):
@@ -635,7 +650,8 @@ def test_list_pages_show_views_clicks_and_likes(admin, reader, db):
     digest = topic_page.split(f'<a class="row-title" href="/digests/{edition}">')[1].split("</tr>")[0]
     assert re.findall(r'<td class="num">(\d+)</td>', digest)[-3:] == ["1", "1", "1"]  # views, clicks, likes
     topic = admin.get("/topics").text.split('href="/topics/autonomous-systems"')[1].split("</tr>")[0]
-    assert re.findall(r'<td class="num">(\d+)</td>', topic) == ["1", "1", "1"]  # the edition's view rolls up
+    # visitors, views, clicks and likes, all time and in the last 7 days: the edition's view rolls up
+    assert re.findall(r'<td class="num[^"]*">(\d+)</td>', topic) == ["1"] * 8
     feed = admin.get("/feeds?days=0&sort=clicks").text.split("Test feed")[1].split("</tr>")[0]
     assert '<td class="num">1</td>\n    <td class="num">1</td>' in feed
 
@@ -656,7 +672,9 @@ def test_topics_page_has_a_table_per_division(admin, db):
     db.execute("UPDATE topics SET division = NULL WHERE id = 2")
     db.commit()
     html = admin.get("/topics").text
-    assert html.count("<table>") == 2 and html.count('class="section-label"') == 2
+    # a table per division, and the total over all topics in a table of its own
+    assert html.count("<table>") == 3 and html.count('class="section-label"') == 3
+    assert html.index("All topics") > html.index('href="/topics/autonomous-systems"')
     heading = html.index(f'<h2 class="section-label">{division["name"]}'.replace("&", "&amp;"))
     assert heading < html.index('href="/topics/autonomous-systems"')
 

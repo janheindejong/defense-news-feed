@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "macros.html" import digest_status %}
+{% from "_charts.html" import week_chart %}
 {% block title %}{{ topic.name }}{% endblock %}
 {% block content %}
 <a class="backlink" href="/topics">Topics</a>
@@ -18,6 +19,7 @@
 <dl class="stats wide">
   <div><dt>Cost</dt><dd>{{ m.cost | usd }}</dd><p class="small muted">{{ m.editions_sent }} editions sent</p></div>
   <div><dt>Subscribers</dt><dd>{{ m.subscribers }}</dd><p class="small muted">{{ m.per_subscriber_week | usd }} per week each</p></div>
+  <div><dt>Unique visitors</dt><dd>{{ m.readers }}</dd><p class="small muted">{{ m.per_reader | usd }} each</p></div>
   <div><dt>Views</dt><dd>{{ m.views }}</dd><p class="small muted">{{ m.per_view | usd }} each</p></div>
   <div><dt>Clicks</dt><dd>{{ m.clicks }}</dd><p class="small muted">{{ m.per_click | usd }} each</p></div>
 </dl>
@@ -28,10 +30,14 @@
 </div>
 <p class="legend small muted">{% for role, amount, pct in m.roles %}<span class="key role-{{ loop.index }}"></span>{{ role }} {{ amount | usd }}{% endfor %}</p>
 {% endif %}
+{% if m.chart %}
+<h3 class="chart-title">Views, clicks and unique visitors per week</h3>
+{{ week_chart(m.chart, "Views, clicks and unique visitors per week") }}
+{% endif %}
 <h2 class="section-label">Digests</h2>
 <div class="table-wrap"><table>
   <tr><th>Week</th><th>Created</th><th>Subject</th><th>Status</th><th class="num">Articles</th><th class="num">Sent</th>
-    <th class="num">Views</th><th class="num">Clicks</th><th class="num">Likes</th><th class="num">Cost</th></tr>
+    <th class="num">Visitors</th><th class="num">Views</th><th class="num">Clicks</th><th class="num">Likes</th><th class="num">Cost</th></tr>
   {% for d in m.digests %}
   <tr>
     <td><a class="row-title" href="/digests/{{ d.id }}">{{ d.period_end | week }}</a></td>
@@ -40,11 +46,11 @@
     <td>{{ digest_status(d) }}</td>
     <td class="num">{{ d.articles }}</td>
     <td class="num">{{ d.sent }}{% if d.failed %} <span class="badge bad">{{ d.failed }} failed</span>{% endif %}</td>
-    <td class="num">{{ d.views }}</td><td class="num">{{ d.clicks }}</td><td class="num">{{ d.likes }}</td>
+    <td class="num">{{ d.readers }}</td><td class="num">{{ d.views }}</td><td class="num">{{ d.clicks }}</td><td class="num">{{ d.likes }}</td>
     <td class="num">{{ d.cost | usd }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="10" class="muted">No digests yet.</td></tr>
+  <tr><td colspan="11" class="muted">No digests yet.</td></tr>
   {% endfor %}
 </table></div>
 {% endblock %}

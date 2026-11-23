@@ -22,7 +22,7 @@ import os
 import re
 import secrets
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -33,7 +33,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app import costs, db, reach, triage
 from web import common
-from web.admin import jobs
+from web.admin import charts, jobs
 
 log = logging.getLogger(__name__)
 load_dotenv(db.ROOT / ".env")
@@ -317,10 +317,23 @@ def set_override(request: Request, article_id: int, topic_id: int = Form(...), v
 
 @app.get("/topics", response_class=HTMLResponse)
 def topic_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
-    seen, likes = reader_numbers(conn, lambda: (reach.per_topic(conn, None), reach.likes_per_topic(conn)), ({}, {}))
-    rows = [{**dict(t), "views": seen.get(t["id"], {}).get("views", 0), "clicks": seen.get(t["id"], {}).get("clicks", 0),
-             "likes": likes.get(t["id"], 0)} for t in common.topics(conn, include_inactive=True)]
-    return page(request, "topics.html", "/topics", groups=common.by_division(rows))
+    """Every topic with its readers, all time and in the last 7 days."""
+    week = iso_days_ago(7)
+    empty = {"views": 0, "clicks": 0, "readers": 0}
+    periods = reader_numbers(conn, lambda: [
+        (reach.per_topic(conn, since), reach.likes_per_topic(conn, since), reach.totals(conn, since))
+        for since in (None, week)], [({}, {}, empty)] * 2)
+
+    def numbers(seen: dict, likes: dict) -> dict:
+        return {"readers": seen.get("readers", 0), "views": seen.get("views", 0), "clicks": seen.get("clicks", 0),
+                "likes": likes}
+
+    topic_list = common.topics(conn, include_inactive=True)
+    rows = [{**dict(t), "periods": [numbers(seen.get(t["id"], {}), likes.get(t["id"], 0)) for seen, likes, _ in periods]}
+            for t in topic_list]
+    # Readers are counted over all topics at once (one person reading two topics is one reader); likes add up.
+    totals = [numbers(total, sum(likes.values())) for _, likes, total in periods]
+    return page(request, "topics.html", "/topics", groups=common.by_division(rows), totals=totals)
 
 
 @app.get("/topics/{slug}", response_class=HTMLResponse)
@@ -454,6 +467,7 @@ def digest_email(digest_id: int, conn: sqlite3.Connection = Depends(get_db)):
 
 TELEMETRY_PERIODS = {28: "4 weeks", 84: "12 weeks", 0: "All"}
 TELEMETRY_FEEDS = 15  # the Per feed table shows the feeds with the most clicks; the rest on the Feeds page
+TOPIC_LINES = 4  # the Per topic chart draws the topics with the most visitors, and the others as one line
 
 
 def per(amount: float, count: float) -> float | None:
@@ -513,17 +527,6 @@ def period_weeks(conn: sqlite3.Connection, days: int) -> float:
     return max((datetime.now(timezone.utc) - first).days / 7, 1) if first else 1
 
 
-def trend_chart(cost_weeks: dict[str, float], reach_weeks: dict[str, dict]) -> list[dict]:
-    """Per week (oldest first): cost and views, each scaled 0–100 against the highest week."""
-    weeks = sorted(set(cost_weeks) | set(reach_weeks))
-    top_cost = max(cost_weeks.values(), default=0) or 1
-    top_views = max((w["views"] for w in reach_weeks.values()), default=0) or 1
-    return [{"week": week, "cost": cost_weeks.get(week, 0.0), "views": reach_weeks.get(week, {}).get("views", 0),
-             "clicks": reach_weeks.get(week, {}).get("clicks", 0),
-             "cost_pct": 100 * cost_weeks.get(week, 0.0) / top_cost,
-             "views_pct": 100 * reach_weeks.get(week, {}).get("views", 0) / top_views} for week in weeks]
-
-
 def topic_telemetry(conn: sqlite3.Connection, topic_id: int, days: int) -> dict:
     """The topic page: the period's reach and cost, the cost per role, and every digest (drafts too)."""
     since = iso_days_ago(days) if days else None
@@ -534,15 +537,18 @@ def topic_telemetry(conn: sqlite3.Connection, topic_id: int, days: int) -> dict:
     edition_costs = {e["id"]: e["cost"] for e in costs.sent_editions(conn, topic_id, prices)}
     reached, reach_missing = with_reach(conn, lambda: (
         reach.per_topic(conn, since).get(topic_id, {}), reach.per_edition(conn, topic_id),
-        reach.likes_per_edition(conn, topic_id)))
-    seen, per_edition, likes = reached or ({}, {}, {})
-    digests = [{**dict(d), **per_edition.get(d["id"], {"views": 0, "clicks": 0}), "likes": likes.get(d["id"], 0),
+        reach.likes_per_edition(conn, topic_id), reach.per_week(conn, since, [topic_id])))
+    seen, per_edition, likes, weeks = reached or ({}, {}, {}, {})
+    digests = [{**dict(d), **per_edition.get(d["id"], {"views": 0, "clicks": 0, "readers": 0}),
+                "likes": likes.get(d["id"], 0),
                 "cost": edition_costs.get(d["id"])} for d in topic_digests(conn, topic_id)]
-    views, clicks = seen.get("views", 0), seen.get("clicks", 0)
+    views, clicks, readers = seen.get("views", 0), seen.get("clicks", 0), seen.get("readers", 0)
     roles = costs.by_role(the_bill.costs.get(topic_id, {}))
     return {"days": days, "cost": cost, "editions_sent": editions_sent(conn, since).get(topic_id, 0),
             "subscribers": subscribers, "per_subscriber_week": per(cost, subscribers * period_weeks(conn, days)),
             "views": views, "per_view": per(cost, views), "clicks": clicks, "per_click": per(cost, clicks),
+            "readers": readers, "per_reader": per(cost, readers),
+            "chart": charts.week_chart(weeks, [("views", "Views"), ("clicks", "Clicks"), ("readers", "Unique visitors")]),
             "roles": [(role, amount, 100 * amount / cost if cost else 0) for role, amount in roles.items()],
             "digests": digests, "reach_missing": reach_missing}
 
@@ -571,8 +577,8 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
     weeks = period_weeks(conn, days)
     subscribers, all_subscribers = subscriber_counts(conn)
     editions = editions_sent(conn, since)
-    reached, reach_missing = with_reach(
-        conn, lambda: (reach.per_topic(conn, since), reach.totals(conn, since), reach.per_week(conn, since)))
+    reached, reach_missing = with_reach(conn, lambda: (
+        reach.per_topic(conn, since), reach.totals(conn, since), reach.per_week(conn, since)))
     topic_reach, total_reach, reach_weeks = reached or (
         {}, {"views": 0, "clicks": 0, "readers": 0, "scanner_clicks": 0}, {})
 
@@ -585,14 +591,17 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
         rows.append({"topic": t, "cost": cost, "editions": editions.get(t["id"], 0),
                      "per_edition": per(cost, editions.get(t["id"], 0)), "subscribers": subs,
                      "per_subscriber_week": per(cost, subs * weeks), "views": views, "per_view": per(cost, views),
-                     "clicks": clicks, "per_click": per(cost, clicks), "readers": seen.get("readers", 0)})
+                     "clicks": clicks, "per_click": per(cost, clicks), "readers": seen.get("readers", 0),
+                     "per_reader": per(cost, seen.get("readers", 0))})
     rows.sort(key=lambda r: -r["cost"])
+    lines = topic_lines(rows)
 
     total = the_bill.total
     summary = {"cost": total, "per_week": total / weeks, "editions": sum(editions.values()),
                "per_edition": per(total, sum(editions.values())), "subscribers": all_subscribers,
                "per_subscriber_week": per(total, all_subscribers * weeks), **total_reach,
-               "per_view": per(total, total_reach["views"]), "per_click": per(total, total_reach["clicks"])}
+               "per_view": per(total, total_reach["views"]), "per_click": per(total, total_reach["clicks"]),
+               "per_reader": per(total, total_reach["readers"])}
     feeds = feed_funnel(conn, since)
     add_feed_readers(conn, feeds, since)
     feeds = [{**f, "per_article": per(f["clicks"], f["in_edition"])} for f in feeds if f["fetched"] or f["clicks"]]
@@ -601,7 +610,61 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
                 feeds=feeds[:TELEMETRY_FEEDS], more_feeds=max(len(feeds) - TELEMETRY_FEEDS, 0),
                 summary=summary, unassigned=the_bill.topic(None), unpriced=the_bill.unpriced_calls,
                 calls=the_bill.calls, reach_missing=reach_missing,
-                trend=trend_chart(costs.per_week(conn, since, prices), reach_weeks))
+                roles=office_role_costs(conn, prices), cost_chart=charts.week_chart(
+                    costs.per_week_by_role(conn, since, prices), [("intern", "Intern"), ("editor", "Editor")],
+                    stacked=True, money=True),
+                reach_chart=charts.week_chart(reach_weeks, [("readers", "Unique visitors"), ("clicks", "Clicks")]),
+                topic_readers_chart=reader_numbers(conn, lambda: readers_per_topic_week(conn, since, lines), None),
+                topic_cost_chart=cost_per_topic_week(conn, since, lines, prices))
+
+
+def office_role_costs(conn: sqlite3.Connection, prices) -> dict[str, dict[str, float]]:
+    """{"all": {"intern", "editor"}, "week": the same for the last 7 days}, whatever the page's period."""
+    end = db.to_iso(datetime.now(timezone.utc) + timedelta(seconds=1))
+    return {"all": costs.bill(conn, "", end, prices).office_roles(),
+            "week": costs.bill(conn, iso_days_ago(7), end, prices).office_roles()}
+
+
+def topic_lines(rows: list[dict]) -> list[tuple[str, str, list[int]]]:
+    """The Per topic charts' lines, [(key, label, topic ids)]: the TOPIC_LINES topics with the most unique
+    visitors (then cost), each on its own, and the other topics of the table as one line.
+
+    Both charts draw the same lines in the same order, so a topic has the same colour in each.
+    """
+    ranked = sorted((r for r in rows if r["readers"] or r["cost"]),
+                    key=lambda r: (-r["readers"], -r["cost"], r["topic"]["name"].casefold()))
+    top, others = ranked[:TOPIC_LINES], ranked[TOPIC_LINES:]
+    lines = [(str(r["topic"]["id"]), r["topic"]["name"], [r["topic"]["id"]]) for r in top]
+    if others:
+        lines.append(("other", f"{len(others)} other" + ("s" if len(others) > 1 else ""),
+                      [r["topic"]["id"] for r in others]))
+    return lines
+
+
+def readers_per_topic_week(conn: sqlite3.Connection, since: str | None, lines) -> dict | None:
+    """A chart of the unique visitors per week of each line. Needs telemetry.db attached.
+
+    A line of several topics counts a visitor of more than one of them once.
+    """
+    by_week: dict[str, dict] = {}
+    for key, _, ids in lines:
+        for week, counts in reach.per_week(conn, since, ids).items():
+            by_week.setdefault(week, {})[key] = counts["readers"]
+    return charts.week_chart(by_week, [(key, label) for key, label, _ in lines])
+
+
+def cost_per_topic_week(conn: sqlite3.Connection, since: str | None, lines, prices) -> dict | None:
+    """A chart of each line's cost per week (app.costs.bill per week, so summaries are shared out as everywhere).
+
+    Summaries no topic selected are in no line.
+    """
+    by_week: dict[str, dict] = {}
+    for week in costs.per_week_by_role(conn, since, prices):
+        start = max(f"{week}T00:00:00Z", since or "")
+        end = (date.fromisoformat(week) + timedelta(weeks=1)).isoformat() + "T00:00:00Z"
+        week_bill = costs.bill(conn, start, end, prices)
+        by_week[week] = {key: sum(week_bill.topic(i) for i in ids) for key, _, ids in lines}
+    return charts.week_chart(by_week, [(key, label) for key, label, _ in lines], money=True)
 
 
 # --- subscribers (table recipients) -----------------------------------------------------------------------

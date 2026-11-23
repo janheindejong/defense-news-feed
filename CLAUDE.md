@@ -29,7 +29,9 @@ A new Claude call must file its usage the same way. The admin's **Telemetry**
 page sets that cost against the readers' views and clicks (`app/reach.py`,
 counting rules in its docstring), in total, per topic and per feed; each topic
 page shows the same for its digests (drafts too: there is no separate digests
-list) and where its money goes per office role. The admin shows data, not
+list) and where its money goes per office role. Unique visitors are reach's
+`readers` (distinct `lezer` cookies), never added up over topics. The weekly
+charts are server-side SVG (`web/admin/charts.py`, `_charts.html`), no JS library. The admin shows data, not
 config: prompts and context are read in `config/`.
 
 Jobs: `daily` = fetch → triage → extract → summarize → rescore (every 6 h on

@@ -1,6 +1,7 @@
 // Admin: every table sorts by a column when its header is clicked; clicking again reverses. A header
 // with data-nosort doesn't: its column has no single value to sort on (or, on the Articles page, the
 // server sorts it over all pages through a link in the header).
+// A row of column groups may sit above the headers (only the last row of headers sorts).
 // Numbers (also $1.23, 12.5%, "Week 47") sort high to low first, text A to Z. A cell can give
 // its own sort value in data-sort (dates do). A checkbox sorts by whether it's ticked, a text box
 // by its value. Rows marked class="total" or data-pin stay at the bottom, and a table with a
@@ -30,18 +31,23 @@
     return parseFloat(bare.replace(/[$€,%\s+]/g, ""));
   }
 
-  function headerRow(table) {
-    var first = table.rows[0];
-    if (!first) return null;
-    for (var i = 0; i < first.cells.length; i++) {
-      if (first.cells[i].tagName !== "TH") return null;
+  function allHeaders(row) {
+    for (var i = 0; i < row.cells.length; i++) {
+      if (row.cells[i].tagName !== "TH") return false;
     }
-    return first;
+    return row.cells.length > 0;
+  }
+
+  // The last of the rows of headers at the top: a table may have a row of column groups above it.
+  function headerRow(table) {
+    var header = null;
+    for (var i = 0; i < table.rows.length && allHeaders(table.rows[i]); i++) header = table.rows[i];
+    return header;
   }
 
   function sortTable(table, column, th) {
     var header = headerRow(table);
-    var rows = Array.prototype.slice.call(table.rows, 1);
+    var rows = Array.prototype.slice.call(table.rows, header.rowIndex + 1);
     if (rows.length < 2 || rows.some(function (r) { return r.cells.length === 1 && r.cells[0].colSpan > 1; })) return;
     var pinned = rows.filter(function (r) { return r.classList.contains("total") || r.hasAttribute("data-pin"); });
     var sortable = rows.filter(function (r) { return pinned.indexOf(r) < 0; });

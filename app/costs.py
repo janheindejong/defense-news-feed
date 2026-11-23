@@ -63,6 +63,14 @@ class Bill:
     def stage(self, stage: str) -> float:
         return sum(by_stage.get(stage, 0.0) for by_stage in self.costs.values())
 
+    def office_roles(self) -> dict[str, float]:
+        """{"intern": dollars, "editor": dollars} over all topics."""
+        stages: dict[str, float] = defaultdict(float)
+        for by_stage in self.costs.values():
+            for stage, amount in by_stage.items():
+                stages[stage] += amount
+        return by_office_role(stages)
+
     @property
     def total(self) -> float:
         return sum(self.topic(t) for t in self.costs)
@@ -118,23 +126,45 @@ def by_role(costs_by_stage: dict) -> dict[str, float]:
     return result
 
 
-def per_week(conn: sqlite3.Connection, since: str | None, prices: dict[str, Price] | None = None) -> dict[str, float]:
-    """{Monday of the week (YYYY-MM-DD): dollars}, all topics. Calls by unpriced models count as 0 here."""
+def office_role(stage: str) -> str:
+    """"intern" (Haiku: triage, summaries, rescore) or "editor" (Sonnet: the digest's plan and write calls)."""
+    return "editor" if ROLES.get(stage, "").startswith("Editor") else "intern"
+
+
+def by_office_role(costs_by_stage: dict) -> dict[str, float]:
+    """{"intern": dollars, "editor": dollars}."""
+    result = {"intern": 0.0, "editor": 0.0}
+    for stage, amount in costs_by_stage.items():
+        result[office_role(stage)] += amount
+    return result
+
+
+def per_week_by_role(conn: sqlite3.Connection, since: str | None,
+                     prices: dict[str, Price] | None = None) -> dict[str, dict[str, float]]:
+    """{Monday of the week (YYYY-MM-DD): {"intern": dollars, "editor": dollars}}, all topics.
+
+    Calls by unpriced models count as 0 here.
+    """
     prices = load_prices() if prices is None else prices
     rows = conn.execute(
         """
-        SELECT date(called_at, '-6 days', 'weekday 1') AS week, model, sum(input_tokens) AS input_tokens,
+        SELECT date(called_at, '-6 days', 'weekday 1') AS week, stage, model, sum(input_tokens) AS input_tokens,
                sum(output_tokens) AS output_tokens, sum(cache_read_tokens) AS cache_read_tokens,
                sum(cache_write_tokens) AS cache_write_tokens
-        FROM llm_calls WHERE :since IS NULL OR called_at >= :since GROUP BY week, model
+        FROM llm_calls WHERE :since IS NULL OR called_at >= :since GROUP BY week, stage, model
         """,
         {"since": since},
     )
-    weeks: dict[str, float] = defaultdict(float)
+    weeks: dict[str, dict[str, float]] = defaultdict(lambda: {"intern": 0.0, "editor": 0.0})
     for row in rows:
         price = prices.get(row["model"])
-        weeks[row["week"]] += price.of(row) if price else 0.0
+        weeks[row["week"]][office_role(row["stage"])] += price.of(row) if price else 0.0
     return dict(weeks)
+
+
+def per_week(conn: sqlite3.Connection, since: str | None, prices: dict[str, Price] | None = None) -> dict[str, float]:
+    """{Monday of the week (YYYY-MM-DD): dollars}, all topics. Calls by unpriced models count as 0 here."""
+    return {week: sum(roles.values()) for week, roles in per_week_by_role(conn, since, prices).items()}
 
 
 def sent_editions(conn: sqlite3.Connection, topic_id: int, prices: dict[str, Price] | None = None) -> list[dict]:

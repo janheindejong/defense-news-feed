@@ -1,16 +1,37 @@
 {% extends "base.html" %}
 {% block title %}Topics{% endblock %}
+{% macro reach_cells(p, first) -%}
+<td class="num{% if first %} sep{% endif %}">{{ p.readers }}</td><td class="num">{{ p.views }}</td><td class="num">{{ p.clicks }}</td><td class="num">{{ p.likes }}</td>
+{%- endmacro %}
+{% macro total_row() -%}
+<tr class="total"><td colspan="2"><strong>Total</strong></td>{% for p in totals %}{{ reach_cells(p, true) }}{% endfor %}</tr>
+{%- endmacro %}
 {% block content %}
 <header class="page-head"><div><h1>Topics</h1></div></header>
 {% for group in groups %}
 <h2 class="section-label">{{ group.name or "All of DSS" }}</h2>
 <div class="table-wrap"><table>
-  <tr><th>Topic</th><th>Slug</th><th>Email subject</th><th>Active</th><th class="num">Views</th><th class="num">Clicks</th><th class="num">Likes</th></tr>
+  <tr class="column-groups"><th colspan="2"></th><th class="sep" colspan="4">All time</th><th class="sep" colspan="4">Last 7 days</th></tr>
+  <tr><th>Topic</th><th>Active</th>
+    {% for _ in range(2) %}<th class="num sep">Visitors</th><th class="num">Views</th><th class="num">Clicks</th><th class="num">Likes</th>{% endfor %}</tr>
   {% for t in group["items"] %}
-  <tr><td><a class="row-title" href="/topics/{{ t.slug }}">{{ t.name }}</a></td><td><code>{{ t.slug }}</code></td><td>{{ t.subject }}</td>
+  <tr {% if not t.active %}class="muted"{% endif %}><td><a class="row-title" href="/topics/{{ t.slug }}">{{ t.name }}</a></td>
       <td>{% if t.active %}<span class="badge ok">active</span>{% else %}<span class="badge">inactive</span>{% endif %}</td>
-      <td class="num">{{ t.views }}</td><td class="num">{{ t.clicks }}</td><td class="num">{{ t.likes }}</td></tr>
+      {% for p in t.periods %}{{ reach_cells(p, true) }}{% endfor %}</tr>
   {% endfor %}
+  {% if groups | length == 1 %}{{ total_row() }}{% endif %}
 </table></div>
 {% endfor %}
+{% if groups | length > 1 %}
+<h2 class="section-label">All topics</h2>
+<div class="table-wrap"><table>
+  <tr class="column-groups"><th colspan="2"></th><th class="sep" colspan="4">All time</th><th class="sep" colspan="4">Last 7 days</th></tr>
+  <tr><th colspan="2"></th>
+    {% for _ in range(2) %}<th class="num sep">Visitors</th><th class="num">Views</th><th class="num">Clicks</th><th class="num">Likes</th>{% endfor %}</tr>
+  {{ total_row() }}
+</table></div>
+{% endif %}
+<p class="small muted">A visitor is one browser (the reader's anonymous cookie) that opened an edition or followed
+  one of its links. The total counts each visitor once, however many topics they read, so it can be less than the
+  topics added up.</p>
 {% endblock %}

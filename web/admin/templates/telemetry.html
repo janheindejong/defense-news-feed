@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Telemetry{% endblock %}
+{% from "_charts.html" import week_chart %}
 {% block content %}
 <header class="page-head"><div><h1>Telemetry</h1></div></header>
 <nav class="tabs" aria-label="Period">
@@ -15,46 +16,59 @@
   <div><dt>Article clicks</dt><dd>{{ summary.clicks }}</dd><p class="small muted">{{ summary.per_click | usd }} each</p></div>
 </dl>
 
-<h2 class="section-label">Per week</h2>
-{% if trend %}
-<p class="legend small muted"><span class="key cost"></span>Cost <span class="key views"></span>Views</p>
-<svg class="trend" viewBox="0 0 {{ trend | length * 10 }} 100" preserveAspectRatio="none" role="img"
-     aria-label="Cost and views per week">
-  {% for w in trend %}<rect class="bar" x="{{ loop.index0 * 10 + 2 }}" y="{{ 100 - w.cost_pct * 0.92 }}" width="6"
-    height="{{ w.cost_pct * 0.92 }}"><title>Week of {{ w.week }}: {{ w.cost | usd }}, {{ w.views }} views, {{ w.clicks }} clicks</title></rect>{% endfor %}
-  {% if trend | length > 1 %}<polyline class="line" vector-effect="non-scaling-stroke"
-    points="{% for w in trend %}{{ loop.index0 * 10 + 5 }},{{ 100 - w.views_pct * 0.92 }} {% endfor %}"/>{% endif %}
-</svg>
-<div class="trend-labels small muted"><span>{{ trend[0].week | date_en }}</span>{% if trend | length > 1 %}<span>{{ trend[-1].week | date_en }}</span>{% endif %}</div>
+<h2 class="section-label">Costs</h2>
+<dl class="stats wide">
+  <div><dt>Intern, all time</dt><dd>{{ roles.all.intern | usd }}</dd><p class="small muted">first look, summaries, second look</p></div>
+  <div><dt>Editor, all time</dt><dd>{{ roles.all.editor | usd }}</dd><p class="small muted">the digests' plan and writing</p></div>
+  <div><dt>Intern, last 7 days</dt><dd>{{ roles.week.intern | usd }}</dd></div>
+  <div><dt>Editor, last 7 days</dt><dd>{{ roles.week.editor | usd }}</dd></div>
+</dl>
+{% if cost_chart %}{{ week_chart(cost_chart, "Cost of the intern and the editor per week") }}
 {% else %}<p class="muted">Nothing filed in this period yet.</p>{% endif %}
+
+<h2 class="section-label">Visitors</h2>
+{% if reach_chart %}{{ week_chart(reach_chart, "Unique visitors and clicks per week") }}
+{% else %}<p class="muted">No views or clicks in this period yet.</p>{% endif %}
 
 <h2 class="section-label">Per topic</h2>
 <div class="table-wrap"><table>
   <tr><th>Topic</th><th class="num">Cost</th><th class="num">Editions</th><th class="num">Per edition</th>
-    <th class="num">Subscribers</th><th class="num">Per sub / week</th><th class="num">Views</th><th class="num">Per view</th>
+    <th class="num">Subscribers</th><th class="num">Per sub / week</th><th class="num">Visitors</th><th class="num">Per visitor</th>
+    <th class="num">Views</th><th class="num">Per view</th>
     <th class="num">Clicks</th><th class="num">Per click</th></tr>
   {% for r in rows %}
   <tr {% if not r.topic.active %}class="muted"{% endif %}>
     <td><a class="row-title" href="/topics/{{ r.topic.slug }}">{{ r.topic.name }}</a>{% if not r.topic.active %} <span class="badge">inactive</span>{% endif %}</td>
     <td class="num">{{ r.cost | usd }}</td><td class="num">{{ r.editions }}</td><td class="num">{{ r.per_edition | usd }}</td>
     <td class="num">{{ r.subscribers }}</td><td class="num">{{ r.per_subscriber_week | usd }}</td>
+    <td class="num">{{ r.readers }}</td><td class="num">{{ r.per_reader | usd }}</td>
     <td class="num">{{ r.views }}</td><td class="num">{{ r.per_view | usd }}</td>
     <td class="num">{{ r.clicks }}</td><td class="num">{{ r.per_click | usd }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="10" class="muted">Nothing filed in this period yet.</td></tr>
+  <tr><td colspan="12" class="muted">Nothing filed in this period yet.</td></tr>
   {% endfor %}
   {% if unassigned %}
-  <tr class="muted" data-pin><td>Summaries no topic selected</td><td class="num">{{ unassigned | usd }}</td><td colspan="8"></td></tr>
+  <tr class="muted" data-pin><td>Summaries no topic selected</td><td class="num">{{ unassigned | usd }}</td><td colspan="10"></td></tr>
   {% endif %}
   {% if rows %}
   <tr class="total"><td><strong>Total</strong></td><td class="num"><strong>{{ summary.cost | usd }}</strong></td>
     <td class="num">{{ summary.editions }}</td><td class="num">{{ summary.per_edition | usd }}</td>
     <td class="num">{{ summary.subscribers }}</td><td class="num">{{ summary.per_subscriber_week | usd }}</td>
+    <td class="num">{{ summary.readers }}</td><td class="num">{{ summary.per_reader | usd }}</td>
     <td class="num">{{ summary.views }}</td><td class="num">{{ summary.per_view | usd }}</td>
     <td class="num">{{ summary.clicks }}</td><td class="num">{{ summary.per_click | usd }}</td></tr>
   {% endif %}
 </table></div>
+{% if topic_readers_chart %}
+<h3 class="chart-title">Unique visitors per topic per week</h3>
+{{ week_chart(topic_readers_chart, "Unique visitors per topic per week") }}
+{% endif %}
+{% if topic_cost_chart %}
+<h3 class="chart-title">Cost per topic per week</h3>
+{{ week_chart(topic_cost_chart, "Cost per topic per week") }}
+<p class="small muted">Summaries no topic selected are in no line.</p>
+{% endif %}
 <h2 class="section-label">Per feed</h2>
 <div class="table-wrap"><table>
   <tr><th>Feed</th><th class="num">Fetched</th><th class="num">In edition</th><th class="num">Yield</th>

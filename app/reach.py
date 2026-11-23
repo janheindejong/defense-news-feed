@@ -12,6 +12,7 @@ Counting rules:
   Links follow every link of an email at once and never keep a cookie.
 """
 
+import json
 import sqlite3
 from collections import defaultdict
 
@@ -63,10 +64,14 @@ def per_edition(conn: sqlite3.Connection, topic_id: int | None = None) -> dict[i
     return {r["digest_id"]: dict(r) for r in rows}
 
 
-def per_week(conn: sqlite3.Connection, since: str | None) -> dict[str, dict]:
-    """{Monday of the week (YYYY-MM-DD): {views, clicks, readers}}."""
+def per_week(conn: sqlite3.Connection, since: str | None, topic_ids: list[int] | None = None) -> dict[str, dict]:
+    """{Monday of the week (YYYY-MM-DD): {views, clicks, readers}}; over the given topics, or all.
+
+    readers are distinct over those topics together: a visitor of two topics is one reader.
+    """
     rows = conn.execute(f"{EVENTS} SELECT date(at, '-6 days', 'weekday 1') AS week, {COUNTS} FROM counted "
-                        "GROUP BY week", _params(since))
+                        "WHERE :topics IS NULL OR topic_id IN (SELECT value FROM json_each(:topics)) "
+                        "GROUP BY week", _params(since) | {"topics": None if topic_ids is None else json.dumps(topic_ids)})
     return {r["week"]: dict(r) for r in rows}
 
 
@@ -89,9 +94,10 @@ def likes_per_edition(conn: sqlite3.Connection, topic_id: int | None = None) -> 
     return defaultdict(int, {r["digest_id"]: r["n"] for r in rows})
 
 
-def likes_per_topic(conn: sqlite3.Connection) -> dict[int, int]:
-    """{topic_id: likes}, all time."""
-    rows = conn.execute("SELECT topic_id, count(*) AS n FROM telemetry.likes GROUP BY topic_id")
+def likes_per_topic(conn: sqlite3.Connection, since: str | None = None) -> dict[int, int]:
+    """{topic_id: likes} cast since `since` (None = all time)."""
+    rows = conn.execute("SELECT topic_id, count(*) AS n FROM telemetry.likes "
+                        "WHERE :since IS NULL OR created_at >= :since GROUP BY topic_id", {"since": since})
     return defaultdict(int, {r["topic_id"]: r["n"] for r in rows})
 
 
