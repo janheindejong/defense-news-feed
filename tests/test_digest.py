@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from app import digest
+from app.topics import Topic
 from tests.conftest import add_article, add_digest, add_score
 
 FILLER = "Dit is een zin met inhoud over drones en defensie. " * 12
@@ -250,12 +251,28 @@ def test_parse_plan_reads_every_top_story_and_caps_the_rest():
     assert len(many.read) == digest.MAX_FULL_TEXTS
 
 
+def test_parse_plan_leaves_out_unknown_articles():
+    by_id = {i: make_article(i) for i in range(1, 5)}
+    plan = digest.parse_plan(plan_json(top=[(6004, 1, 2), (3,)], short=[(6004,), (4, 77)], read=[6004]), by_id)
+    assert plan.top == [([1, 2], "Why it matters"), ([3], "Why it matters")]
+    assert plan.short == [[4]]  # the item with only an unknown article is gone
+    assert plan.read == [1, 3]
+
+
+def test_plan_schema_allows_only_the_candidates():
+    schema = digest.plan_schema({7: None, 3: None})
+    top = schema["properties"]["top_stories"]["items"]["properties"]["article_ids"]
+    short = schema["properties"]["short_items"]["items"]["properties"]["article_ids"]
+    for ids in (top, short, schema["properties"]["read_full_text"]):
+        assert ids["items"] == {"type": "integer", "enum": [3, 7]}
+
+
 @pytest.mark.parametrize("text, message", [
     ("not json", "valid JSON"),
     (plan_json(top=[]), "0 top stories"),
     (plan_json(top=[(1,), (2,), (3,), (4,)]), "4 top stories"),
     (plan_json(short=[(i,) for i in range(2, 9)]), "7 short items"),
-    (plan_json(top=[(42,)]), "unknown article 42"),
+    (plan_json(top=[(42,)]), "0 top stories"),  # its only article is unknown, so it's left out
     (plan_json(top=[(1,)], short=[(1,)]), "two items"),
     (plan_json(top=[(9,)]), "no full text"),
 ])
@@ -314,7 +331,9 @@ def test_digest_is_planned_then_written(conn, monkeypatch, tmp_path):
     topic = SimpleNamespace(id=1, slug="t", subject="T Digest", replaces=(), render=lambda name, **v: f"{name} prompt")
     stats = digest.digest_topic(conn, topic)
 
-    (plan_system, plan_request, _), (write_system, write_request, _) = requests
+    (plan_system, plan_request, plan_extra), (write_system, write_request, _) = requests
+    plan_ids = plan_extra["output_config"]["format"]["schema"]["properties"]["read_full_text"]["items"]
+    assert plan_ids["enum"] == [1, 2, 3, 4]  # only the candidates can be named
     assert plan_system == "digest_plan prompt" and write_system == "digest prompt"
     assert "FULL" not in plan_request and "Sum 1" in plan_request  # the plan sees every candidate as a summary
     assert "FULL 2" in write_request and "FULL 3" in write_request and "FULL 4" not in write_request
@@ -326,3 +345,21 @@ def test_digest_is_planned_then_written(conn, monkeypatch, tmp_path):
     assert stats["plan"]["read"] == [2, 3]
     filed = conn.execute("SELECT stage, topic_id, input_tokens FROM llm_calls ORDER BY id").fetchall()
     assert [tuple(r) for r in filed] == [("digest_plan", 1, 100), ("digest_write", 1, 100)]
+
+
+def test_one_failing_topic_doesnt_stop_the_others(conn, monkeypatch):
+    def fake_digest_topic(conn, topic):
+        if topic.slug == "space":
+            raise digest.DigestError("no valid plan")
+        return {"digest_id": 1}
+
+    monkeypatch.setattr(digest, "digest_topic", fake_digest_topic)
+    monkeypatch.setattr(digest.topics, "load_topics", lambda: [
+        Topic("autonomous-systems", "Autonomous Systems", "Autonomous Systems Digest"),
+        Topic("space", "Space", "Space Digest"),
+    ])
+    with pytest.raises(digest.TopicsFailed) as failed:
+        digest.run(conn)
+    assert failed.value.failed == ["space"]
+    assert failed.value.stats["autonomous-systems"] == {"digest_id": 1}
+    assert "no valid plan" in failed.value.stats["space"]["error"]

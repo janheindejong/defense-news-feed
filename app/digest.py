@@ -8,7 +8,8 @@ digests of several topics. Claude writes the newsletter in two calls:
 1. Plan (digest_plan.md): from the summary of every candidate (or its RSS
    snippet), choose the week's themes, up to MAX_TOP top stories and
    MAX_SHORT short items, and at most MAX_FULL_TEXTS articles to read in full.
-   The answer is JSON in PLAN_SCHEMA, checked by parse_plan.
+   The answer is JSON in plan_schema (ids limited to the candidates),
+   checked by parse_plan.
 2. Write (digest.md): from that plan, the full texts it chose and the
    summaries of the other articles in it.
 
@@ -77,41 +78,51 @@ URL_DATE_DMY = re.compile(r"(?<!\d)(\d{2})([-.])(\d{2})\2(20\d{2})(?!\d)")
 URL_DATE_YM = re.compile(r"(?<!\d)(20\d{2})/(\d{2})(?=/)")
 
 
-# The plan's answer (structured output). Counts are checked in parse_plan.
-PLAN_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "themes": {"type": "array", "items": {"type": "string"}},
-        "top_stories": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "article_ids": {"type": "array", "items": {"type": "integer"}},
-                    "angle": {"type": "string"},
+def plan_schema(ids) -> dict:
+    """The plan's answer (structured output). Article ids are limited to the
+    candidates (`ids`), so the model can't name an article that isn't on its desk.
+    Counts are checked in parse_plan."""
+    article_id = {"type": "integer", "enum": sorted(ids)}
+    article_ids = {"type": "array", "items": article_id}
+    return {
+        "type": "object",
+        "properties": {
+            "themes": {"type": "array", "items": {"type": "string"}},
+            "top_stories": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"article_ids": article_ids, "angle": {"type": "string"}},
+                    "required": ["article_ids", "angle"],
+                    "additionalProperties": False,
                 },
-                "required": ["article_ids", "angle"],
-                "additionalProperties": False,
             },
-        },
-        "short_items": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {"article_ids": {"type": "array", "items": {"type": "integer"}}},
-                "required": ["article_ids"],
-                "additionalProperties": False,
+            "short_items": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"article_ids": article_ids},
+                    "required": ["article_ids"],
+                    "additionalProperties": False,
+                },
             },
+            "read_full_text": article_ids,
         },
-        "read_full_text": {"type": "array", "items": {"type": "integer"}},
-    },
-    "required": ["themes", "top_stories", "short_items", "read_full_text"],
-    "additionalProperties": False,
-}
+        "required": ["themes", "top_stories", "short_items", "read_full_text"],
+        "additionalProperties": False,
+    }
 
 
 class DigestError(RuntimeError):
     pass
+
+
+class TopicsFailed(DigestError):
+    """Some topics got no digest. The others did: `stats` has them all, `failed` the slugs that failed."""
+
+    def __init__(self, message: str, stats: dict, failed: list[str]):
+        super().__init__(message)
+        self.stats, self.failed = stats, failed
 
 
 @dataclass
@@ -132,8 +143,9 @@ class Plan:
 
 def run(conn: sqlite3.Connection, topic: str | None = None) -> dict:
     """Write a digest per topic. One topic failing doesn't stop the others; the stage
-    then raises at the end, so the run is marked failed and the admin is alerted."""
-    stats, errors = {}, []
+    then raises TopicsFailed at the end, so the run is marked failed and the admin is
+    alerted. The pipeline still emails the topics that got their digest."""
+    stats, errors, failed = {}, [], []
     for t in topics.active_topics(conn, only=topic):
         try:
             stats[t.slug] = digest_topic(conn, t)
@@ -141,8 +153,9 @@ def run(conn: sqlite3.Connection, topic: str | None = None) -> dict:
             log.exception("%s: digest failed", t.slug)
             stats[t.slug] = {"error": f"{type(e).__name__}: {e}"}
             errors.append(f"{t.slug}: {type(e).__name__}: {e}")
+            failed.append(t.slug)
     if errors:
-        raise DigestError("; ".join(errors))
+        raise TopicsFailed("; ".join(errors), stats, failed)
     return stats
 
 
@@ -343,7 +356,7 @@ def plan_digest(conn: sqlite3.Connection, topic: Topic, articles, period: str, c
 
     def call():
         response = ask(client, system, request, output_config={
-            "effort": "high", "format": {"type": "json_schema", "schema": PLAN_SCHEMA}})
+            "effort": "high", "format": {"type": "json_schema", "schema": plan_schema(by_id)}})
         record(conn, "digest_plan", topic, response)
         if response.stop_reason != "end_turn":
             raise DigestError(f"plan stop_reason {response.stop_reason}")
@@ -363,6 +376,20 @@ def parse_plan(text: str, by_id: dict) -> Plan:
     except (ValueError, KeyError, TypeError) as e:
         raise DigestError(f"plan isn't valid JSON in the schema: {e}") from e
 
+    def known(item) -> list[int]:
+        """The item's ids that are candidates. The schema allows only those, but
+        should one slip through, it's left out rather than failing the plan."""
+        ids = list(dict.fromkeys(int(i) for i in item["article_ids"]))
+        for i in ids:
+            if i not in by_id:
+                log.warning("plan uses unknown article %d; leaving it out", i)
+        if not ids:
+            raise DigestError("plan has an item without articles")
+        return [i for i in ids if i in by_id]
+
+    top_items = [(ids, item) for ids, item in ((known(item), item) for item in top_items) if ids]
+    short_items = [ids for ids in (known(item) for item in short_items) if ids]
+
     if not 1 <= len(top_items) <= MAX_TOP:
         raise DigestError(f"plan has {len(top_items)} top stories (1 to {MAX_TOP})")
     if len(short_items) > MAX_SHORT:
@@ -370,20 +397,15 @@ def parse_plan(text: str, by_id: dict) -> Plan:
 
     seen: set[int] = set()
 
-    def item_ids(item) -> list[int]:
-        ids = list(dict.fromkeys(int(i) for i in item["article_ids"]))
-        if not ids:
-            raise DigestError("plan has an item without articles")
+    def item_ids(ids: list[int]) -> list[int]:
         for i in ids:
-            if i not in by_id:
-                raise DigestError(f"plan uses unknown article {i}")
             if i in seen:
                 raise DigestError(f"plan puts article {i} in two items")
             seen.add(i)
         return ids
 
-    top = [(item_ids(item), str(item["angle"]).strip()) for item in top_items]
-    short = [item_ids(item) for item in short_items]
+    top = [(item_ids(ids), str(item["angle"]).strip()) for ids, item in top_items]
+    short = [item_ids(ids) for ids in short_items]
 
     def has_text(i: int) -> bool:
         return bool(by_id.get(i) is not None and by_id[i]["full_text"])

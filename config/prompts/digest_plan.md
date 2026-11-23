@@ -7,8 +7,9 @@ config/topics/<slug>/digest_plan.md (the most specific one is used).
 The model sees a summary of every article this topic selected this week and
 chooses the stories; the second call (digest.md) then writes the edition from
 the full texts it asks for here. The answer is JSON in a fixed schema (set in
-app/digest.py), and the code checks it: unknown ids, too many stories, or a top
-story without a full text make the plan fail and it is asked again.
+app/digest.py) that allows only the ids of this week's articles, and the code
+checks it: too many stories, or a top story without a full text make the plan
+fail and it is asked again.
 
 - {{topic}}, {{context}} and {{period}} as in digest.md.
 - {{max_full_texts}} is the most full texts the writing step may read.

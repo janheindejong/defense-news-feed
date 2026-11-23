@@ -204,6 +204,16 @@ def test_drafts_are_sent_with_the_current_template(conn, smtp):
     assert kept == "<p>h</p>"  # already reached someone: everyone gets the same email
 
 
+def test_topics_whose_digest_failed_are_skipped(conn, smtp):
+    add_recipient(conn, 1, 1, 2)
+    add_digest(conn, topic_id=1)
+    old_draft = add_digest(conn, topic_id=2)  # an older draft: this week's digest failed
+    stats = mailer.run(conn, skip={"space"})
+    assert smtp.sent == ["r1@example.com"]
+    assert stats["space"] == {"sent": 0, "skipped": "digest failed"}
+    assert conn.execute("SELECT sent_at FROM digests WHERE id = ?", (old_draft,)).fetchone()[0] is None
+
+
 def test_topic_without_subscribers_stays_unsent(conn, smtp):
     add_recipient(conn, 1, 1)
     add_digest(conn, topic_id=2)

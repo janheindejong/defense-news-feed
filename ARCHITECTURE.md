@@ -60,12 +60,16 @@ never sees the other topics' editions.
    the intern's score, reason and tags and the summary (or only the snippet).
    The editor groups articles about the same news and chooses up to 3 top
    stories (with an angle for each), up to 6 short items, and at most 8 full
-   texts to read, always including the main article of each top story.
+   texts to read, always including the main article of each top story. The
+   editor can only name articles on the desk (the answer's schema lists their
+   ids); the **secretary** still checks the plan.
 7. The **editor** writes the Dutch edition from the plan, the 4-week list and
    only the planned articles: the full text of the ones chosen for reading, the
    summary of the rest. The **secretary** checks every link against the
    database.
-8. The **secretary** mails the edition to the topic's subscribers.
+8. The **secretary** mails the edition to the topic's subscribers. A topic
+   whose edition failed gets no email that week; the others are still sent,
+   and the admin gets an alert.
 
 **Always: the books.** The **secretary** files the tokens of every call the
 intern and the editor make (`llm_calls`), per stage and per topic, also when

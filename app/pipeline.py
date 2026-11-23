@@ -50,6 +50,7 @@ def main(argv: list[str] | None = None) -> int:
         logging.getLogger(noisy).setLevel(logging.WARNING)
     load_dotenv(db.ROOT / ".env")
 
+    failed_topics: set[str] = set()
     stage_functions = {
         "fetch": fetch.run,
         "triage": functools.partial(triage.run, topic=args.topic),
@@ -57,7 +58,10 @@ def main(argv: list[str] | None = None) -> int:
         "summarize": summarize.run,
         "rescore": functools.partial(rescore.run, topic=args.topic),
         "digest": functools.partial(digest.run, topic=args.topic),
-        "email": functools.partial(mailer.run, topic=args.topic, to=args.to, dry_run=args.dry_run),
+        # Topics whose digest failed in this run get no email: their latest draft is
+        # an older one. Filled in by the digest stage, so the set is shared, not copied.
+        "email": functools.partial(mailer.run, topic=args.topic, to=args.to, dry_run=args.dry_run,
+                                   skip=failed_topics),
     }
 
     job = args.job or f"stage:{args.stage}"
@@ -78,11 +82,20 @@ def main(argv: list[str] | None = None) -> int:
         run_id = conn.execute("INSERT INTO runs (job) VALUES (?)", (job,)).lastrowid
 
     stats: dict[str, dict] = {}
+    partial = None  # a digest stage that failed for some topics: the run goes on, then fails
     try:
         for name in stages:
             log.info("stage %s: start", name)
-            stats[name] = stage_functions[name](conn)
+            try:
+                stats[name] = stage_functions[name](conn)
+            except digest.TopicsFailed as e:
+                stats[name], partial = e.stats, e
+                failed_topics.update(e.failed)
+                log.error("stage %s: failed for %s; going on with the other topics", name, ", ".join(e.failed))
+                continue
             log.info("stage %s: %s", name, stats[name])
+        if partial:
+            raise partial
     except Exception as e:
         log.exception("run failed")
         with conn:

@@ -295,8 +295,12 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
 - **Links in the digest come only from the database:** the model writes
   `[text](article:ID)`, `digest.validate` rejects anything else and inserts the
   real URLs. Keep that safeguard. Likewise, top stories may only link articles
-  whose full text the writing call read (`full_texts`), and `digest.parse_plan`
-  checks the plan's ids and counts.
+  whose full text the writing call read (`full_texts`). The plan's schema
+  (`digest.plan_schema`) allows only the candidates' ids, and `digest.parse_plan`
+  checks ids (leaving out an unknown one) and counts.
+- **One topic's failed digest doesn't stop the others' email:** `digest.run`
+  raises `TopicsFailed`, the pipeline goes on to email with those topics
+  skipped (their latest draft is an older one), then marks the run failed.
 - **Python 3.11 compatible** (the Pi runs Raspberry Pi OS Bookworm): no PEP 701
   f-strings (reusing the outer quote inside `{}`), no 3.12+ stdlib features.
 - **Models:** `claude-haiku-5-5` for triage, summaries and rescore, `claude-sonnet-5-5`

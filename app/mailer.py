@@ -70,9 +70,16 @@ class MailConfigError(RuntimeError):
     pass
 
 
-def run(conn: sqlite3.Connection, topic: str | None = None, to: str | None = None, dry_run: bool = False) -> dict:
+def run(conn: sqlite3.Connection, topic: str | None = None, to: str | None = None, dry_run: bool = False,
+        skip=()) -> dict:
+    """Send each topic's latest draft. `skip`: slugs whose digest failed in this run,
+    so their latest draft (if any) is an older one that mustn't go out now."""
     stats, failed = {}, 0
     for t in topics.active_topics(conn, only=topic):
+        if t.slug in skip:
+            log.warning("%s: digest failed in this run; not sending", t.slug)
+            stats[t.slug] = {"sent": 0, "skipped": "digest failed"}
+            continue
         stats[t.slug] = send_topic(conn, t, to=to, dry_run=dry_run)
         failed += stats[t.slug].get("failed", 0)
     if failed:
