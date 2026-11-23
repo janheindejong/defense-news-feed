@@ -637,7 +637,12 @@ tr.column-groups th { text-align: center; border-bottom: 1px solid var(--line-st
 th.sep, td.sep { border-left: 1px solid var(--line-strong); }
 /* Weekly charts (templates/_charts.html): series 1–5 by colour and, for lines, by dash pattern too. */
 .chart { position: relative; }
-.chart-title { margin: 1.4rem 0 .45rem; font-size: .95rem; font-weight: 650; color: var(--ink); }
+/* A chart's own title: below a section label in rank (smaller, muted, no capitals). */
+.chart-title { margin: 1.2rem 0 .35rem; font-size: .8rem; font-weight: 600; letter-spacing: 0; color: var(--muted); }
+/* Two charts with one legend side by side (Telemetry, Per topic); stacked on phones. */
+.chart-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2rem; margin-bottom: 1.5rem; }
+.chart-pair .chart-title { margin-top: .6rem; }
+@media (max-width: 720px) { .chart-pair { grid-template-columns: minmax(0, 1fr); } }
 .chart-top { position: absolute; top: 0; left: .2rem; line-height: 1; pointer-events: none; }
 svg.trend .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
 svg.trend .tip { fill: transparent; }

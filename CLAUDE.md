@@ -151,7 +151,7 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   the `HX-Request` header, and are keyed per article *and topic*; the admin
   shows them per article, edition, topic and feed. Liking is only on the
   site, not in the email. The reader also files anonymous **views and clicks**
-  in `telemetry.db` (`events`, `app/events.py`): a view when an edition page opens,
+  in `telemetry.db` (`digest_views` and `article_clicks`, `app/events.py`): a view when an edition page opens,
   a click when someone follows an article link, which on the site and in the
   email goes through `/lees/<edition>/<article>` (it redirects to the URL from
   `digest_articles`, never one from the link). `?bron=email` marks the email's

@@ -545,9 +545,12 @@ def test_subscribers_page(admin):
 # --- views and clicks (app.events) ---------------------------------------------------
 
 def stored_events() -> list[dict]:
+    """The filed views and clicks, oldest first, each with its kind."""
     with sqlite3.connect(common.db_path().with_name("telemetry.db")) as telemetry:
         telemetry.row_factory = sqlite3.Row
-        return [dict(r) for r in telemetry.execute("SELECT * FROM events ORDER BY id")]
+        views = [{**dict(r), "kind": "view"} for r in telemetry.execute("SELECT * FROM digest_views")]
+        clicks = [{**dict(r), "kind": "click"} for r in telemetry.execute("SELECT * FROM article_clicks")]
+    return sorted(views + clicks, key=lambda e: (e["at"], e["kind"] == "click", e["id"]))
 
 
 def test_opening_an_edition_files_a_view_and_gives_a_cookie(reader, db):
@@ -659,13 +662,17 @@ def test_topic_page_shows_its_editions_with_reach_and_cost(admin, reader, db):
 def test_telemetry_splits_cost_over_intern_and_editor_and_charts_visitors(admin, reader, db):
     telemetry_data(db, reader)  # a $2 write call (editor) and a $1 summary (intern), yesterday
     html = admin.get("/telemetry").text
-    costs_section = html.split("Costs</h2>")[1].split("Visitors</h2>")[0]
+    costs_section = html.split("Costs</h2>")[1].split("Traffic</h2>")[0]
     assert re.findall(r"<dd>(\$[\d.]+)</dd>", costs_section) == ["$1.00", "$2.00", "$1.00", "$2.00"]
     assert "Intern $1.00, Editor $2.00" in costs_section  # the week's tooltip
-    assert "Unique visitors 1, Clicks 1" in html.split("Visitors</h2>")[1]
+    traffic = html.split("Traffic</h2>")[1].split("Per topic</h2>")[0]
+    assert "Unique visitors 1, Page views 0, Digest views 1, Clicks 1" in traffic
+    assert "<dd>1</dd><p class=\"small muted\">$3.00 each · 1 visitors</p>" in html  # the Views tile
     per_topic = html.split("Per topic</h2>")[1].split("Per feed</h2>")[0]
-    assert "Unique visitors per topic per week" in per_topic and "Autonomous Systems 1" in per_topic
-    assert '<h3 class="chart-title">Cost per topic per week</h3>' in per_topic
+    assert '<h3 class="chart-title">Visitors per week</h3>' in per_topic and "Autonomous Systems 1" in per_topic
+    assert '<h3 class="chart-title">Cost per week</h3>' in per_topic
+    assert per_topic.count('class="legend') == 1  # the two charts share one legend
+    assert per_topic.index("chart-pair") < per_topic.index("<table>")  # the charts above the table
     assert "Autonomous Systems $3.00" in per_topic  # yesterday's write call and summary, both topic 1's
 
 

@@ -578,9 +578,8 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
     subscribers, all_subscribers = subscriber_counts(conn)
     editions = editions_sent(conn, since)
     reached, reach_missing = with_reach(conn, lambda: (
-        reach.per_topic(conn, since), reach.totals(conn, since), reach.per_week(conn, since)))
-    topic_reach, total_reach, reach_weeks = reached or (
-        {}, {"views": 0, "clicks": 0, "readers": 0, "scanner_clicks": 0}, {})
+        reach.per_topic(conn, since), reach.totals(conn, since)))
+    topic_reach, total_reach = reached or ({}, {"views": 0, "clicks": 0, "readers": 0, "scanner_clicks": 0})
 
     rows = []
     for t in common.topics(conn, include_inactive=True):
@@ -613,7 +612,9 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
                 roles=office_role_costs(conn, prices), cost_chart=charts.week_chart(
                     costs.per_week_by_role(conn, since, prices), [("intern", "Intern"), ("editor", "Editor")],
                     stacked=True, money=True),
-                reach_chart=charts.week_chart(reach_weeks, [("readers", "Unique visitors"), ("clicks", "Clicks")]),
+                traffic_chart=reader_numbers(conn, lambda: charts.week_chart(
+                    reach.traffic_per_week(conn, since), [("visitors", "Unique visitors"), ("page_views", "Page views"),
+                                                          ("views", "Digest views"), ("clicks", "Clicks")]), None),
                 pages=reader_pages(conn),
                 topic_readers_chart=reader_numbers(conn, lambda: readers_per_topic_week(conn, since, lines), None),
                 topic_cost_chart=cost_per_topic_week(conn, since, lines, prices))

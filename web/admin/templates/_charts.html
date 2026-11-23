@@ -1,6 +1,11 @@
-{# A weekly chart from web/admin/charts.week_chart: lines on one scale, or stacked bars; the legend above. #}
-{% macro week_chart(chart, label) -%}
+{# A chart's legend: its series, in order. Charts with the same series can share one (legend=false below). #}
+{% macro chart_legend(chart) -%}
 <p class="legend small muted">{% for s in chart.series %}<span class="key s{{ s.n }}{% if not chart.stacked %} line{% endif %}"></span>{{ s.label }}{% endfor %}</p>
+{%- endmacro %}
+
+{# A weekly chart from web/admin/charts.week_chart: lines on one scale, or stacked bars; the legend above. #}
+{% macro week_chart(chart, label, legend=true) -%}
+{% if legend %}{{ chart_legend(chart) }}{% endif %}
 <div class="chart">
 <span class="chart-top small muted">{{ chart.top }}</span>
 <svg class="trend" viewBox="0 0 {{ chart.width }} 100" preserveAspectRatio="none" role="img" aria-label="{{ label }}">

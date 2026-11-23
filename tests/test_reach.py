@@ -18,11 +18,14 @@ def v(conn):
 
 
 def event(conn, kind, visitor, at, *, digest_id=1, topic_id=1, article_id=None, new_visitor=0, via="site"):
-    conn.execute(
-        "INSERT INTO telemetry.events (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, via) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, via),
-    )
+    """A view (digest_views) or a click (article_clicks, at position 1)."""
+    if kind == "view":
+        conn.execute("INSERT INTO telemetry.digest_views (at, visitor, new_visitor, topic_id, digest_id, via) "
+                     "VALUES (?, ?, ?, ?, ?, ?)", (at, visitor, new_visitor, topic_id, digest_id, via))
+    else:
+        conn.execute("INSERT INTO telemetry.article_clicks (at, visitor, new_visitor, topic_id, digest_id, article_id, "
+                     "position, via) VALUES (?, ?, ?, ?, ?, ?, 1, ?)",
+                     (at, visitor, new_visitor, topic_id, digest_id, article_id, via))
 
 
 def test_views_and_clicks_count_once_per_visitor(v):
@@ -67,6 +70,17 @@ def test_page_views_count_once_per_visitor_per_day(v):
                                          "artikelen": {"views": 1, "visitors": 1},
                                          "uitleg": {"views": 3, "visitors": 2}}
     assert reach.page_views(v, "2026-11-17T00:00:00Z")["uitleg"] == {"views": 2, "visitors": 2}
+
+
+def test_traffic_counts_visitors_of_the_whole_site(v):
+    event(v, "view", "a", "2026-11-16T08:00:00Z")
+    event(v, "click", "a", "2026-11-16T08:01:00Z", article_id=7)
+    v.executemany("INSERT INTO telemetry.page_views (at, page, visitor) VALUES (?, ?, ?)", [
+        ("2026-11-16T09:00:00Z", "uitleg", "a"), ("2026-11-17T09:00:00Z", "uitleg", "b"),  # b: only the pages
+        ("2026-11-17T10:00:00Z", "artikelen", "b"), ("2026-11-23T10:00:00Z", "artikelen", "b")])
+    assert reach.traffic_per_week(v, None) == {
+        "2026-11-16": {"week": "2026-11-16", "visitors": 2, "page_views": 3, "views": 1, "clicks": 1},
+        "2026-11-23": {"week": "2026-11-23", "visitors": 1, "page_views": 1, "views": 0, "clicks": 0}}
 
 
 def test_a_burst_of_new_visitor_clicks_is_a_mail_scanner(v):

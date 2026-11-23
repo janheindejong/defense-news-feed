@@ -1,5 +1,7 @@
 """Who read what: the views, clicks and likes in telemetry.db (app.events, app.likes), counted for the admin.
 
+Editions' views are in digest_views, their articles' clicks in article_clicks.
+
 Views of the reader's own pages (page_views) are counted apart (page_views below): they belong to no topic,
 and a visitor of only those pages isn't a reader of any edition.
 
@@ -24,17 +26,23 @@ from app.events import PAGES
 SCANNER_SECONDS = 60
 SCANNER_BURST = 3
 
-# The period's events, with scanner clicks marked. :since is ISO-8601 UTC, or NULL for all time.
+# The period's views and clicks as one list ("counted", with kind = view | click), without the scanner
+# clicks ("scanner": their ids). :since is ISO-8601 UTC, or NULL for all time.
 EVENTS = """
-    WITH e AS (SELECT * FROM telemetry.events WHERE :since IS NULL OR at >= :since),
+    WITH v AS (SELECT * FROM telemetry.digest_views WHERE :since IS NULL OR at >= :since),
+    c AS (SELECT * FROM telemetry.article_clicks WHERE :since IS NULL OR at >= :since),
     scanner AS (
-        SELECT c.id FROM e c
-        WHERE c.kind = 'click' AND c.new_visitor = 1
-          AND (SELECT count(*) FROM e o
-               WHERE o.kind = 'click' AND o.new_visitor = 1 AND o.digest_id = c.digest_id AND o.id != c.id
-                 AND abs(julianday(o.at) - julianday(c.at)) * 86400 <= :seconds) >= :burst - 1
+        SELECT x.id FROM c x
+        WHERE x.new_visitor = 1
+          AND (SELECT count(*) FROM c o
+               WHERE o.new_visitor = 1 AND o.digest_id = x.digest_id AND o.id != x.id
+                 AND abs(julianday(o.at) - julianday(x.at)) * 86400 <= :seconds) >= :burst - 1
     ),
-    counted AS (SELECT * FROM e WHERE id NOT IN (SELECT id FROM scanner))
+    counted AS (
+        SELECT 'view' AS kind, at, visitor, topic_id, digest_id, NULL AS article_id FROM v
+        UNION ALL
+        SELECT 'click', at, visitor, topic_id, digest_id, article_id FROM c WHERE id NOT IN (SELECT id FROM scanner)
+    )
 """
 
 COUNTS = """
@@ -122,13 +130,44 @@ def page_views(conn: sqlite3.Connection, since: str | None) -> dict[str, dict]:
     return {page: found.get(page, {"views": 0, "visitors": 0}) for page in PAGES}
 
 
+def traffic_per_week(conn: sqlite3.Connection, since: str | None) -> dict[str, dict]:
+    """{Monday of the week: {visitors, page_views, views, clicks}}, over the whole reader site.
+
+    views and clicks are the editions' (as per_week), page_views the reader's own pages' (as page_views),
+    and visitors everyone with any of them: here, unlike for a topic, a visitor of only the pages counts.
+    """
+    rows = conn.execute(
+        f"""{EVENTS},
+        pages AS (SELECT at, visitor, page FROM telemetry.page_views WHERE :since IS NULL OR at >= :since),
+        everyone AS (SELECT at, visitor FROM counted UNION ALL SELECT at, visitor FROM pages)
+        SELECT week, sum(visitors) AS visitors, sum(page_views) AS page_views, sum(views) AS views,
+               sum(clicks) AS clicks
+        FROM (
+            SELECT date(at, '-6 days', 'weekday 1') AS week, count(DISTINCT visitor) AS visitors,
+                   0 AS page_views, 0 AS views, 0 AS clicks FROM everyone GROUP BY week
+            UNION ALL
+            SELECT date(at, '-6 days', 'weekday 1'), 0,
+                   count(DISTINCT visitor || ':' || page || ':' || substr(at, 1, 10)), 0, 0 FROM pages GROUP BY 1
+            UNION ALL
+            SELECT date(at, '-6 days', 'weekday 1'), 0, 0,
+                   count(DISTINCT CASE WHEN kind = 'view' THEN visitor || ':' || digest_id || ':' || substr(at, 1, 10) END),
+                   count(DISTINCT CASE WHEN kind = 'click' THEN visitor || ':' || digest_id || ':' || article_id END)
+            FROM counted GROUP BY 1
+        )
+        GROUP BY week
+        """,
+        _params(since),
+    )
+    return {r["week"]: dict(r) for r in rows}
+
+
 # The same counts per article as SQL expressions on articles "a", for sorting a list of articles in the
 # database (the admin's Articles page). They need telemetry.db attached; the click rule is the one above.
 ARTICLE_CLICKS = f"""(
-    SELECT count(DISTINCT c.visitor || ':' || c.digest_id) FROM telemetry.events c
-    WHERE c.kind = 'click' AND c.article_id = a.id
+    SELECT count(DISTINCT c.visitor || ':' || c.digest_id) FROM telemetry.article_clicks c
+    WHERE c.article_id = a.id
       AND NOT (c.new_visitor = 1
-               AND (SELECT count(*) FROM telemetry.events o
-                    WHERE o.kind = 'click' AND o.new_visitor = 1 AND o.digest_id = c.digest_id AND o.id != c.id
+               AND (SELECT count(*) FROM telemetry.article_clicks o
+                    WHERE o.new_visitor = 1 AND o.digest_id = c.digest_id AND o.id != c.id
                       AND abs(julianday(o.at) - julianday(c.at)) * 86400 <= {SCANNER_SECONDS}) >= {SCANNER_BURST - 1}))"""
 ARTICLE_LIKES = "(SELECT count(*) FROM telemetry.likes l WHERE l.article_id = a.id)"

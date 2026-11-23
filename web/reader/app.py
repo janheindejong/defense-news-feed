@@ -147,7 +147,7 @@ def feed_page(request: Request, conn: sqlite3.Connection, topic, items: list[dic
         older=items[index + 1] if current and index + 1 < len(items) else None,
     )
     if current:
-        track(request, response, "view", topic_id=topic["id"], digest_id=current["id"])
+        track(request, response, events.record_view, topic_id=topic["id"], digest_id=current["id"])
     return response
 
 
@@ -168,16 +168,17 @@ def read_article(request: Request, digest_id: int, article_id: int, conn: sqlite
         raise HTTPException(404, "Dit artikel staat niet in deze editie.")
     response = RedirectResponse(target["url"], status_code=302)
     if target["sent"]:  # a test send's links work, but aren't counted
-        track(request, response, "click", topic_id=target["topic_id"], digest_id=digest_id,
+        track(request, response, events.record_click, topic_id=target["topic_id"], digest_id=digest_id,
               article_id=article_id, position=target["position"])
     return response
 
 
-def track(request: Request, response: Response, kind: str, **fields) -> None:
-    """File a view or click of an edition (events), giving the browser a lezer cookie if it has none yet."""
+def track(request: Request, response: Response, record, **fields) -> None:
+    """File a view (events.record_view) or click (events.record_click) of an edition, giving the browser a
+    lezer cookie if it has none yet."""
     via = "email" if request.query_params.get("bron") == "email" else "site"
-    file_visit(request, response, kind, lambda telemetry, visitor, new_visitor: events.record(
-        telemetry, kind, visitor=visitor, new_visitor=new_visitor, via=via, **fields))
+    file_visit(request, response, record.__name__, lambda telemetry, visitor, new_visitor: record(
+        telemetry, visitor=visitor, new_visitor=new_visitor, via=via, **fields))
 
 
 def track_page(request: Request, response: Response, name: str) -> None:

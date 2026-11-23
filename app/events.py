@@ -1,4 +1,4 @@
-"""Readers' views and clicks, filed by the reader site in telemetry.db (events, page_views).
+"""Readers' views and clicks, filed by the reader site in telemetry.db (digest_views, article_clicks, page_views).
 
 A view is someone opening an edition; a click is someone following an
 article link in it, from the site or the email, through the reader's
@@ -26,15 +26,26 @@ def is_bot(user_agent: str | None) -> bool:
     return not user_agent or bool(BOT.search(user_agent))
 
 
-def record(telemetry: sqlite3.Connection, kind: str, *, visitor: str, new_visitor: bool, topic_id: int,
-           digest_id: int, via: str, article_id: int | None = None, position: int | None = None) -> None:
+def record_view(telemetry: sqlite3.Connection, *, visitor: str, new_visitor: bool, topic_id: int, digest_id: int,
+                via: str) -> None:
+    """Someone opened an edition (digest_views)."""
+    with telemetry:
+        telemetry.execute(
+            "INSERT INTO digest_views (at, visitor, new_visitor, topic_id, digest_id, via) VALUES (?, ?, ?, ?, ?, ?)",
+            (db.utc_now(), visitor, int(new_visitor), topic_id, digest_id, via),
+        )
+
+
+def record_click(telemetry: sqlite3.Connection, *, visitor: str, new_visitor: bool, topic_id: int, digest_id: int,
+                 article_id: int, position: int, via: str) -> None:
+    """Someone followed an article link of an edition (article_clicks)."""
     with telemetry:
         telemetry.execute(
             """
-            INSERT INTO events (at, kind, visitor, new_visitor, topic_id, digest_id, article_id, position, via)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO article_clicks (at, visitor, new_visitor, topic_id, digest_id, article_id, position, via)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (db.utc_now(), kind, visitor, int(new_visitor), topic_id, digest_id, article_id, position, via),
+            (db.utc_now(), visitor, int(new_visitor), topic_id, digest_id, article_id, position, via),
         )
 
 
@@ -43,7 +54,7 @@ PAGES = ("nieuwsbrieven", "artikelen", "uitleg")
 
 
 def record_page(telemetry: sqlite3.Connection, page: str, *, visitor: str, new_visitor: bool) -> None:
-    """A view of one of the reader's PAGES (not an edition: those are events)."""
+    """A view of one of the reader's PAGES (not an edition: those are digest_views)."""
     with telemetry:
         telemetry.execute("INSERT INTO page_views (at, page, visitor, new_visitor) VALUES (?, ?, ?, ?)",
                           (db.utc_now(), page, visitor, int(new_visitor)))

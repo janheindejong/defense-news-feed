@@ -3,7 +3,7 @@ import sqlite3
 import pytest
 
 from app import db
-from tests.conftest import add_digest, add_recipient, apply_schema
+from tests.conftest import ROOT, add_digest, add_recipient, apply_schema
 
 
 def test_schema_files_end_at_code_version(conn):
@@ -75,3 +75,24 @@ def test_migration_10_fills_in_sent_at_of_earlier_editions():
                for name, i in digests.items()}
     assert sent_at == {"sent": "2026-11-02T07:00:00Z", "partly": "2026-11-02T07:30:00Z", "draft": None,
                        "no_sends": "2026-11-02T06:00:00Z"}
+
+
+def test_telemetry_migration_5_splits_events_into_views_and_clicks():
+    telemetry = sqlite3.connect(":memory:")
+    files = sorted((ROOT / "db" / "telemetry").glob("[0-9][0-9][0-9]_*.sql"))
+    for path in files[:4]:
+        telemetry.executescript(path.read_text(encoding="utf-8"))
+    telemetry.executemany(
+        "INSERT INTO events (id, at, kind, visitor, new_visitor, topic_id, digest_id, article_id, position, via) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        [(1, "2026-11-16T08:00:00Z", "view", "a", 1, 2, 5, None, None, "email"),
+         (2, "2026-11-16T08:01:00Z", "click", "a", 0, 2, 5, 40, 3, "email"),
+         (3, "2026-11-17T09:00:00Z", "view", "b", 1, 3, 6, None, None, "site")])
+    telemetry.executescript(files[4].read_text(encoding="utf-8"))
+
+    assert telemetry.execute("PRAGMA user_version").fetchone()[0] == 5
+    assert telemetry.execute("SELECT * FROM digest_views ORDER BY id").fetchall() == [
+        (1, "2026-11-16T08:00:00Z", "a", 1, 2, 5, "email"), (3, "2026-11-17T09:00:00Z", "b", 1, 3, 6, "site")]
+    assert telemetry.execute("SELECT * FROM article_clicks").fetchall() == [
+        (2, "2026-11-16T08:01:00Z", "a", 0, 2, 5, 40, 3, "email")]
+    assert telemetry.execute("SELECT count(*) FROM sqlite_master WHERE name = 'events'").fetchone()[0] == 0

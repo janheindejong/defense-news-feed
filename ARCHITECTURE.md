@@ -162,7 +162,8 @@ the triage tags in the admin to learn which kinds of news readers value.
 
 **Views and clicks, counted anonymously.** To set reach against cost, the
 reader files a view when an edition is opened and a click when an article
-link is followed, from the site or the email, in `telemetry.db` (`events`). Email
+link is followed, from the site or the email, in `telemetry.db` (`digest_views`,
+`article_clicks`). Email
 links go through the reader's `/lees` redirect, so a click is counted
 without a tracking pixel (Outlook blocks images anyway). Opening the email
 itself isn't counted; "Lees online" brings readers to the site. A visitor is
