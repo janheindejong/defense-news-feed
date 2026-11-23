@@ -114,7 +114,9 @@ def home():
 
 @app.get("/nieuwsfeeds", response_class=HTMLResponse)
 def feed_list(request: Request, conn: sqlite3.Connection = Depends(get_db)):
-    return page(request, "feeds.html", "/nieuwsfeeds", groups=feeds(conn))
+    response = page(request, "feeds.html", "/nieuwsfeeds", groups=feeds(conn))
+    track_page(request, response, "nieuwsbrieven")
+    return response
 
 
 @app.get("/nieuwsfeeds/{slug}", response_class=HTMLResponse)
@@ -172,9 +174,25 @@ def read_article(request: Request, digest_id: int, article_id: int, conn: sqlite
 
 
 def track(request: Request, response: Response, kind: str, **fields) -> None:
-    """File a view or click, giving the browser a lezer cookie if it has none yet.
+    """File a view or click of an edition (events), giving the browser a lezer cookie if it has none yet."""
+    via = "email" if request.query_params.get("bron") == "email" else "site"
+    file_visit(request, response, kind, lambda telemetry, visitor, new_visitor: events.record(
+        telemetry, kind, visitor=visitor, new_visitor=new_visitor, via=via, **fields))
 
-    Never breaks the page: without telemetry.db, or when the write fails, the visit just isn't counted.
+
+def track_page(request: Request, response: Response, name: str) -> None:
+    """File a view of one of the reader's own pages (page_views, events.PAGES); an htmx request isn't one."""
+    if request.headers.get("HX-Request") == "true":
+        return
+    file_visit(request, response, name, lambda telemetry, visitor, new_visitor: events.record_page(
+        telemetry, name, visitor=visitor, new_visitor=new_visitor))
+
+
+def file_visit(request: Request, response: Response, what: str, write) -> None:
+    """write(telemetry, visitor, new_visitor) for a counted visit, giving the browser a lezer cookie if it has none.
+
+    Not counted: other methods than GET, bots, and browsers that opted out. Never breaks the page: without
+    telemetry.db, or when the write fails, the visit just isn't counted.
     """
     if request.method != "GET" or events.is_bot(request.headers.get("user-agent")):
         return
@@ -188,15 +206,14 @@ def track(request: Request, response: Response, kind: str, **fields) -> None:
                             samesite="lax")
     if not db.telemetry_available(common.db_path()):
         return
-    via = "email" if request.query_params.get("bron") == "email" else "site"
     try:
         telemetry = db.connect_telemetry(common.db_path())
         try:
-            events.record(telemetry, kind, visitor=visitor, new_visitor=new_visitor, via=via, **fields)
+            write(telemetry, visitor, new_visitor)
         finally:
             telemetry.close()
     except (sqlite3.Error, db.SchemaError) as e:
-        log.warning("%s not filed: %s", kind, e)
+        log.warning("%s not filed: %s", what, e)
 
 
 @app.get("/niet-meetellen", response_class=HTMLResponse)
@@ -322,7 +339,9 @@ def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     if request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target") == "results":
         return templates.TemplateResponse(request, "_article_results.html", context)
     options = common.filter_options(conn, f, lambda d: f"Laatste {d} dagen", "Alles")
-    return page(request, "articles.html", "/artikelen", options=options, **context)
+    response = page(request, "articles.html", "/artikelen", options=options, **context)
+    track_page(request, response, "artikelen")  # the page, not the htmx requests of its filters (above)
+    return response
 
 
 @app.get("/abonneren", response_class=HTMLResponse)
@@ -368,7 +387,9 @@ def office_numbers(conn: sqlite3.Connection, days: int = 7) -> dict:
 @app.get("/uitleg", response_class=HTMLResponse)
 def explanation(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     """How an edition is made, told as a small office (the secretary, the intern, the editor), for readers."""
-    return page(request, "uitleg.html", "/uitleg", numbers=office_numbers(conn), subscribe_email=SUBSCRIBE_EMAIL)
+    response = page(request, "uitleg.html", "/uitleg", numbers=office_numbers(conn), subscribe_email=SUBSCRIBE_EMAIL)
+    track_page(request, response, "uitleg")
+    return response
 
 
 # --- old URLs -----------------------------------------------------------------------

@@ -1,10 +1,11 @@
-"""Readers' views and clicks, filed by the reader site in telemetry.db (events).
+"""Readers' views and clicks, filed by the reader site in telemetry.db (events, page_views).
 
 A view is someone opening an edition; a click is someone following an
 article link in it, from the site or the email, through the reader's
 /lees/<edition>/<article> redirect. Like likes (app.likes), it is anonymous: the visitor
 is the random id in the "lezer" cookie. The admin sets these against the
-cost of each topic (app.costs).
+cost of each topic (app.costs). Views of the reader's own pages (the list of
+nieuwsbrieven, /artikelen, /uitleg) go to page_views, by the same rules.
 
 Not filed: bots (by user agent), HEAD requests, browsers that opted out
 (/niet-meetellen, e.g. the admin's own), and clicks in editions that weren't
@@ -35,6 +36,17 @@ def record(telemetry: sqlite3.Connection, kind: str, *, visitor: str, new_visito
             """,
             (db.utc_now(), kind, visitor, int(new_visitor), topic_id, digest_id, article_id, position, via),
         )
+
+
+# The reader's own pages that are counted (page_views), by the name filed.
+PAGES = ("nieuwsbrieven", "artikelen", "uitleg")
+
+
+def record_page(telemetry: sqlite3.Connection, page: str, *, visitor: str, new_visitor: bool) -> None:
+    """A view of one of the reader's PAGES (not an edition: those are events)."""
+    with telemetry:
+        telemetry.execute("INSERT INTO page_views (at, page, visitor, new_visitor) VALUES (?, ?, ?, ?)",
+                          (db.utc_now(), page, visitor, int(new_visitor)))
 
 
 def edition_links(conn: sqlite3.Connection, digest_id: int) -> dict[str, int]:

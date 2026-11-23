@@ -171,6 +171,9 @@ parties. Mail scanners click every link right after a send; their clicks come
 from new visitors in a burst (`new_visitor`) and are left out when counting
 (`app/reach.py`). The admin's Telemetry page sets cost per topic against
 these: cost per edition, per subscriber per week, per view and per click.
+Views of the reader's own pages (Nieuwsbrieven, Artikelen, Uitleg) go to a
+table of their own (`page_views`), by the same rules: they belong to no
+topic, so they never count as reach of an edition.
 
 **A Raspberry Pi is enough.** It only fetches pages, runs SQLite and calls an
 API; the AI runs at Anthropic. systemd timers with `Persistent=true` catch up

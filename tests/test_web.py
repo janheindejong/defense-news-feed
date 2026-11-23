@@ -592,6 +592,35 @@ def test_a_test_sends_links_redirect_without_counting(reader, db):
     assert response.status_code == 302 and stored_events() == []
 
 
+def stored_page_views() -> list[tuple]:
+    with sqlite3.connect(common.db_path().with_name("telemetry.db")) as telemetry:
+        return telemetry.execute("SELECT page, visitor, new_visitor FROM page_views ORDER BY id").fetchall()
+
+
+def test_the_readers_own_pages_file_a_page_view(reader, db):
+    first = reader.get("/nieuwsfeeds")
+    reader.get("/artikelen")
+    reader.get("/artikelen?q=drone", headers={**HTMX, "HX-Target": "results"})  # a filter: not a page view
+    reader.get("/uitleg")
+    reader.get("/uitleg", headers={"User-Agent": "Googlebot/2.1"})
+    visitor = first.cookies["lezer"]
+    assert stored_page_views() == [("nieuwsbrieven", visitor, 1), ("artikelen", visitor, 0), ("uitleg", visitor, 0)]
+    assert stored_events() == []  # no edition was opened
+    reader.get("/niet-meetellen")
+    reader.get("/uitleg")
+    assert len(stored_page_views()) == 3
+
+
+def test_telemetry_has_a_pages_section(admin, reader, db):
+    reader.get("/uitleg")
+    reader.get("/uitleg")  # a reload the same day: one view
+    reader.get("/artikelen")
+    section = admin.get("/telemetry").text.split("Pages</h2>")[1].split("</table>")[0]
+    rows = {name: re.findall(r'<td class="num[^"]*">(\d+)</td>', row)
+            for name, row in re.findall(r"<tr><td>(\w+) <span.*?</span></td>(.*?)</tr>", section, re.S)}
+    assert rows == {"Nieuwsbrieven": ["0"] * 4, "Artikelen": ["1"] * 4, "Uitleg": ["1"] * 4}
+
+
 # --- telemetry ------------------------------------------------------------------------
 
 def telemetry_data(db, reader):

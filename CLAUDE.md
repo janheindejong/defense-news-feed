@@ -155,7 +155,9 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   a click when someone follows an article link, which on the site and in the
   email goes through `/lees/<edition>/<article>` (it redirects to the URL from
   `digest_articles`, never one from the link). `?bron=email` marks the email's
-  links. Not counted: bots, unsent (test) editions, and browsers that opted
+  links. Views of its own pages (`/nieuwsfeeds`, `/artikelen` without the htmx
+  filter requests, `/uitleg`) go to `page_views` instead (`track_page`), for
+  the admin's Pages section. Not counted: bots, unsent (test) editions, and browsers that opted
   out at `/niet-meetellen` (the admin's own). The `lezer` cookie is set on the
   first view or click. Reader-only styles and script are in `web/static/reader.css`
   and `reader.js`. Its "Abonneren" button only opens an email (`mailto:` to

@@ -58,6 +58,17 @@ def test_likes_per_topic_since(v):
     assert reach.likes_per_topic(v) == {1: 2} and reach.likes_per_topic(v, "2026-11-10T00:00:00Z") == {1: 1}
 
 
+def test_page_views_count_once_per_visitor_per_day(v):
+    v.executemany("INSERT INTO telemetry.page_views (at, page, visitor) VALUES (?, ?, ?)", [
+        ("2026-11-16T08:00:00Z", "uitleg", "a"), ("2026-11-16T09:00:00Z", "uitleg", "a"),
+        ("2026-11-17T08:00:00Z", "uitleg", "a"), ("2026-11-17T08:00:00Z", "uitleg", "b"),
+        ("2026-11-17T08:00:00Z", "artikelen", "b")])
+    assert reach.page_views(v, None) == {"nieuwsbrieven": {"views": 0, "visitors": 0},
+                                         "artikelen": {"views": 1, "visitors": 1},
+                                         "uitleg": {"views": 3, "visitors": 2}}
+    assert reach.page_views(v, "2026-11-17T00:00:00Z")["uitleg"] == {"views": 2, "visitors": 2}
+
+
 def test_a_burst_of_new_visitor_clicks_is_a_mail_scanner(v):
     for n, article in enumerate((1, 2, 3, 4)):  # one email's links, followed within seconds, never a cookie
         event(v, "click", f"scan{n}", f"2026-11-16T07:00:0{n}Z", article_id=article, new_visitor=1, via="email")

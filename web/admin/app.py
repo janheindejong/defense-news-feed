@@ -614,6 +614,7 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
                     costs.per_week_by_role(conn, since, prices), [("intern", "Intern"), ("editor", "Editor")],
                     stacked=True, money=True),
                 reach_chart=charts.week_chart(reach_weeks, [("readers", "Unique visitors"), ("clicks", "Clicks")]),
+                pages=reader_pages(conn),
                 topic_readers_chart=reader_numbers(conn, lambda: readers_per_topic_week(conn, since, lines), None),
                 topic_cost_chart=cost_per_topic_week(conn, since, lines, prices))
 
@@ -623,6 +624,22 @@ def office_role_costs(conn: sqlite3.Connection, prices) -> dict[str, dict[str, f
     end = db.to_iso(datetime.now(timezone.utc) + timedelta(seconds=1))
     return {"all": costs.bill(conn, "", end, prices).office_roles(),
             "week": costs.bill(conn, iso_days_ago(7), end, prices).office_roles()}
+
+
+# How the Pages section names the reader's pages (app.events.PAGES), and where they are.
+READER_PAGES = {"nieuwsbrieven": ("Nieuwsbrieven", "/nieuwsfeeds"), "artikelen": ("Artikelen", "/artikelen"),
+                "uitleg": ("Uitleg", "/uitleg")}
+
+
+def reader_pages(conn: sqlite3.Connection) -> list[dict]:
+    """Views and visitors of the reader's own pages, all time and in the last 7 days, whatever the page's period."""
+    numbers = reader_numbers(conn, lambda: (reach.page_views(conn, None), reach.page_views(conn, iso_days_ago(7))),
+                             None)
+    if numbers is None:
+        return []
+    total, week = numbers
+    return [{"name": READER_PAGES[p][0], "path": READER_PAGES[p][1], "all": total[p], "week": week[p]}
+            for p in total]
 
 
 def topic_lines(rows: list[dict]) -> list[tuple[str, str, list[int]]]:

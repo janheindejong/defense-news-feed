@@ -1,5 +1,8 @@
 """Who read what: the views, clicks and likes in telemetry.db (app.events, app.likes), counted for the admin.
 
+Views of the reader's own pages (page_views) are counted apart (page_views below): they belong to no topic,
+and a visitor of only those pages isn't a reader of any edition.
+
 Run these on a news.db connection with telemetry.db attached (app.db.attach_telemetry).
 
 Counting rules:
@@ -15,6 +18,8 @@ Counting rules:
 import json
 import sqlite3
 from collections import defaultdict
+
+from app.events import PAGES
 
 SCANNER_SECONDS = 60
 SCANNER_BURST = 3
@@ -99,6 +104,22 @@ def likes_per_topic(conn: sqlite3.Connection, since: str | None = None) -> dict[
     rows = conn.execute("SELECT topic_id, count(*) AS n FROM telemetry.likes "
                         "WHERE :since IS NULL OR created_at >= :since GROUP BY topic_id", {"since": since})
     return defaultdict(int, {r["topic_id"]: r["n"] for r in rows})
+
+
+def page_views(conn: sqlite3.Connection, since: str | None) -> dict[str, dict]:
+    """{page: {views, visitors}} for the reader's own pages (app.events.PAGES), each of them.
+
+    A view is one visitor opening one page on one day (reloads count once), as for editions.
+    """
+    rows = conn.execute(
+        """
+        SELECT page, count(DISTINCT visitor || ':' || substr(at, 1, 10)) AS views, count(DISTINCT visitor) AS visitors
+        FROM telemetry.page_views WHERE :since IS NULL OR at >= :since GROUP BY page
+        """,
+        {"since": since},
+    )
+    found = {r["page"]: {"views": r["views"], "visitors": r["visitors"]} for r in rows}
+    return {page: found.get(page, {"views": 0, "visitors": 0}) for page in PAGES}
 
 
 # The same counts per article as SQL expressions on articles "a", for sorting a list of articles in the
