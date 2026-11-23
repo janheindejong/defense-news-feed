@@ -37,7 +37,7 @@ def test_views_and_clicks_count_once_per_visitor(v):
     event(v, "click", "a", "2026-11-16T08:05:00Z", article_id=7)  # same article again
     event(v, "click", "c", "2026-11-16T10:00:00Z", article_id=8, new_visitor=1, via="email")  # a lone new reader
 
-    assert reach.totals(v, None) == {"views": 3, "clicks": 2, "readers": 3, "scanner_clicks": 0}
+    assert reach.totals(v, None) == {"views": 3, "clicks": 2, "readers": 3, "automated_visitors": 0}
     per_topic = reach.per_topic(v, None)
     assert (per_topic[1]["views"], per_topic[1]["clicks"], per_topic[1]["readers"]) == (2, 2, 2)
     assert reach.per_week(v, None) == {"2026-11-16": {"week": "2026-11-16", "views": 3, "clicks": 2, "readers": 3}}
@@ -83,14 +83,30 @@ def test_traffic_counts_visitors_of_the_whole_site(v):
         "2026-11-23": {"week": "2026-11-23", "visitors": 1, "page_views": 1, "views": 0, "clicks": 0}}
 
 
-def test_a_burst_of_new_visitor_clicks_is_a_mail_scanner(v):
-    for n, article in enumerate((1, 2, 3, 4)):  # one email's links, followed within seconds, never a cookie
-        event(v, "click", f"scan{n}", f"2026-11-16T07:00:0{n}Z", article_id=article, new_visitor=1, via="email")
-    event(v, "click", "late", "2026-11-16T09:00:00Z", article_id=1, new_visitor=1, via="email")
-    event(v, "click", "known", "2026-11-16T07:00:01Z", article_id=2)  # has a cookie: a reader
+def test_automatic_visitors_are_left_out_entirely(v):
+    """The pattern seen on the Pi after a send (2026-11-23), in small."""
+    # The send: a scanner follows the links, a new visitor per link, within seconds; one keeps the cookie.
+    for n, article in enumerate((1, 2, 3, 4)):
+        event(v, "click", f"scan{n}", f"2026-11-23T06:43:3{n}Z", article_id=article, new_visitor=1, via="email")
+    event(v, "click", "keeper", "2026-11-23T06:43:36Z", article_id=5, new_visitor=1, via="email")
+    event(v, "click", "keeper", "2026-11-23T06:43:37Z", article_id=6, via="email")
+    # Someone opens the edition in that same burst, and keeps reading all day: a person.
+    event(v, "view", "me", "2026-11-23T06:43:35Z", new_visitor=1)
+    v.execute("INSERT INTO telemetry.page_views (at, page, visitor) VALUES ('2026-11-23T17:23:04Z', 'uitleg', 'me')")
+    # Later, a reader opens it, and three machines check the link in the same second; the reader clicks on.
+    event(v, "view", "reader", "2026-11-23T11:50:51Z", new_visitor=1)
+    event(v, "click", "reader", "2026-11-23T11:51:30Z", article_id=2)
+    for n in range(3):
+        event(v, "view", f"check{n}", "2026-11-23T11:50:49Z", new_visitor=1)
+    # Two people arriving 49 seconds apart are not a burst.
+    event(v, "view", "early", "2026-11-23T13:53:21Z", new_visitor=1)
+    event(v, "view", "late", "2026-11-23T13:54:10Z", new_visitor=1)
 
     totals = reach.totals(v, None)
-    assert totals["scanner_clicks"] == 4 and totals["clicks"] == 2 and totals["readers"] == 2
+    assert totals["automated_visitors"] == 8  # scan0-3, keeper, check0-2
+    assert (totals["readers"], totals["views"], totals["clicks"]) == (4, 4, 1)
+    assert reach.page_views(v, None)["uitleg"] == {"views": 1, "visitors": 1}
+    assert reach.traffic_per_week(v, None)["2026-11-23"]["visitors"] == 4
 
 
 def test_likes_per_edition(v):

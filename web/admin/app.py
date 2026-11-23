@@ -579,7 +579,7 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
     editions = editions_sent(conn, since)
     reached, reach_missing = with_reach(conn, lambda: (
         reach.per_topic(conn, since), reach.totals(conn, since)))
-    topic_reach, total_reach = reached or ({}, {"views": 0, "clicks": 0, "readers": 0, "scanner_clicks": 0})
+    topic_reach, total_reach = reached or ({}, {"views": 0, "clicks": 0, "readers": 0, "automated_visitors": 0})
 
     rows = []
     for t in common.topics(conn, include_inactive=True):

@@ -168,9 +168,12 @@ links go through the reader's `/lees` redirect, so a click is counted
 without a tracking pixel (Outlook blocks images anyway). Opening the email
 itself isn't counted; "Lees online" brings readers to the site. A visitor is
 the random `lezer` cookie, never a name or address, and nothing goes to third
-parties. Mail scanners click every link right after a send; their clicks come
-from new visitors in a burst (`new_visitor`) and are left out when counting
-(`app/reach.py`). The admin's Telemetry page sets cost per topic against
+parties. Mail scanners (Safe Links) follow every link right after a send,
+and check a link again from several machines whenever someone opens it. On
+the first send that made about 95 cookieless "visitors" for 6 people. So a
+visitor that arrives without a cookie in a burst of new visitors and is done
+within seconds is left out entirely when counting (`app/reach.py`, rules in
+its docstring); nothing is deleted, so a better rule recounts the past too. The admin's Telemetry page sets cost per topic against
 these: cost per edition, per subscriber per week, per view and per click.
 Views of the reader's own pages (Nieuwsbrieven, Artikelen, Uitleg) go to a
 table of their own (`page_views`), by the same rules: they belong to no

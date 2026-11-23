@@ -103,5 +103,5 @@
 
 <p class="small muted">{{ calls }} Claude calls in this period{% if unpriced %}, {{ unpriced }} by a model missing from
   <code>config/prices.md</code> (not in the cost){% endif %}.
-  {% if summary.scanner_clicks %}{{ summary.scanner_clicks }} clicks left out as a mail scanner's.{% endif %}</p>
+  {% if summary.automated_visitors %}{{ summary.automated_visitors }} automatic visitors (mail scanners, link checks) left out.{% endif %}</p>
 {% endblock %}
