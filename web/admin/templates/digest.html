@@ -9,6 +9,21 @@
 
 <iframe class="email" src="/digests/{{ d.id }}/email" sandbox="allow-popups allow-popups-to-escape-sandbox" title="Email as sent"></iframe>
 
+<h2 class="section-label">Editor-in-chief</h2>
+{% if chief is none %}<p class="muted">Not reviewed by the editor-in-chief.</p>
+{% else %}
+{% if chief.error %}<p><span class="badge bad">failed</span> {{ chief.error }}</p>{% endif %}
+<dl class="chief">
+  {% if chief.headline_was %}<dt>Headline</dt><dd>Was: <s>{{ chief.headline_was }}</s></dd>{% endif %}
+  {% if chief.plan_changes is defined %}<dt>Plan</dt>
+  <dd>{% if chief.plan_changes %}<ul>{% for c in chief.plan_changes %}<li>{{ c }}</li>{% endfor %}</ul>{% else %}Kept as the editor planned it.{% endif %}</dd>{% endif %}
+  {% if chief.corrections %}<dt>Corrections</dt>
+  <dd><ul>{% for c in chief.corrections %}<li><s>{{ c.find }}</s> → {{ c.replace }}</li>{% endfor %}</ul></dd>{% endif %}
+  {% if chief.corrections_refused %}<dt>Corrections refused</dt><dd>{{ chief.corrections_refused }}</dd>{% endif %}
+  {% if chief.notes %}<dt>Notes</dt><dd><ul>{% for n in chief.notes %}<li>{{ n }}</li>{% endfor %}</ul></dd>{% endif %}
+</dl>
+{% endif %}
+
 <h2 class="section-label">Articles used</h2>
 <ol>{% for a in used %}<li><a href="/articles/{{ a.id }}">{{ a.title }}</a> <span class="meta">{{ a.source }}{% if a.score is not none %} · score {{ a.score }}{% endif %}</span></li>{% else %}<li class="muted">None.</li>{% endfor %}</ol>
 

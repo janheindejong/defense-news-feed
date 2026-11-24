@@ -17,14 +17,17 @@ Pipeline (`app/pipeline.py`), state lives in SQLite `data/news.db`:
 | extract | `app/extract.py`, `app/gnews.py` | Resolves Google News links, downloads text with trafilatura → `extracted` / `failed` |
 | summarize | `app/summarize.py` | Haiku 4–6 sentence factual summary per article (input for the digest plan; also shown in the front-ends) |
 | rescore | `app/rescore.py` | Per topic, Haiku scores every summarized article again from its summary (all of them, whatever the first score) → overwrites score, reason, tags and status in `article_topics`; the first look stays in `triage_score` / `triage_reason` / `triage_tags`; once per pair (`rescored_at`) |
-| digest | `app/digest.py` | Per topic, two Sonnet calls: a plan from the summaries of all selected articles (stories, themes, which full texts to read), then the edition from that plan and those full texts; validated, stored in `digests` |
+| digest | `app/digest.py`, `app/chief.py` | All topics step by step: per topic a Sonnet plan from the summaries of all selected articles (themes, top stories as one event each with their sources and context, short items); per division the editor-in-chief (Opus) reviews all plans (a story leads in at most one topic); per topic Sonnet writes the edition from the plan and the top stories' full texts; per division Opus writes the headlines and corrects inconsistencies; validated, stored in `digests` (its notes in `chief_notes`) |
 | email | `app/mailer.py` | Per topic, sends the latest draft digest to its `subscriptions` via SMTP, logs `sends` |
 
 Every Claude call files its tokens in `llm_calls` (stage, topic, the model
 that answered) through `llm.record_usage`, right after the response and before
-the answer is checked, since rejected answers are billed too. `app/costs.py`
+the answer is checked, since rejected answers are billed too. A new stage needs
+a migration: `llm_calls.stage` has a CHECK list. `app/costs.py`
 prices them with `config/prices.md` (dollars per million tokens), sharing a
-summary's cost over the topics that selected the article at the first look.
+summary's cost over the topics that selected the article at the first look,
+and an editor-in-chief's call (filed with its `division`, no topic) over the
+division's active topics.
 A new Claude call must file its usage the same way. The admin's **Telemetry**
 page sets that cost against the readers' views and clicks (`app/reach.py`,
 counting rules in its docstring), in total, per topic and per feed; each topic
@@ -42,7 +45,9 @@ office" in `ARCHITECTURE.md`); use the same words back. The **secretary** is
 plain code, no AI (fetch, extract, link checks in `digest.validate`, email). The
 **intern** is Haiku (triage per topic = the first look, the per-article
 summaries, rescore per topic = the second look). The **editor** is Sonnet, one
-per topic (the digest's plan and write calls). So "the editor's desk" is what a
+per topic (the digest's plan and write calls). The **editor-in-chief** is Opus,
+one per division (`app/chief.py`: the review of all the division's plans and
+the final check of its editions). So "the editor's desk" is what a
 digest call gets in its request, and "filing" something means storing it in
 the database. Keep that section up to date when a stage changes, and also the
 reader's **Uitleg** page (`web/reader/templates/uitleg.html`), which tells the
@@ -98,7 +103,10 @@ same story to readers in plain Dutch.
   most general layer it holds for entirely; a rule for only some of a
   division's topics is repeated in each of those topics' `context.md`. This
   keeps topics independent, so one can be added or removed without editing
-  the others.
+  the others. The one exception is the editor-in-chief (`app/chief.py`,
+  prompts `chief_plan.md` / `chief_final.md`, overridable per division): it
+  works at the division layer and sees all of its topics' plans and editions.
+  The editors still never see each other's.
 - Words: a **topic** (*onderwerp*) is a weekly digest; a **feed** is an RSS
   source (`feeds.md`). Use these in config, prompts and docs. (The reader site
   calls a topic a *nieuwsbrief*; its URLs still say `/nieuwsfeeds`.)
@@ -319,7 +327,8 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
 - **Python 3.11 compatible** (the Pi runs Raspberry Pi OS Bookworm): no PEP 701
   f-strings (reusing the outer quote inside `{}`), no 3.12+ stdlib features.
 - **Models:** `claude-haiku-5-5` for triage, summaries and rescore, `claude-sonnet-5-5`
-  (with `fallbacks="default"`) for the digest. Read the claude-api skill before
+  (with `fallbacks="default"`) for the digest, `claude-opus-5-5` (same
+  fallbacks) for the editor-in-chief. Read the claude-api skill before
   changing API code.
 - Commit only when asked. New dependencies go in `requirements.txt` and, with
   exact versions, in `requirements.lock` (`pip freeze`).
@@ -338,7 +347,8 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   a substantial new development. The topics in its **Replaces** column
   (`topics.md`; only inactive ones, so active topics stay independent) count
   too: the three service topics replace `autonomous-systems`. No other topic's
-  editions are ever on the desk. Articles already in a topic's edition are
+  editions are ever on an editor's desk (only the editor-in-chief's, for its
+  division). Articles already in a topic's edition are
   also never candidates again for that topic.
 - Timestamps are ISO-8601 UTC text (`2026-11-01T06:00:00Z`); use `db.utc_now()`
   and `db.to_iso()`.

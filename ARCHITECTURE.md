@@ -18,16 +18,18 @@ subscribers and runs.
 
 ## The pipeline as an office
 
-The pipeline works like a small editorial office with three kinds of staff:
+The pipeline works like a small editorial office with four kinds of staff:
 
 | Role | Is | Strength | Limit |
 |---|---|---|---|
 | **Secretary** | plain code, no AI | does exactly what it is told, tirelessly | understands nothing |
 | **Intern** | Haiku | basic understanding, cheap, can read everything | judges quickly, from little |
 | **Editor** | Sonnet | the widest knowledge and judgment | expensive: sees a lot, but reads little in full |
+| **Editor-in-chief** | Opus | the deepest judgment, and the view across a division | the most expensive: sees plans and editions, not articles |
 
 There is one editor per topic. Each knows only their own topic's context and
-never sees the other topics' editions.
+never sees the other topics' editions. There is one editor-in-chief per
+division: the only one who sees all of a division's topics together.
 
 **Every 6 hours (collect)**
 
@@ -53,7 +55,7 @@ never sees the other topics' editions.
    new score: a topic can drop an article or pick it up. A repeat stays
    rejected.
 
-**Monday morning (weekly), per topic**
+**Monday morning (weekly), per topic and per division**
 
 6. The **editor** plans the edition. On the desk: what this newsletter ran in
    the past 4 weeks, and every article the topic selected this week, each with
@@ -63,7 +65,15 @@ never sees the other topics' editions.
    article about a related event, and an angle. Then up to 6 short items. The
    editor can only name articles on the desk (the answer's schema lists their
    ids); the **secretary** still checks the plan.
-7. The **secretary** fetches the full texts of the top stories' sources and
+7. The **editor-in-chief** reviews the plans of all of the division's topics
+   together. On the desk: each topic's focus and plan (the sources with their
+   summaries) and its other candidates in one line each. Rule: a story leads
+   in at most one newsletter of the division, the one whose focus it fits
+   best; elsewhere it becomes a short item or goes. It also splits bundled top
+   stories and swaps in stronger ones. The **secretary** checks each plan like
+   the editor's, and that no article leads in two topics; if the
+   editor-in-chief's answer fails twice, the editors' own plans are used.
+8. The **secretary** fetches the full texts of the top stories' sources and
    context articles. The **editor** writes the Dutch edition from the plan,
    the 4-week list and only the planned articles: those full texts, and the
    summaries of the short items. A top story's title links the source the
@@ -71,15 +81,23 @@ never sees the other topics' editions.
    where they add a fact, the context article in one sentence. The
    **secretary** checks every link against the database, and that a top story
    links only its own articles.
-8. The **secretary** mails the edition to the topic's subscribers. A topic
+9. The **editor-in-chief** reads the division's editions together, writes
+   each headline (concrete, different from the others') and corrects names
+   and terms written differently across them. The **secretary** applies a
+   correction only where its text occurs and never in a link, and checks the
+   corrected edition like a new one; if it fails, the edition keeps its text.
+   What the editor-in-chief changed or noticed is filed with the edition
+   (`digests.chief_notes`) and shown in the admin.
+10. The **secretary** mails the edition to the topic's subscribers. A topic
    whose edition failed gets no email that week; the others are still sent,
    and the admin gets an alert.
 
 **Always: the books.** The **secretary** files the tokens of every call the
-intern and the editor make (`llm_calls`), per stage and per topic, also when
-the answer was rejected. `app/costs.py` prices them with `config/prices.md`.
-A summary serves every topic, so its cost is shared by the topics whose first
-look selected the article.
+intern, the editors and the editor-in-chief make (`llm_calls`), per stage
+and per topic, also when the answer was rejected. `app/costs.py` prices them
+with `config/prices.md`. A summary serves every topic, so its cost is shared
+by the topics whose first look selected the article; an editor-in-chief's
+call serves a division, so its cost is shared by the division's topics.
 
 ## Stages
 
@@ -90,7 +108,7 @@ look selected the article.
 | extract | secretary | URLs of selected articles | `full_text` or `failed` | shared | ~370 tried, ~18% fail |
 | summarize | intern | title + full text | `articles.summary` | shared | ~300 calls |
 | rescore | intern | context, tags, title + summary | new score, reason, tags, verdict in `article_topics`; first look in `triage_*` | per topic | ~300 articles × 9 topics, ~250 calls |
-| digest | editor | plan: summaries; write: plan + ≤ 8 full texts | `digests`, `digest_articles` | per topic | 2 calls × 9 topics |
+| digest | editor, editor-in-chief | editor's plan: summaries; chief's review: all plans; write: plan + top stories' full texts; chief's check: all editions | `digests` (with `chief_notes`), `digest_articles` | per topic, chief per division | 2 calls × 9 topics + 2 per division |
 | email | secretary | the draft and the subscribers | `sends` | per topic | 9 editions |
 
 Every stage only processes rows still in the right state, so a crashed run

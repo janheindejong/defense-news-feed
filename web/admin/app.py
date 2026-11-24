@@ -453,7 +453,8 @@ def digest_detail(request: Request, digest_id: int, conn: sqlite3.Connection = D
         "WHERE s.digest_id = ? ORDER BY r.email",
         (digest_id,),
     ).fetchall()
-    return page(request, "digest.html", "/topics", d=d, used=used, sends=sends)
+    chief = json.loads(d["chief_notes"]) if d["chief_notes"] else None
+    return page(request, "digest.html", "/topics", d=d, used=used, sends=sends, chief=chief)
 
 
 @app.get("/digests/{digest_id}/email", response_class=HTMLResponse)
@@ -610,7 +611,8 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
                 summary=summary, unassigned=the_bill.topic(None), unpriced=the_bill.unpriced_calls,
                 calls=the_bill.calls, reach_missing=reach_missing,
                 roles=office_role_costs(conn, prices), cost_chart=charts.week_chart(
-                    costs.per_week_by_role(conn, since, prices), [("intern", "Intern"), ("editor", "Editor")],
+                    costs.per_week_by_role(conn, since, prices),
+                    [("intern", "Intern"), ("editor", "Editor"), ("chief", "Editor-in-chief")],
                     stacked=True, money=True),
                 traffic_chart=reader_numbers(conn, lambda: charts.week_chart(
                     reach.traffic_per_week(conn, since), [("visitors", "Unique visitors"), ("page_views", "Page views"),
@@ -621,7 +623,7 @@ def telemetry(request: Request, days: int = 28, conn: sqlite3.Connection = Depen
 
 
 def office_role_costs(conn: sqlite3.Connection, prices) -> dict[str, dict[str, float]]:
-    """{"all": {"intern", "editor"}, "week": the same for the last 7 days}, whatever the page's period."""
+    """{"all": {"intern", "editor", "chief"}, "week": the same for the last 7 days}, whatever the page's period."""
     end = db.to_iso(datetime.now(timezone.utc) + timedelta(seconds=1))
     return {"all": costs.bill(conn, "", end, prices).office_roles(),
             "week": costs.bill(conn, iso_days_ago(7), end, prices).office_roles()}

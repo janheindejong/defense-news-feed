@@ -116,3 +116,16 @@ def test_prices_file_covers_the_models_in_use():
     prices = costs.load_prices()
     assert {triage.MODEL, summarize.MODEL, digest.MODEL} <= prices.keys()
     assert all(p.input > 0 and p.output > p.input for p in prices.values())
+
+
+def test_the_editor_in_chiefs_calls_are_shared_over_its_division(conn):
+    conn.execute("UPDATE topics SET division = 'asds'")
+    conn.execute("INSERT INTO llm_calls (called_at, stage, division, model, input_tokens, output_tokens) "
+                 "VALUES ('2026-11-10T07:00:00Z', 'chief_plan', 'asds', 'haiku', 1000000, 0)")
+    conn.execute("INSERT INTO llm_calls (called_at, stage, division, model, input_tokens, output_tokens) "
+                 "VALUES ('2026-11-10T07:00:00Z', 'chief_final', 'other', 'haiku', 1000000, 0)")  # no topics
+    conn.commit()
+    result = costs.bill(conn, "2026-11-01T00:00:00Z", "2026-12-01T00:00:00Z", PRICES)
+    assert result.costs[1]["chief_plan"] == pytest.approx(0.5) and result.costs[2]["chief_plan"] == pytest.approx(0.5)
+    assert result.topic(None) == pytest.approx(1.0)  # a division without active topics: unassigned
+    assert costs.by_role(result.costs[1])["Editor-in-chief (share)"] == pytest.approx(0.5)

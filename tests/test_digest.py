@@ -387,12 +387,12 @@ def test_digest_is_planned_then_written(conn, monkeypatch, tmp_path):
 
 
 def test_one_failing_topic_doesnt_stop_the_others(conn, monkeypatch):
-    def fake_digest_topic(conn, topic):
+    def fake_prepare(conn, topic, now):
         if topic.slug == "space":
             raise digest.DigestError("no valid plan")
-        return {"digest_id": 1}
+        return None  # this week's digest was already sent
 
-    monkeypatch.setattr(digest, "digest_topic", fake_digest_topic)
+    monkeypatch.setattr(digest, "prepare", fake_prepare)
     monkeypatch.setattr(digest.topics, "load_topics", lambda: [
         Topic("autonomous-systems", "Autonomous Systems", "Autonomous Systems Digest"),
         Topic("space", "Space", "Space Digest"),
@@ -400,5 +400,5 @@ def test_one_failing_topic_doesnt_stop_the_others(conn, monkeypatch):
     with pytest.raises(digest.TopicsFailed) as failed:
         digest.run(conn)
     assert failed.value.failed == ["space"]
-    assert failed.value.stats["autonomous-systems"] == {"digest_id": 1}
+    assert failed.value.stats["autonomous-systems"] == {"skipped": "already sent this week"}
     assert "no valid plan" in failed.value.stats["space"]["error"]

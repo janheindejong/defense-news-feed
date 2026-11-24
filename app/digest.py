@@ -17,6 +17,12 @@ digests of several topics. Claude writes the newsletter in two calls:
 So the model sees the whole week, while the request stays about as large as
 when it read twenty full texts.
 
+run() takes the topics through the steps together, so the editor-in-chief
+(app/chief.py, per division) can work between them: every editor plans, the
+editor-in-chief reviews the division's plans, every editor writes, the
+editor-in-chief checks the editions (headline, consistency), then they are
+stored. A topic without a division skips the editor-in-chief.
+
 Safeguards, since nobody approves the digest before it's sent:
 - Fewer than MIN_ARTICLES articles: a short "quiet week" digest without AI.
 - The output is validated: it must have a headline, a minimum length, and may
@@ -34,13 +40,13 @@ import json
 import logging
 import re
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
 import anthropic
 
-from app import gnews, llm, mailer, topics
+from app import chief, gnews, llm, mailer, topics
 from app import stats as edition_numbers
 from app.db import ROOT, to_iso
 from app.topics import Topic
@@ -158,65 +164,154 @@ class Plan:
                 "short": self.short, "read": self.read}
 
 
+@dataclass
+class Draft:
+    """One topic's edition on its way through the stage (see run)."""
+    topic: Topic
+    now: datetime
+    articles: list
+    covered: list = field(default_factory=list)
+    plan: Plan | None = None
+    headline: str = ""
+    body: str = ""  # Markdown without the headline; links as (article:ID) until stored
+    used: list[int] = field(default_factory=list)
+    notes: dict = field(default_factory=dict)  # the editor-in-chief's (app/chief.py), filed as digests.chief_notes
+
+    @property
+    def start(self) -> datetime:
+        return self.now - timedelta(days=PERIOD_DAYS)
+
+    @property
+    def period(self) -> str:
+        return format_period(self.start, self.now)
+
+    @property
+    def by_id(self) -> dict:
+        return {a["id"]: a for a in self.articles}
+
+    @property
+    def quiet(self) -> bool:
+        return len(self.articles) < MIN_ARTICLES
+
+    def check(self, body: str, headline: str | None = None) -> tuple[str, str, list[int]]:
+        """Check an edition of this draft like the writer's own (check), e.g. after the editor-in-chief's corrections."""
+        in_plan = {i: self.by_id[i] for i in self.plan.article_ids()}
+        return check(f"# {headline or self.headline}\n\n{body}", in_plan, full_texts=set(self.plan.read),
+                     stories=[self.plan.linkable(story) for story in self.plan.top])
+
+
 def run(conn: sqlite3.Connection, topic: str | None = None) -> dict:
-    """Write a digest per topic. One topic failing doesn't stop the others; the stage
-    then raises TopicsFailed at the end, so the run is marked failed and the admin is
-    alerted. The pipeline still emails the topics that got their digest."""
-    stats, errors, failed = {}, [], []
-    for t in topics.active_topics(conn, only=topic):
+    """Write a digest per topic, all topics step by step, with the editor-in-chief per division in between.
+
+    One topic failing doesn't stop the others; the stage then raises TopicsFailed at the end,
+    so the run is marked failed and the admin is alerted. The pipeline still emails the topics
+    that got their digest. The editor-in-chief failing doesn't fail a topic: the editors' own
+    plans and headlines are used.
+    """
+    now = datetime.now(timezone.utc)
+    stats: dict = {}
+    failures: dict[str, str] = {}
+
+    def attempt(t: Topic, step):
         try:
-            stats[t.slug] = digest_topic(conn, t)
+            return step()
         except Exception as e:
             log.exception("%s: digest failed", t.slug)
-            stats[t.slug] = {"error": f"{type(e).__name__}: {e}"}
-            errors.append(f"{t.slug}: {type(e).__name__}: {e}")
-            failed.append(t.slug)
-    if errors:
-        raise TopicsFailed("; ".join(errors), stats, failed)
+            failures[t.slug] = f"{type(e).__name__}: {e}"
+            return None
+
+    drafts: list[Draft] = []
+    for t in topics.active_topics(conn, only=topic):
+        draft = attempt(t, lambda: prepare(conn, t, now))
+        if draft is None:
+            if t.slug not in failures:
+                stats[t.slug] = {"skipped": "already sent this week"}
+        elif draft.quiet or attempt(t, lambda: plan_edition(conn, draft)) is not None:
+            drafts.append(draft)
+
+    chief_stats = {}
+    for division, group in chief.groups(drafts).items():
+        chief_stats[division] = {"plans": chief.review_plans(conn, division, group, now)}
+
+    written = [d for d in drafts if attempt(d.topic, lambda: write_edition(conn, d)) is not None]
+
+    for division, group in chief.groups(written).items():
+        chief_stats.setdefault(division, {})["final"] = chief.final_check(conn, division, group)
+
+    for d in written:
+        result = attempt(d.topic, lambda: store(conn, d))
+        if result is not None:
+            stats[d.topic.slug] = result
+    for slug, error in failures.items():
+        stats[slug] = {"error": error}
+    if chief_stats:
+        stats["editor-in-chief"] = chief_stats
+    if failures:
+        raise TopicsFailed("; ".join(f"{slug}: {e}" for slug, e in failures.items()), stats, list(failures))
     return stats
 
 
 def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
-    now = datetime.now(timezone.utc)
-    start = now - timedelta(days=PERIOD_DAYS)
+    """One topic's digest on its own, without the editor-in-chief."""
+    draft = prepare(conn, topic, datetime.now(timezone.utc))
+    if draft is None:
+        return {"skipped": "already sent this week"}
+    if not draft.quiet:
+        plan_edition(conn, draft)
+    write_edition(conn, draft)
+    return store(conn, draft)
 
+
+def prepare(conn: sqlite3.Connection, topic: Topic, now: datetime) -> Draft | None:
+    """The topic's candidates and covered stories; None if this week's digest was already sent."""
     if already_sent_this_week(conn, topic.id, now):
         log.info("%s: this week's digest was already sent; nothing to do", topic.slug)
-        return {"skipped": "already sent this week"}
+        return None
+    draft = Draft(topic=topic, now=now, articles=candidates(conn, topic.id, now - timedelta(days=PERIOD_DAYS), now))
+    if not draft.quiet:
+        draft.covered = previous_articles(conn, topic.id, replaces=topic.replaces)
+    return draft
 
-    articles = candidates(conn, topic.id, start, now)
-    period = format_period(start, now)
 
-    plan = None
-    if len(articles) < MIN_ARTICLES:
-        headline, body_md, used = quiet_week(articles)
-        model_used = None
+def plan_edition(conn: sqlite3.Connection, draft: Draft) -> Plan:
+    draft.plan = plan_digest(conn, draft.topic, draft.articles, draft.period, draft.covered)
+    return draft.plan
+
+
+def write_edition(conn: sqlite3.Connection, draft: Draft) -> Draft:
+    """The edition's text: by the editor from the plan, or the quiet week's list."""
+    if draft.quiet:
+        draft.headline, draft.body, draft.used = quiet_week(draft.articles)
     else:
-        covered = previous_articles(conn, topic.id, replaces=topic.replaces)
-        by_id = {a["id"]: a for a in articles}
-        plan = plan_digest(conn, topic, articles, period, covered)
-        headline, body_md, used = write_digest(conn, topic, plan, by_id, period, covered)
-        model_used = MODEL
+        draft.headline, draft.body, draft.used = write_digest(conn, draft.topic, draft.plan, draft.by_id,
+                                                              draft.period, draft.covered)
+    return draft
 
-    subject = f"{topic.subject}, week {now.isocalendar().week}: {headline}"
-    numbers = edition_numbers.edition_stats(conn, topic.id, to_iso(start), to_iso(now),
-                                  len(plan.read) if plan else 0, model_used)
-    body_html = mailer.render_email(subject=subject, title=topic.subject, headline=headline,
-                                    period=period, body_md=body_md, week=now.isocalendar().week, stats=numbers)
+
+def store(conn: sqlite3.Connection, draft: Draft) -> dict:
+    """File the edition: real links in, rendered as email, with its articles and the editor-in-chief's notes."""
+    topic, now, plan = draft.topic, draft.now, draft.plan
+    body_md = real_links(draft.body, draft.by_id)
+    model_used = None if draft.quiet else MODEL  # a quiet week isn't written by the model
+    subject = f"{topic.subject}, week {now.isocalendar().week}: {draft.headline}"
+    numbers = edition_numbers.edition_stats(conn, topic.id, to_iso(draft.start), to_iso(now),
+                                            len(plan.read) if plan else 0, model_used)
+    body_html = mailer.render_email(subject=subject, title=topic.subject, headline=draft.headline,
+                                    period=draft.period, body_md=body_md, week=now.isocalendar().week, stats=numbers)
 
     with conn:
         digest_id = conn.execute(
             """
             INSERT INTO digests (topic_id, period_start, period_end, subject, body_md, body_html, model_used,
-                                 articles_read)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                                 articles_read, chief_notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (topic.id, to_iso(start), to_iso(now), subject, f"# {headline}\n\n{body_md}", body_html, model_used,
-             len(plan.read) if plan else 0),  # a quiet week isn't written by the model
+            (topic.id, to_iso(draft.start), to_iso(now), subject, f"# {draft.headline}\n\n{body_md}", body_html,
+             model_used, len(plan.read) if plan else 0, json.dumps(draft.notes) if draft.notes else None),
         ).lastrowid
         conn.executemany(
             "INSERT INTO digest_articles (digest_id, article_id, position) VALUES (?, ?, ?)",
-            [(digest_id, article_id, position) for position, article_id in enumerate(used, 1)],
+            [(digest_id, article_id, position) for position, article_id in enumerate(draft.used, 1)],
         )
 
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
@@ -224,7 +319,8 @@ def digest_topic(conn: sqlite3.Connection, topic: Topic) -> dict:
     preview.write_text(body_html, encoding="utf-8")
     log.info("%s: digest #%d: %r, preview at %s", topic.slug, digest_id, subject, preview)
 
-    stats = {"digest_id": digest_id, "candidates": len(articles), "articles_used": len(used), "preview": str(preview)}
+    stats = {"digest_id": digest_id, "candidates": len(draft.articles), "articles_used": len(draft.used),
+             "preview": str(preview)}
     if plan:
         stats |= {"full_texts": len(plan.read), "plan": plan.as_stats()}
     return stats
@@ -328,10 +424,10 @@ def url_date(url: str) -> date | None:
     return next((d for d in candidates if d), None)
 
 
-def ask(client, system: str, request: str, **extra):
-    """One streamed Sonnet call, with server-side fallback on a refusal."""
+def ask(client, system: str, request: str, model: str | None = None, **extra):
+    """One streamed call (the editor's Sonnet, unless model says otherwise), with server-side fallback on a refusal."""
     with client.beta.messages.stream(
-        model=MODEL,
+        model=model or MODEL,
         max_tokens=32000,
         betas=["server-side-fallback-2026-07-01"],
         fallbacks="default",
@@ -452,7 +548,10 @@ def parse_plan(text: str, by_id: dict) -> Plan:
 
 
 def write_digest(conn: sqlite3.Connection, topic: Topic, plan: Plan, by_id: dict, period: str, covered=()):
-    """Call 2: write the edition from the plan, its full texts and the other articles' summaries."""
+    """Call 2: write the edition from the plan, its full texts and the other articles' summaries.
+
+    Returns the checked (headline, body, used); the body's links are still (article:ID), see real_links.
+    """
     system = topic.render("digest", period=period)
     request = format_write_request(plan, by_id, covered)
     in_plan = {i: by_id[i] for i in plan.article_ids()}
@@ -463,8 +562,8 @@ def write_digest(conn: sqlite3.Connection, topic: Topic, plan: Plan, by_id: dict
         record(conn, "digest_write", topic, response)
         if response.stop_reason != "end_turn":
             raise DigestError(f"stop_reason {response.stop_reason}")
-        return validate(llm.response_text(response), in_plan, full_texts=set(plan.read),
-                        stories=[plan.linkable(story) for story in plan.top])
+        return check(llm.response_text(response), in_plan, full_texts=set(plan.read),
+                     stories=[plan.linkable(story) for story in plan.top])
 
     return with_attempts("digest", call)
 
@@ -532,7 +631,22 @@ def format_write_request(plan: Plan, by_id: dict, covered=()) -> str:
 
 def validate(text: str, by_id: dict, full_texts: set[int] | None = None,
              stories: list[set[int]] | None = None) -> tuple[str, str, list[int]]:
-    """Check the model output and replace (article:ID) links with real URLs.
+    """check, then replace the (article:ID) links with real URLs."""
+    headline, body, used = check(text, by_id, full_texts, stories)
+    return headline, real_links(body, by_id), used
+
+
+def real_links(body: str, by_id: dict) -> str:
+    """The (article:ID) links as the articles' real URLs (final_url, else url)."""
+    def real_link(match):
+        article = by_id[int(match.group(1))]
+        return f"]({article['final_url'] or article['url']})"
+    return ARTICLE_LINK.sub(real_link, body)
+
+
+def check(text: str, by_id: dict, full_texts: set[int] | None = None,
+          stories: list[set[int]] | None = None) -> tuple[str, str, list[int]]:
+    """Check the model output: (headline, body with its (article:ID) links, the articles linked in order).
 
     With full_texts, the top stories (everything before "## Kort") may only link
     to those articles: a top story is never written from a summary alone.
@@ -566,12 +680,7 @@ def validate(text: str, by_id: dict, full_texts: set[int] | None = None,
                 raise DigestError(f"top story links article {match.group(1)}, whose full text wasn't read")
     if stories is not None:
         check_story_links(body, stories)
-
-    def real_link(match):
-        article = by_id[int(match.group(1))]
-        return f"]({article['final_url'] or article['url']})"
-
-    return headline, ARTICLE_LINK.sub(real_link, body), used
+    return headline, body, used
 
 
 TOP_STORY_START = re.compile(r"^\*\*\[[^\]]*\]\(article:(\d+)\)", re.M)

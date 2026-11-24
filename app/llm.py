@@ -35,8 +35,10 @@ def response_text(response) -> str:
 
 
 def record_usage(conn, stage: str, model: str, usage, *, topic_id: int | None = None,
-                 article_id: int | None = None) -> None:
+                 article_id: int | None = None, division: str | None = None) -> None:
     """File one call's tokens in llm_calls, the bill per topic and stage (priced by app/costs.py).
+
+    division: for the editor-in-chief's calls, which serve every topic of a division.
 
     Call it as soon as a response is in, before checking the answer: a rejected answer
     is billed too. usage None (no response) files nothing.
@@ -46,11 +48,11 @@ def record_usage(conn, stage: str, model: str, usage, *, topic_id: int | None = 
     with conn:
         conn.execute(
             """
-            INSERT INTO llm_calls (called_at, stage, topic_id, article_id, model, input_tokens, output_tokens,
-                                   cache_read_tokens, cache_write_tokens)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO llm_calls (called_at, stage, topic_id, article_id, division, model, input_tokens,
+                                   output_tokens, cache_read_tokens, cache_write_tokens)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (utc_now(), stage, topic_id, article_id, model, usage.input_tokens, usage.output_tokens,
+            (utc_now(), stage, topic_id, article_id, division, model, usage.input_tokens, usage.output_tokens,
              getattr(usage, "cache_read_input_tokens", None) or 0,
              getattr(usage, "cache_creation_input_tokens", None) or 0),
         )

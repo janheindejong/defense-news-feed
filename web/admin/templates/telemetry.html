@@ -18,12 +18,11 @@
 
 <h2 class="section-label">Costs</h2>
 <dl class="stats wide">
-  <div><dt>Intern, all time</dt><dd>{{ roles.all.intern | usd }}</dd></div>
-  <div><dt>Editor, all time</dt><dd>{{ roles.all.editor | usd }}</dd></div>
-  <div><dt>Intern, last 7 days</dt><dd>{{ roles.week.intern | usd }}</dd></div>
-  <div><dt>Editor, last 7 days</dt><dd>{{ roles.week.editor | usd }}</dd></div>
+  <div><dt>Intern, all time</dt><dd>{{ roles.all.intern | usd }}</dd><p class="small muted">{{ roles.week.intern | usd }} last 7 days</p></div>
+  <div><dt>Editor, all time</dt><dd>{{ roles.all.editor | usd }}</dd><p class="small muted">{{ roles.week.editor | usd }} last 7 days</p></div>
+  <div><dt>Editor-in-chief, all time</dt><dd>{{ roles.all.chief | usd }}</dd><p class="small muted">{{ roles.week.chief | usd }} last 7 days</p></div>
 </dl>
-{% if cost_chart %}{{ week_chart(cost_chart, "Cost of the intern and the editor per week") }}
+{% if cost_chart %}{{ week_chart(cost_chart, "Cost of the intern, the editors and the editor-in-chief per week") }}
 {% else %}<p class="muted">Nothing filed in this period yet.</p>{% endif %}
 
 <h2 class="section-label">Traffic</h2>

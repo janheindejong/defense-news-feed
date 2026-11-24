@@ -676,3 +676,9 @@ tr.total > td { border-top: 1px solid var(--line-strong); }
 .role-3 { background: var(--accent); }
 .role-4 { background: var(--ok); }
 .legend .key.role-1, .legend .key.role-2, .legend .key.role-3, .legend .key.role-4 { height: .8rem; }
+
+/* Admin digest page: what the editor-in-chief changed or noticed. */
+dl.chief { display: grid; grid-template-columns: max-content 1fr; gap: .35rem 1.2rem; margin: 0 0 1.5rem; }
+dl.chief dt { font-weight: 600; color: var(--muted); }
+dl.chief dd { margin: 0; }
+dl.chief ul { margin: 0; padding-left: 1.1rem; }

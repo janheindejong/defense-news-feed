@@ -16,11 +16,13 @@ Calls by a model that isn't listed are counted as "unpriced", not as free.
 Haiku charges more for prompts over 100K tokens; this table doesn't model
 that, as the intern's prompts stay far below it.
 
-<!-- Checked against the pricing page on 2026-11-22. Claude Sonnet 5 is
-     listed because the editor's calls can fall back to it. -->
+<!-- Checked against the pricing page on 2026-11-22; Claude Opus 5.5 added on
+     2026-11-24 for the editor-in-chief. Claude Sonnet 5 is listed because the
+     editor's calls can fall back to it. -->
 
 | Model | Input | Output | Cache read | Cache write |
 |---|---|---|---|---|
 | claude-haiku-5-5 | 0.10 | 0.50 | 0.01 | 0.125 |
 | claude-sonnet-5-5 | 2.00 | 10.00 | 0.10 | 2.50 |
 | claude-sonnet-5 | 2.00 | 10.00 | 0.20 | 2.50 |
+| claude-opus-5-5 | 4.00 | 20.00 | 0.20 | 5.00 |

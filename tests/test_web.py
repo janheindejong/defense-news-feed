@@ -1,3 +1,4 @@
+import json
 import re
 import sqlite3
 
@@ -699,8 +700,9 @@ def test_telemetry_splits_cost_over_intern_and_editor_and_charts_visitors(admin,
     telemetry_data(db, reader)  # a $2 write call (editor) and a $1 summary (intern), yesterday
     html = admin.get("/telemetry").text
     costs_section = html.split("Costs</h2>")[1].split("Traffic</h2>")[0]
-    assert re.findall(r"<dd>(\$[\d.]+)</dd>", costs_section) == ["$1.00", "$2.00", "$1.00", "$2.00"]
-    assert "Intern $1.00, Editor $2.00" in costs_section  # the week's tooltip
+    assert re.findall(r"<dd>(\$[\d.]+)</dd>", costs_section) == ["$1.00", "$2.00", "$0.00"]  # intern, editor, chief
+    assert re.findall(r"(\$[\d.]+) last 7 days", costs_section) == ["$1.00", "$2.00", "$0.00"]
+    assert "Intern $1.00, Editor $2.00, Editor-in-chief $0.00" in costs_section  # the week's tooltip
     traffic = html.split("Traffic</h2>")[1].split("Per topic</h2>")[0]
     assert "Unique visitors 1, Page views 0, Digest views 1, Clicks 1" in traffic
     assert "<dd>1</dd><p class=\"small muted\">$3.00 each · 1 visitors</p>" in html  # the Views tile
@@ -790,3 +792,15 @@ def test_a_partly_sent_edition_is_an_edition(reader, db):
     assert reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").status_code == 200
     response = reader.post("/leuk", data={"editie": edition, "artikel": 4, "waarde": "op"}, headers=HTMX)
     assert response.status_code == 200
+
+
+def test_digest_page_shows_what_the_editor_in_chief_did(admin, db):
+    reviewed, plain = add_digest(db), add_digest(db)
+    notes = {"plan_changes": ["DELTA moved to Kort: it leads in C2."], "headline_was": "Oude kop",
+             "corrections": [{"find": "Kenya", "replace": "Kenia"}], "notes": ["Zwakke relevantieregel."]}
+    db.execute("UPDATE digests SET chief_notes = ? WHERE id = ?", (json.dumps(notes), reviewed))
+    db.commit()
+    html = admin.get(f"/digests/{reviewed}").text.split("Editor-in-chief</h2>")[1].split("Articles used")[0]
+    for text in ("DELTA moved to Kort", "<s>Oude kop</s>", "<s>Kenya</s> → Kenia", "Zwakke relevantieregel."):
+        assert text in html
+    assert "Not reviewed by the editor-in-chief" in admin.get(f"/digests/{plain}").text

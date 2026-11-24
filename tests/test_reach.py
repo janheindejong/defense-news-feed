@@ -133,9 +133,12 @@ def test_cost_per_week_per_office_role(conn):
     conn.execute("INSERT INTO llm_calls (called_at, stage, topic_id, model, input_tokens, output_tokens) "
                  "VALUES ('2026-11-17T07:00:00Z', 'digest_write', 1, 'haiku', 3000000, 0)")
     conn.commit()
-    assert costs.per_week_by_role(conn, None, PRICES) == {"2026-11-16": {"intern": 1.0, "editor": 3.0}}
+    conn.execute("INSERT INTO llm_calls (called_at, stage, division, model, input_tokens, output_tokens) "
+                 "VALUES ('2026-11-17T07:05:00Z', 'chief_final', 'asds', 'haiku', 2000000, 0)")
+    conn.commit()
+    assert costs.per_week_by_role(conn, None, PRICES) == {"2026-11-16": {"intern": 1.0, "editor": 3.0, "chief": 2.0}}
     bill = costs.bill(conn, "", "2026-12-01T00:00:00Z", PRICES)
-    assert bill.office_roles() == {"intern": 1.0, "editor": 3.0}
+    assert bill.office_roles() == {"intern": 1.0, "editor": 3.0, "chief": 2.0}
 
 
 def test_an_edition_costs_what_was_filed_since_the_previous_one(conn):

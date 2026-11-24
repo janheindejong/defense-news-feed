@@ -596,8 +596,9 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 }
 
 /* Explanation page (/uitleg): how an edition is made, told as an office with
-   three staff. Each has one colour on the whole page: .sec (secretary, plain
-   code), .int (intern, Claude Haiku), .ed (editor, Claude Sonnet).
+   four staff. Each has one colour on the whole page: .sec (secretary, plain
+   code), .int (intern, Claude Haiku), .ed (editor, Claude Sonnet), .chief
+   (editor-in-chief, Claude Opus).
    Every section has one shape: heading and intro in a narrow left column, the
    content in the wide right one, so the page uses the full width while lines
    of text stay short. One card style throughout; colour only in small things
@@ -606,15 +607,19 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   --role-sec: #6b7587; --role-sec-ink: #444d5c; --role-sec-soft: #eef0f4;
   --role-int: #13987d; --role-int-ink: #0b6b59; --role-int-soft: #e2f5f0;
   --role-ed: #6a4fc8;  --role-ed-ink: #4f38a6;  --role-ed-soft: #efebfc;
+  --role-chief: #c0761a; --role-chief-ink: #8a5208; --role-chief-soft: #fbf0e1;
 }
 :root[data-theme="dark"] {
   --role-sec: #8f9aab; --role-sec-ink: #c2cad6; --role-sec-soft: rgba(163, 173, 189, .13);
   --role-int: #3fc3a5; --role-int-ink: #7fe0c9; --role-int-soft: rgba(63, 195, 165, .13);
   --role-ed: #9d87f5;  --role-ed-ink: #c4b7ff;  --role-ed-soft: rgba(157, 135, 245, .15);
+  --role-chief: #e3a04a; --role-chief-ink: #f3c98c; --role-chief-soft: rgba(227, 160, 74, .14);
 }
 .sec { --role: var(--role-sec); --role-ink: var(--role-sec-ink); --role-soft: var(--role-sec-soft); }
 .int { --role: var(--role-int); --role-ink: var(--role-int-ink); --role-soft: var(--role-int-soft); }
 .ed  { --role: var(--role-ed);  --role-ink: var(--role-ed-ink);  --role-soft: var(--role-ed-soft); }
+.chief { --role: var(--role-chief); --role-ink: var(--role-chief-ink); --role-soft: var(--role-chief-soft); }
+.ux-figure .fig-main-stroke { fill: none; stroke: var(--role); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
 
 /* The section shape. */
 .ux-section {
@@ -638,7 +643,7 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 .ux-text li { margin-bottom: .35rem; }
 
 /* The staff: three cards, each with a small drawing of the person at their desk. */
-.ux-staff { display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ux-staff { display: grid; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ux-figure { display: block; width: 100%; height: auto; margin: 0 0 1rem;
   background: var(--role-soft); border-radius: var(--radius); padding: .75rem 1.5rem 0; }
 .ux-figure .fig-main { fill: var(--role); }

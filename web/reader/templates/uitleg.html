@@ -32,16 +32,16 @@
   <h1>Hoe ontstaat een editie?</h1>
   <p class="lead">Elke maandag krijg je een korte nieuwsbrief met het belangrijkste defensienieuws van de week.
     Die wordt niet door een mens geschreven, maar door een klein &ldquo;kantoor&rdquo; van computerprogramma&rsquo;s,
-    waarvan twee met kunstmatige intelligentie (AI). Hier lees je wie er op dat kantoor werkt, wat ze doen,
+    waarvan drie met kunstmatige intelligentie (AI). Hier lees je wie er op dat kantoor werkt, wat ze doen,
     en waar ze fouten kunnen maken.</p>
 </header>
 
 <section class="ux-section">
   <header>
     <h2>Even voorstellen</h2>
-    <p>Op het kantoor werken drie collega&rsquo;s. Eén is een gewoon computerprogramma, twee zijn AI.</p>
+    <p>Op het kantoor werken vier collega&rsquo;s. Eén is een gewoon computerprogramma, drie zijn AI.</p>
     <p>Elke nieuwsbrief heeft zijn eigen redacteur. Die weet alleen wat de lezers van zijn nieuwsbrief belangrijk
-      vinden, en ziet niet wat de andere nieuwsbrieven schrijven.</p>
+      vinden, en ziet niet wat de andere nieuwsbrieven schrijven. De hoofdredacteur ziet ze allemaal.</p>
   </header>
   <div class="ux-staff">
     <article class="card ux-person sec">
@@ -93,13 +93,31 @@
         <li class="min">Duurder en trager, dus hij leest alleen de beste stukken helemaal.</li>
       </ul>
     </article>
+
+    <article class="card ux-person chief">
+      {% call person("chief") %}
+      <g class="fig-paper">
+        <rect x="80" y="36" width="28" height="28" rx="1.5"/><rect x="94" y="30" width="28" height="34" rx="1.5"/>
+        <rect x="108" y="24" width="28" height="40" rx="1.5"/>
+      </g>
+      <path class="fig-main-stroke" d="M114 44 L120 50 L131 36"/>
+      {% endcall %}
+      <p class="ux-role">AI: Claude Opus</p>
+      <h3>De hoofdredacteur</h3>
+      <p>Legt op maandag alle nieuwsbrieven naast elkaar: stemt de plannen af en leest de edities na.</p>
+      <ul class="ux-plusmin">
+        <li class="plus">Het beste oordeel, en de enige die alle nieuwsbrieven tegelijk ziet.</li>
+        <li class="min">Het duurst, dus hij leest de plannen en edities, niet de artikelen zelf.</li>
+      </ul>
+    </article>
   </div>
 </section>
 
 <section class="ux-section">
   <header>
     <h2>Wat is een &ldquo;model&rdquo;?</h2>
-    <p>De stagiair en de redacteur zijn allebei Claude, de AI van het bedrijf Anthropic, maar in een andere maat.</p>
+    <p>De stagiair, de redacteur en de hoofdredacteur zijn alle drie Claude, de AI van het bedrijf Anthropic, maar
+      in een andere maat.</p>
   </header>
   <div class="ux-split">
     <div class="ux-text">
@@ -111,7 +129,8 @@
           Dat is onze stagiair.</li>
         <li><strong>Sonnet</strong> is groter: beter in afwegen, verbanden leggen en goed schrijven, maar duurder
           per pagina. Dat is onze redacteur.</li>
-        <li><strong>Opus</strong> is het grootste. Voor deze klus hebben we het niet nodig.</li>
+        <li><strong>Opus</strong> is het grootste en het duurst. Dat is onze hoofdredacteur: hij doet maar twee
+          klussen per week, maar daar telt het oordeel het zwaarst.</li>
       </ul>
       <p>Waarom niet overal het slimste model? Om dezelfde reden dat je een kolonel niet de post laat sorteren.
         Het kleine model doet het grote leeswerk; het grote model besteedt zijn tijd aan waar oordeel nodig is.</p>
@@ -121,8 +140,8 @@
         <strong>Haiku</strong><span>snel · €</span><em>de stagiair</em></div>
       <div class="ux-model ed"><div class="block" style="height: 7rem"></div>
         <strong>Sonnet</strong><span>slimmer · €€</span><em>de redacteur</em></div>
-      <div class="ux-model unused"><div class="block" style="height: 9.5rem"></div>
-        <strong>Opus</strong><span>slimst · €€€</span><em>niet nodig</em></div>
+      <div class="ux-model chief"><div class="block" style="height: 9.5rem"></div>
+        <strong>Opus</strong><span>slimst · €€€</span><em>de hoofdredacteur</em></div>
     </div>
   </div>
 </section>
@@ -167,15 +186,21 @@
         <path class="icon-line" d="M18 46 H102 M40 16 V32 M80 16 V32"/>
         <text class="icon-text" x="60" y="85">MA</text>
       </svg>
-      <div><h3>Maandagochtend, per nieuwsbrief</h3><p>Om 07:00 gaat de mail de deur uit.</p></div>
+      <div><h3>Maandagochtend, per nieuwsbrief</h3><p>Om 07:00 begint het; daarna gaat de mail de deur uit.</p></div>
     </div>
     <ol class="ux-steps" start="6">
       {% call step("ed", "Redacteur", "Plannen") %}Hij krijgt alle geselecteerde artikelen van de week op zijn
         bureau, met wat de nieuwsbrief de afgelopen 4 weken al bracht. Hij kiest 3 hoofdverhalen, elk over één
         gebeurtenis, en hooguit 6 korte berichten.{% endcall %}
+      {% call step("chief", "Hoofdredacteur", "Plannen afstemmen") %}Hij legt de plannen van alle nieuwsbrieven
+        naast elkaar. Een verhaal is hoofdverhaal in hooguit één nieuwsbrief: die waar het het best past. Hij
+        splitst verhalen die eigenlijk over meerdere dingen gaan, en ruilt een zwak hoofdverhaal voor een
+        sterker.{% endcall %}
       {% call step("ed", "Redacteur", "Schrijven") %}Hij leest alle artikelen over de hoofdverhalen helemaal en
         schrijft de editie in het Nederlands: kort, 250 tot 400 woorden. Andere bronnen over hetzelfde nieuws
         linkt hij in de tekst.{% endcall %}
+      {% call step("chief", "Hoofdredacteur", "Laatste blik") %}Hij leest alle edities samen, schrijft de
+        koppen en zorgt dat namen en termen overal hetzelfde geschreven worden.{% endcall %}
       {% call step("sec", "Secretaris", "Controleren en versturen") %}Hij controleert elke link, en daarna gaat de
         mail naar de abonnees.{% endcall %}
     </ol>
