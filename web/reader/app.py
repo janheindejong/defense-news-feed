@@ -268,7 +268,7 @@ def edition_body(request: Request, conn: sqlite3.Connection, topic_id: int, edit
     return Markup(tracked_links(str(body), links, edition["id"]))
 
 
-# A top story ("**Title** text with links", older editions "**[Title](url).** ...") and a
+# A top story ("**[Title](url).** ...", on 24 Nov 2026 "**Title** text with links") and a
 # short item ("- **[Title](url)**: ...") both start with bold text. The button goes at the
 # end of that paragraph or item, for its first link: the story's main article.
 ITEM_START = re.compile(r"<(p|li)><strong>")

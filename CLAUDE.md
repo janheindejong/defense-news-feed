@@ -291,9 +291,9 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
   prompt (`{{tags}}`, inside `{{scoring}}`, comes from the most specific `tags.md`).
 - **The email is laid out like the reader's edition page** by
   `mailer.email_body`: it recognises the digest structure (lead, top stories
-  as a bold unlinked title with the story's articles linked in its text,
-  then a labelled line such as "Waarom mogelijk relevant"; "Kort"; older
-  editions linked the title instead) and writes tables with inline styles, since
+  with a title that links the main source and the other sources and context
+  article linked in the text, then a labelled line such as "Waarom mogelijk
+  relevant"; "Kort"; the editions of 24 Nov 2026 had an unlinked title) and writes tables with inline styles, since
   Outlook ignores most CSS. Keep both in step when the digest format changes.
   An unsent draft is rendered again with the current template when it is
   (test-)sent (`mailer.refresh_html`); a partly sent one keeps its HTML. With
@@ -305,9 +305,12 @@ Never start `defense-news-weekly.service` yourself: it emails everyone.
 - **Links in the digest come only from the database:** the model writes
   `[text](article:ID)`, `digest.validate` rejects anything else and inserts the
   real URLs. Keep that safeguard. Likewise, top stories may only link articles
-  whose full text the writing call read (`full_texts`), so `parse_plan` reads
-  the top stories' other articles before the plan's other choices. The
-  reader's like button on a top story is for its first link (the main article). The plan's schema
+  whose full text the writing call read (`full_texts`), and each top story
+  only its own sources and context article (`check_story_links`). A top story
+  in the plan is one event: up to `MAX_SOURCES` sources and at most one
+  context article, all read in full; short items are written from their
+  summaries. The reader's like button on a top story is for its first link
+  (the title: the main source). The plan's schema
   (`digest.plan_schema`) allows only the candidates' ids, and `digest.parse_plan`
   checks ids (leaving out an unknown one) and counts.
 - **One topic's failed digest doesn't stop the others' email:** `digest.run`

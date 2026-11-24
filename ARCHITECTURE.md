@@ -58,17 +58,19 @@ never sees the other topics' editions.
 6. The **editor** plans the edition. On the desk: what this newsletter ran in
    the past 4 weeks, and every article the topic selected this week, each with
    the intern's score, reason and tags and the summary (or only the snippet).
-   The editor groups articles about the same news and chooses up to 3 top
-   stories (with an angle for each), up to 6 short items, and at most 8 full
-   texts to read, always including the main article of each top story, then
-   its other articles (a top story links them in its text, and only read
-   ones may be linked). The
+   The editor finds the articles about the same event and chooses up to 3
+   top stories, each one event: its sources (at most 4), at most one context
+   article about a related event, and an angle. Then up to 6 short items. The
    editor can only name articles on the desk (the answer's schema lists their
    ids); the **secretary** still checks the plan.
-7. The **editor** writes the Dutch edition from the plan, the 4-week list and
-   only the planned articles: the full text of the ones chosen for reading, the
-   summary of the rest. The **secretary** checks every link against the
-   database.
+7. The **secretary** fetches the full texts of the top stories' sources and
+   context articles. The **editor** writes the Dutch edition from the plan,
+   the 4-week list and only the planned articles: those full texts, and the
+   summaries of the short items. A top story's title links the source the
+   editor picks as the main one; the other sources are linked in the text
+   where they add a fact, the context article in one sentence. The
+   **secretary** checks every link against the database, and that a top story
+   links only its own articles.
 8. The **secretary** mails the edition to the topic's subscribers. A topic
    whose edition failed gets no email that week; the others are still sent,
    and the admin gets an alert.
@@ -110,8 +112,8 @@ by far the largest number of AI calls.
 
 **Cheap model wide, strong model narrow.** Haiku reads everything (headlines
 for triage, full texts for summaries); Sonnet reads only the summaries of a
-topic's selection and at most 8 full texts. The plan call exists so Sonnet can
-choose what to read before it writes.
+topic's selection and the full texts of its top stories (at most 3 × 5). The
+plan call exists so Sonnet can choose the stories before it reads and writes.
 
 **Two looks, one scale.** The first look is cheap but judges from a headline;
 the second, from the summary, only covers the few hundred downloaded articles,

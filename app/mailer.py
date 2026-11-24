@@ -57,8 +57,8 @@ STYLE = {
     "strong_a": f"color:{INK}; text-decoration:none; font-weight:700;",
     "em": f"color:{MUTED};",
 }
-# A top story: a bold title, then its text, which links the story's articles. Older
-# editions linked the title instead ("**[Title](url).** text").
+# A top story: a bold title that links its main source, then its text ("**[Title](url).** text").
+# The editions of 24 Nov 2026 had a title without a link, followed by its text (TITLED_STORY).
 TOP_STORY = re.compile(r"^\*\*\[(?P<title>[^\]]+)\]\((?P<url>[^)\s]+)\)\.?\*\*\.?\s*(?P<rest>.*)$", re.S)
 TITLED_STORY = re.compile(r"^\*\*(?P<title>[^*\[\]\n]+?)[.:]?\*\*[.:]?\s*\n?(?P<rest>\S.*)$", re.S)
 # The relevance line under a top story opens with a bold label ending in a colon,

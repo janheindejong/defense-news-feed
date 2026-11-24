@@ -7,11 +7,12 @@ digests of several topics. Claude writes the newsletter in two calls:
 
 1. Plan (digest_plan.md): from the summary of every candidate (or its RSS
    snippet), choose the week's themes, up to MAX_TOP top stories and
-   MAX_SHORT short items, and at most MAX_FULL_TEXTS articles to read in full.
-   The answer is JSON in plan_schema (ids limited to the candidates),
-   checked by parse_plan.
-2. Write (digest.md): from that plan, the full texts it chose and the
-   summaries of the other articles in it.
+   MAX_SHORT short items. A top story is one event: its sources (at most
+   MAX_SOURCES articles that report it) and at most one context article
+   about a related event. The answer is JSON in plan_schema (ids limited to
+   the candidates), checked by parse_plan.
+2. Write (digest.md): from that plan, the full texts of the top stories'
+   sources and context articles, and the summaries of the short items.
 
 So the model sees the whole week, while the request stays about as large as
 when it read twenty full texts.
@@ -20,8 +21,8 @@ Safeguards, since nobody approves the digest before it's sent:
 - Fewer than MIN_ARTICLES articles: a short "quiet week" digest without AI.
 - The output is validated: it must have a headline, a minimum length, and may
   only link to input articles as (article:ID). Links are then replaced with the
-  real URLs, so the digest can't contain invented links. Top stories may only
-  link to articles whose full text the model read.
+  real URLs, so the digest can't contain invented links. A top story may only
+  link its own sources and context article, and only those the model read.
 - Re-running in the same week replaces an unsent digest, but never one that
   has (partly) been sent.
 - Articles whose URL contains a date before the period are left out: Google
@@ -50,8 +51,8 @@ MODEL = "claude-sonnet-5-5"
 PERIOD_DAYS = 7
 # The plan sees at most this many candidates (as summaries), highest score first.
 MAX_CANDIDATES = 120
-# The writing call reads at most this many full texts.
-MAX_FULL_TEXTS = 8
+# A top story has at most this many sources (all read in full), plus at most one context article.
+MAX_SOURCES = 4
 MAX_TOP = 3
 MAX_SHORT = 6
 MIN_ARTICLES = 3
@@ -92,8 +93,10 @@ def plan_schema(ids) -> dict:
                 "type": "array",
                 "items": {
                     "type": "object",
-                    "properties": {"article_ids": article_ids, "angle": {"type": "string"}},
-                    "required": ["article_ids", "angle"],
+                    # context_ids: at most one (checked in parse_plan).
+                    "properties": {"source_ids": article_ids, "context_ids": article_ids,
+                                   "angle": {"type": "string"}},
+                    "required": ["source_ids", "context_ids", "angle"],
                     "additionalProperties": False,
                 },
             },
@@ -106,9 +109,8 @@ def plan_schema(ids) -> dict:
                     "additionalProperties": False,
                 },
             },
-            "read_full_text": article_ids,
         },
-        "required": ["themes", "top_stories", "short_items", "read_full_text"],
+        "required": ["themes", "top_stories", "short_items"],
         "additionalProperties": False,
     }
 
@@ -126,19 +128,34 @@ class TopicsFailed(DigestError):
 
 
 @dataclass
+class TopStory:
+    sources: list[int]    # articles that report the event, most informative first
+    context: int | None   # one article about a related event, or None
+    angle: str
+
+    def article_ids(self) -> list[int]:
+        return self.sources + ([self.context] if self.context else [])
+
+
+@dataclass
 class Plan:
     themes: list[str]
-    top: list[tuple[list[int], str]]  # article ids (main one first) and the angle to take
-    short: list[list[int]]            # article ids per short item, main one first
-    read: list[int]                   # articles to read in full
+    top: list[TopStory]
+    short: list[list[int]]  # article ids per short item, main one first
+    read: list[int]         # articles read in full: the top stories' sources and context articles with a text
 
     def article_ids(self) -> list[int]:
         """Every article in the plan, in plan order."""
-        ids = [i for ids, _ in self.top for i in ids] + [i for ids in self.short for i in ids]
+        ids = [i for story in self.top for i in story.article_ids()] + [i for ids in self.short for i in ids]
         return list(dict.fromkeys(ids))
 
+    def linkable(self, story: TopStory) -> set[int]:
+        """The articles a top story may link: its own sources and context article that were read."""
+        return set(story.article_ids()) & set(self.read)
+
     def as_stats(self) -> dict:
-        return {"themes": self.themes, "top": [ids for ids, _ in self.top], "short": self.short, "read": self.read}
+        return {"themes": self.themes, "top": [{"sources": s.sources, "context": s.context} for s in self.top],
+                "short": self.short, "read": self.read}
 
 
 def run(conn: sqlite3.Connection, topic: str | None = None) -> dict:
@@ -349,7 +366,7 @@ def record(conn: sqlite3.Connection, stage: str, topic: Topic, response) -> None
 
 def plan_digest(conn: sqlite3.Connection, topic: Topic, articles, period: str, covered=()) -> Plan:
     """Call 1: choose the edition's stories from the summaries of all candidates."""
-    system = topic.render("digest_plan", period=period, max_full_texts=str(MAX_FULL_TEXTS))
+    system = topic.render("digest_plan", period=period, max_sources=str(MAX_SOURCES))
     request = format_plan_request(articles, covered)
     by_id = {a["id"]: a for a in articles}
     client = llm.client()
@@ -368,27 +385,37 @@ def plan_digest(conn: sqlite3.Connection, topic: Topic, articles, period: str, c
 
 
 def parse_plan(text: str, by_id: dict) -> Plan:
-    """Check the plan against the candidates: known ids, counts, a full text for each top story."""
+    """Check the plan against the candidates: known ids, counts, a full text for each top story.
+
+    Every top story's sources and context article that have a full text are read in full.
+    """
     try:
         data = json.loads(text)
         top_items, short_items = data["top_stories"], data["short_items"]
-        themes, wanted_reads = [str(t) for t in data["themes"]], data["read_full_text"]
+        themes = [str(t) for t in data["themes"]]
     except (ValueError, KeyError, TypeError) as e:
         raise DigestError(f"plan isn't valid JSON in the schema: {e}") from e
 
-    def known(item) -> list[int]:
-        """The item's ids that are candidates. The schema allows only those, but
+    def known(ids) -> list[int]:
+        """The ids that are candidates. The schema allows only those, but
         should one slip through, it's left out rather than failing the plan."""
-        ids = list(dict.fromkeys(int(i) for i in item["article_ids"]))
+        ids = list(dict.fromkeys(int(i) for i in ids))
         for i in ids:
             if i not in by_id:
                 log.warning("plan uses unknown article %d; leaving it out", i)
-        if not ids:
-            raise DigestError("plan has an item without articles")
         return [i for i in ids if i in by_id]
 
-    top_items = [(ids, item) for ids, item in ((known(item), item) for item in top_items) if ids]
-    short_items = [ids for ids in (known(item) for item in short_items) if ids]
+    def has_text(i: int) -> bool:
+        return bool(by_id[i]["full_text"])
+
+    try:
+        top_items = [(known(item["source_ids"]), known(item.get("context_ids") or []), str(item["angle"]).strip())
+                     for item in top_items]
+        short_items = [known(item["article_ids"]) for item in short_items]
+    except (KeyError, TypeError, ValueError) as e:
+        raise DigestError(f"plan isn't valid JSON in the schema: {e}") from e
+    top_items = [item for item in top_items if item[0]]
+    short_items = [ids for ids in short_items if ids]
 
     if not 1 <= len(top_items) <= MAX_TOP:
         raise DigestError(f"plan has {len(top_items)} top stories (1 to {MAX_TOP})")
@@ -404,23 +431,23 @@ def parse_plan(text: str, by_id: dict) -> Plan:
             seen.add(i)
         return ids
 
-    top = [(item_ids(ids), str(item["angle"]).strip()) for ids, item in top_items]
+    top = []
+    for sources, contexts, angle in top_items:
+        if len(sources) > MAX_SOURCES:
+            log.warning("plan gives a top story %d sources; keeping the first %d", len(sources), MAX_SOURCES)
+            sources = sources[:MAX_SOURCES]
+        if not any(has_text(i) for i in sources):
+            raise DigestError(f"top story {sources} has no source with a full text")
+        if len(contexts) > 1:
+            log.warning("plan gives a top story %d context articles; keeping the first", len(contexts))
+        context = contexts[0] if contexts else None
+        if context is not None and (context in sources or not has_text(context)):
+            log.warning("context article %d is a source or has no full text; leaving it out", context)
+            context = None
+        top.append(TopStory(sources=item_ids(sources), context=item_ids([context])[0] if context else None,
+                            angle=angle))
     short = [item_ids(ids) for ids in short_items]
-
-    def has_text(i: int) -> bool:
-        return bool(by_id.get(i) is not None and by_id[i]["full_text"])
-
-    mains = [ids[0] for ids, _ in top]
-    for i in mains:
-        if not has_text(i):
-            raise DigestError(f"top story article {i} has no full text")
-    # The main article of every top story is always read. Then the top stories' other
-    # articles the plan chose, since a top story links only articles that were read;
-    # then the plan's other choices, up to the limit.
-    wanted = [int(i) for i in wanted_reads if int(i) in seen and has_text(int(i))]
-    in_top = {i for ids, _ in top for i in ids}
-    extra = [i for i in wanted if i in in_top] + [i for i in wanted if i not in in_top]
-    read = list(dict.fromkeys(mains + extra))[:max(MAX_FULL_TEXTS, len(mains))]
+    read = [i for story in top for i in story.article_ids() if has_text(i)]
     return Plan(themes=themes, top=top, short=short, read=read)
 
 
@@ -436,7 +463,8 @@ def write_digest(conn: sqlite3.Connection, topic: Topic, plan: Plan, by_id: dict
         record(conn, "digest_write", topic, response)
         if response.stop_reason != "end_turn":
             raise DigestError(f"stop_reason {response.stop_reason}")
-        return validate(llm.response_text(response), in_plan, full_texts=set(plan.read))
+        return validate(llm.response_text(response), in_plan, full_texts=set(plan.read),
+                        stories=[plan.linkable(story) for story in plan.top])
 
     return with_attempts("digest", call)
 
@@ -488,9 +516,11 @@ def format_plan_request(articles, covered=()) -> str:
 def format_write_request(plan: Plan, by_id: dict, covered=()) -> str:
     lines = ["# The editor's plan", "", "Themes of the week:"]
     lines += [f"- {t}" for t in plan.themes] or ["- (none given)"]
-    lines += ["", "Top stories (main article first):"]
-    for n, (ids, angle) in enumerate(plan.top, 1):
-        lines.append(f"{n}. articles {', '.join(map(str, ids))}. Angle: {angle}")
+    lines += ["", "Top stories (one event each):"]
+    for n, story in enumerate(plan.top, 1):
+        sources = ", ".join(map(str, story.sources))
+        context = f"; context article {story.context}" if story.context else "; no context article"
+        lines.append(f"{n}. sources {sources}{context}. Angle: {story.angle}")
     lines += ["", "Short items (main article first):"]
     lines += [f"{n}. articles {', '.join(map(str, ids))}" for n, ids in enumerate(plan.short, 1)] or ["(none)"]
     read = set(plan.read)
@@ -500,11 +530,15 @@ def format_write_request(plan: Plan, by_id: dict, covered=()) -> str:
     return "\n\n".join(parts)
 
 
-def validate(text: str, by_id: dict, full_texts: set[int] | None = None) -> tuple[str, str, list[int]]:
+def validate(text: str, by_id: dict, full_texts: set[int] | None = None,
+             stories: list[set[int]] | None = None) -> tuple[str, str, list[int]]:
     """Check the model output and replace (article:ID) links with real URLs.
 
     With full_texts, the top stories (everything before "## Kort") may only link
     to those articles: a top story is never written from a summary alone.
+    With stories (per top story of the plan, the articles it may link), each top
+    story ("**[Title](article:ID).** ...") links only the articles of one of them:
+    no story borrows another item's article.
     """
     first_line, _, body = text.partition("\n")
     if not first_line.startswith("# "):
@@ -530,12 +564,37 @@ def validate(text: str, by_id: dict, full_texts: set[int] | None = None) -> tupl
         for match in ARTICLE_LINK.finditer(top_part):
             if int(match.group(1)) not in full_texts:
                 raise DigestError(f"top story links article {match.group(1)}, whose full text wasn't read")
+    if stories is not None:
+        check_story_links(body, stories)
 
     def real_link(match):
         article = by_id[int(match.group(1))]
         return f"]({article['final_url'] or article['url']})"
 
     return headline, ARTICLE_LINK.sub(real_link, body), used
+
+
+TOP_STORY_START = re.compile(r"^\*\*\[[^\]]*\]\(article:(\d+)\)", re.M)
+
+
+def check_story_links(body: str, stories: list[set[int]]) -> None:
+    """Each top story links only the articles of the plan's story that its title links."""
+    section = re.split(r"^## Kort\b", body, maxsplit=1, flags=re.M)[0]
+    heading = re.search(r"^## ", section, flags=re.M)  # the top stories' section; not the lead before it
+    section = section[heading.start():] if heading else ""
+    if re.search(r"^\*\*(?!\[)", section, flags=re.M):
+        raise DigestError("a top story's title isn't a link to its main source")
+    starts = list(TOP_STORY_START.finditer(section))
+    for n, start in enumerate(starts):
+        end = starts[n + 1].start() if n + 1 < len(starts) else len(section)
+        title_id = int(start[1])
+        allowed = next((ids for ids in stories if title_id in ids), None)
+        if allowed is None:
+            raise DigestError(f"a top story's title links article {title_id}, which isn't a read source of the plan")
+        for match in ARTICLE_LINK.finditer(section, start.start(), end):
+            if int(match[1]) not in allowed:
+                raise DigestError(f"the top story of article {title_id} links article {match[1]}, "
+                                  "which belongs to another item")
 
 
 def quiet_week(articles) -> tuple[str, str, list[int]]:

@@ -10,12 +10,12 @@ config/divisions/<slug>/digest.md, and a topic with config/topics/<slug>/digest.
   context.md (if the topic has a division), then the topic's own context.md.
 - {{period}} is replaced with the date range, e.g. "26 okt – 1 nov 2026".
 - The first call (digest_plan.md) chose the stories from summaries of all the
-  week's articles; this call gets that plan, the full texts it asked for, and
-  the summaries of the other articles in the plan.
+  week's articles; this call gets that plan, the full texts of the top
+  stories' sources and context articles, and the summaries of the short items.
 - The code checks the output: it must start with a "# " headline and may only
   link to articles as (article:ID), and the top stories may only link to
-  articles whose full text was given. A top story's title is not a link; its
-  articles are linked in its text. Anything else makes the digest fail, so
+  articles whose full text was given, each top story only to its own sources
+  and context article. Anything else makes the digest fail, so
   a bad digest is never sent.
 - The digest is written in Dutch; these instructions are in English.
 -->
@@ -31,21 +31,22 @@ digest for TNO Defence, Safety & Security, for the period {{period}}. **Write th
 You receive three parts:
 
 1. **The editor's plan** for this edition: the themes of the week, the top
-   stories (with the ids of the articles about each, the main one first, and
-   the angle to take) and the short items.
+   stories (each one event, with the ids of its sources, at most one context
+   article about a related event, and the angle to take) and the short items.
 2. **The stories already covered** in this topic's previous editions (title,
    source, edition date and a short summary; for reference only, don't link
    them).
 3. **The articles in the plan.** Each has an id, source, publication date, a
    relevance score (0–10) and note from the screening step, tags, and either
-   the **full text** or a factual **summary**. For a few only a short snippet
-   from the feed is available.
+   the **full text** (the top stories' sources and context articles) or a
+   factual **summary**. For a few only a short snippet from the feed is
+   available.
 
 # Follow the plan
 
 Write the top stories and short items the plan lists, in its order. The editor
 saw the whole week and chose them; don't add stories of your own. Use the full
-texts for the details of the top stories, link them in the text (see below), and the plan's angle as the starting
+texts for the details of the top stories, and the plan's angle as the starting
 point for their "Waarom mogelijk relevant" line. You may leave an item out when its
 full text shows it doesn't hold up, for example when the main event turns out
 to be from before {{period}}.
@@ -96,11 +97,11 @@ Write Markdown with exactly this structure:
 
 ## Belangrijkste nieuws
 
-**<Eigen korte titel, zonder link en zonder punt>**
-<Eén tot drie korte zinnen met de kern: wie, wat, bedragen. Elk artikel van
-het verhaal is gelinkt op de woorden die zeggen wat dát artikel meldt:
-[zeedrones brachten de korvet tot zinken](article:ID), volgens AP vanuit
-West-Libië. Ook werd [een vrachtschip voor Benghazi geraakt](article:ID).>
+**[<Eigen korte titel>](article:ID).** <Eén tot drie korte zinnen met de kern:
+wie, wat, bedragen. De andere bronnen gelinkt waar ze iets toevoegen, zoals
+[de korvet kapseisde en zonk in de haven](article:ID). Is er een
+contextartikel, dan één zin daarover, ook gelinkt: Een dag eerder werd
+[het vrachtschip Sparta II in de Finse Golf getroffen](article:ID).>
 
 > **Waarom mogelijk relevant:** <Eén korte zin (max. ~25 woorden) over hoe dit
 > TNO zou kunnen raken.>
@@ -126,14 +127,19 @@ West-Libië. Ook werd [een vrachtschip voor Benghazi geraakt](article:ID).>
 - **One story, one item:** a short item links only the article the plan lists
   first for it (the official Dutch MoD article when there is one) and uses the
   others for details only.
-- **Top stories link in the text:** a top story's title is plain bold text,
-  never a link. Its text links the plan's first article for the story first,
-  then each other article of the story that adds a fact of its own, on a few
-  words that say what that article reports (not on "volgens AP" or "meldt").
-  Each article at most once. When several articles report the same fact, link
-  only one of them.
-- **Top stories from full texts:** link a top story only to an article whose
-  full text you were given; use the others for details only.
+- **A top story is one event:** write about the event the plan chose, not
+  about a theme around it. Its title links the source you choose as the main
+  one: the most complete account (the official Dutch MoD article when there is
+  one). Link each other source in the text where it adds a fact of its own, on
+  a few words that say what it reports (not on "volgens AP" or "meldt"). When
+  several sources report the same fact, link only one. Each article at most
+  once.
+- **Context:** when the plan gives a context article, add at most one sentence
+  about it and link it there. Don't write more about it than the reader needs
+  to understand the event.
+- **Only the story's own articles:** a top story links only its own sources and
+  context article, and only those whose full text you were given. Never link an
+  article of another item in it.
 - **Follow-ups:** when the plan marks a story as a follow-up of an earlier
   edition, write about the new development only, and make that clear, for
   example "Vervolg op …".

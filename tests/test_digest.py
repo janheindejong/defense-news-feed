@@ -233,39 +233,52 @@ def test_plan_request_has_summaries_not_full_texts():
     assert "full text: available\nsnippet only:\nStory 3" in text  # downloaded, but no summary yet
 
 
-def plan_json(top=((1,),), short=(), read=(), angle="Why it matters"):
+def plan_json(top=((1,),), short=(), contexts=None, angle="Why it matters"):
+    """contexts: {index of a top story: its context ids}."""
+    contexts = contexts or {}
     return json.dumps({"themes": ["Drones"], "short_items": [{"article_ids": list(ids)} for ids in short],
-                       "top_stories": [{"article_ids": list(ids), "angle": angle} for ids in top],
-                       "read_full_text": list(read)})
+                       "top_stories": [{"source_ids": list(ids), "context_ids": list(contexts.get(n, [])),
+                                        "angle": angle} for n, ids in enumerate(top)]})
 
 
-def test_parse_plan_reads_every_top_story_and_caps_the_rest():
+def story(sources, context=None, angle="Why it matters"):
+    return digest.TopStory(sources=list(sources), context=context, angle=angle)
+
+
+def test_parse_plan_reads_every_source_and_context_of_the_top_stories():
     by_id = {i: make_article(i) for i in range(1, 15)}
     by_id[9] = make_article(9, full_text=None)
-    plan = digest.parse_plan(plan_json(top=[(1, 2), (3,), (4,)], short=[(5,), (9,)], read=[2, 9, 5, 99]), by_id)
-    assert plan.top == [([1, 2], "Why it matters"), ([3], "Why it matters"), ([4], "Why it matters")]
-    assert plan.short == [[5], [9]]
-    assert plan.read == [1, 3, 4, 2, 5]  # mains first; 9 has no text, 99 isn't in the plan
-    assert plan.article_ids() == [1, 2, 3, 4, 5, 9]
-    # The top stories' other articles come before the plan's other choices.
-    assert digest.parse_plan(plan_json(top=[(1, 2), (3,)], short=[(5,)], read=[5, 2]), by_id).read == [1, 3, 2, 5]
-    many = digest.parse_plan(plan_json(top=[tuple(range(1, 9))], short=[(10,), (11,)], read=range(1, 14)), by_id)
-    assert len(many.read) == digest.MAX_FULL_TEXTS
+    by_id[10] = make_article(10, full_text=None)
+    plan = digest.parse_plan(plan_json(top=[(1, 9, 2), (3,), (4,)], short=[(5,), (10,)], contexts={1: [6]}), by_id)
+    assert plan.top == [story([1, 9, 2]), story([3], 6), story([4])]
+    assert plan.short == [[5], [10]]
+    assert plan.read == [1, 2, 3, 6, 4]  # sources and context articles with a text; no short items
+    assert plan.article_ids() == [1, 9, 2, 3, 6, 4, 5, 10]
+    assert plan.linkable(plan.top[0]) == {1, 2} and plan.linkable(plan.top[1]) == {3, 6}
+
+
+def test_parse_plan_trims_sources_and_context():
+    by_id = {i: make_article(i) for i in range(1, 15)}
+    by_id[8] = make_article(8, full_text=None)
+    many = digest.parse_plan(plan_json(top=[tuple(range(1, 7))], contexts={0: [7, 9]}), by_id)
+    assert many.top == [story([1, 2, 3, 4][:digest.MAX_SOURCES], 7)]  # the first sources; one context article
+    no_text = digest.parse_plan(plan_json(top=[(1,)], contexts={0: [8]}), by_id)
+    assert no_text.top == [story([1])]  # a context article must be read, so one without a text is left out
 
 
 def test_parse_plan_leaves_out_unknown_articles():
     by_id = {i: make_article(i) for i in range(1, 5)}
-    plan = digest.parse_plan(plan_json(top=[(6004, 1, 2), (3,)], short=[(6004,), (4, 77)], read=[6004]), by_id)
-    assert plan.top == [([1, 2], "Why it matters"), ([3], "Why it matters")]
+    plan = digest.parse_plan(plan_json(top=[(6004, 1, 2), (3,)], short=[(6004,), (4, 77)]), by_id)
+    assert plan.top == [story([1, 2]), story([3])]
     assert plan.short == [[4]]  # the item with only an unknown article is gone
-    assert plan.read == [1, 3]
+    assert plan.read == [1, 2, 3]
 
 
 def test_plan_schema_allows_only_the_candidates():
     schema = digest.plan_schema({7: None, 3: None})
-    top = schema["properties"]["top_stories"]["items"]["properties"]["article_ids"]
+    top = schema["properties"]["top_stories"]["items"]["properties"]
     short = schema["properties"]["short_items"]["items"]["properties"]["article_ids"]
-    for ids in (top, short, schema["properties"]["read_full_text"]):
+    for ids in (top["source_ids"], top["context_ids"], short):
         assert ids["items"] == {"type": "integer", "enum": [3, 7]}
 
 
@@ -276,7 +289,8 @@ def test_plan_schema_allows_only_the_candidates():
     (plan_json(short=[(i,) for i in range(2, 9)]), "7 short items"),
     (plan_json(top=[(42,)]), "0 top stories"),  # its only article is unknown, so it's left out
     (plan_json(top=[(1,)], short=[(1,)]), "two items"),
-    (plan_json(top=[(9,)]), "no full text"),
+    (plan_json(top=[(1,), (2,)], contexts={0: [2]}), "two items"),  # a context article is an item's too
+    (plan_json(top=[(9,)]), "no source with a full text"),
 ])
 def test_parse_plan_rejects_bad_plans(text, message):
     by_id = {i: make_article(i) for i in range(1, 10)}
@@ -287,11 +301,13 @@ def test_parse_plan_rejects_bad_plans(text, message):
 
 def test_write_request_follows_the_plan():
     by_id = {1: make_article(1, full_text="FULL ONE"), 2: make_article(2, full_text="FULL TWO", summary="Sum two"),
-             3: make_article(3, full_text="FULL THREE", summary="Sum three")}
-    plan = digest.Plan(themes=["Drone walls"], top=[([1, 2], "Angle one")], short=[[3]], read=[1])
+             3: make_article(3, full_text="FULL THREE", summary="Sum three"),
+             5: make_article(5, full_text="FULL FIVE")}
+    plan = digest.Plan(themes=["Drone walls"], top=[story([1, 2], 5, "Angle one")], short=[[3]], read=[1, 5])
     text = digest.format_write_request(plan, by_id)
-    assert "- Drone walls" in text and "1. articles 1, 2. Angle: Angle one" in text
-    assert "FULL ONE" in text and "FULL TWO" not in text and "Sum two" in text and "Sum three" in text
+    assert "- Drone walls" in text and "1. sources 1, 2; context article 5. Angle: Angle one" in text
+    assert "FULL ONE" in text and "FULL FIVE" in text and "FULL TWO" not in text and "Sum two" in text
+    assert "Sum three" in text and "FULL THREE" not in text  # short items: the summary only
     assert text.index('<article id="1">') < text.index('<article id="2">') < text.index('<article id="3">')
 
 
@@ -302,6 +318,26 @@ def test_top_stories_must_link_a_read_full_text():
     digest.validate(body.format(top=1, short=2), by_id, full_texts={1})
     with pytest.raises(digest.DigestError, match="full text wasn't read"):
         digest.validate(body.format(top=2, short=1), by_id, full_texts={1})
+
+
+def test_a_top_story_links_only_its_own_articles():
+    by_id = {i: make_article(i) for i in range(1, 6)}
+    stories = [{1, 2}, {3, 4}]
+    body = ("# Kop\n\n**Intro** met [een link](article:1).\n\n## Belangrijkste nieuws\n\n"
+            "**[Een](article:1).** Tekst met [een tweede bron](article:{second}). " + "x" * 400 + "\n\n"
+            "> **Waarom mogelijk relevant:** Daarom.\n\n"
+            "**[Drie](article:3).** En [context](article:4).\n\n## Kort\n\n- **[Vijf](article:5)**: zin.")
+    full = {1, 2, 3, 4}
+    _, md, used = digest.validate(body.format(second=2), by_id, full_texts=full, stories=stories)
+    assert used == [1, 2, 3, 4, 5]
+    with pytest.raises(digest.DigestError, match="belongs to another item"):
+        digest.validate(body.format(second=4), by_id, full_texts=full, stories=stories)
+    unlinked = body.format(second=2).replace("**[Drie](article:3).**", "**Drie.**")
+    with pytest.raises(digest.DigestError, match="title isn't a link"):
+        digest.validate(unlinked, by_id, full_texts=full, stories=stories)
+    with pytest.raises(digest.DigestError, match="isn't a read source"):
+        digest.validate(body.format(second=2).replace("[Een](article:1)", "[Een](article:5)"), by_id,
+                        full_texts=full | {5}, stories=stories)
 
 
 class FakeResponse:
@@ -323,7 +359,7 @@ def test_digest_is_planned_then_written(conn, monkeypatch, tmp_path):
     def fake_ask(client, system, request, **extra):
         requests.append((system, request, extra))
         if "format" in extra["output_config"]:
-            return FakeResponse(plan_json(top=[(2, 3)], short=[(4,)], read=[3]))
+            return FakeResponse(plan_json(top=[(2, 3)], short=[(4,)]))
         return FakeResponse("# Kop\n\nIntro.\n\n## Belangrijkste nieuws\n\n**[Twee](article:2).** " + "x" * 400 +
                             "\n\n## Kort\n\n- **[Vier](article:4)**: zin. *(S)*")
 
@@ -334,14 +370,15 @@ def test_digest_is_planned_then_written(conn, monkeypatch, tmp_path):
     stats = digest.digest_topic(conn, topic)
 
     (plan_system, plan_request, plan_extra), (write_system, write_request, _) = requests
-    plan_ids = plan_extra["output_config"]["format"]["schema"]["properties"]["read_full_text"]["items"]
+    plan_ids = plan_extra["output_config"]["format"]["schema"]["properties"]["short_items"]["items"]
+    plan_ids = plan_ids["properties"]["article_ids"]["items"]
     assert plan_ids["enum"] == [1, 2, 3, 4]  # only the candidates can be named
     assert plan_system == "digest_plan prompt" and write_system == "digest prompt"
     assert "FULL" not in plan_request and "Sum 1" in plan_request  # the plan sees every candidate as a summary
     assert "FULL 2" in write_request and "FULL 3" in write_request and "FULL 4" not in write_request
     assert "Sum 1" not in write_request  # not in the plan
     row = conn.execute("SELECT articles_read, model_used FROM digests WHERE id = ?", (stats["digest_id"],)).fetchone()
-    assert row["articles_read"] == 2 and row["model_used"] == digest.MODEL  # 2 is always read (main), 3 asked for
+    assert row["articles_read"] == 2 and row["model_used"] == digest.MODEL  # both sources of the top story
     used = [r[0] for r in conn.execute("SELECT article_id FROM digest_articles ORDER BY position")]
     assert used == [2, 4]
     assert stats["plan"]["read"] == [2, 3]
