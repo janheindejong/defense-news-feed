@@ -61,7 +61,8 @@ Inleiding met [een link](https://example.com/1) in de tekst.
 
 ## Belangrijkste nieuws
 
-**[Drone story](https://example.com/1).** Wat er gebeurde.
+**Drone story**
+[Drones vlogen](https://example.com/1), en [elders ook](https://other.example/8).
 
 > **Waarom mogelijk relevant:** Daarom.
 
@@ -344,8 +345,9 @@ def test_edition_has_like_buttons_after_stories_and_items(reader, db):
     edition = edition_with_likes(db)
     html = reader.get(f"/nieuwsfeeds/autonomous-systems/{edition}").text
     assert html.count('class="like"') == 2  # top story and the short item; not the lead, not an unknown link
-    story = html.split(f'<strong><a href="/lees/{edition}/1"')[1].split("</p>")[0]  # links count clicks
-    assert 'id="leuk-1"' in story
+    story = html.split("<strong>Drone story</strong>")[1].split("</p>")[0]
+    assert f'<a href="/lees/{edition}/1">Drones vlogen</a>' in story  # links count clicks
+    assert 'id="leuk-1"' in story  # the story's first link: its main article
     item = html.split("Space story")[1].split("</li>")[0]
     assert 'id="leuk-4"' in item and f'"editie": {edition}' in item
     assert '"waarde": "op"' in item and 'aria-pressed="false"' in item

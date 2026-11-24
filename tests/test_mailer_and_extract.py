@@ -38,11 +38,14 @@ EDITION = """Deze week draaide om drones.
 
 ## Belangrijkste nieuws
 
-**[Eerste verhaal](https://a.example/1).** Wat er gebeurde.
+**Eerste verhaal**
+[Drones troffen een schip](https://a.example/1), volgens AP. Ook werd
+[een tweede schip geraakt](https://a.example/5).
 
 > **Waarom mogelijk relevant:** Daarom.
 
-**[Tweede verhaal](https://a.example/2?x=1&y=2).** Meer nieuws.
+**Tweede verhaal**
+[Meer nieuws](https://a.example/2?x=1&y=2).
 
 > **Waarom mogelijk relevant:** Kan ook
 > daarom.
@@ -68,6 +71,10 @@ def test_email_lays_out_the_edition_like_the_reader():
     assert ">01</td>" in html and ">02</td>" in html
     assert 'href="https://a.example/2?x=1&amp;y=2"' in html  # attribute safely escaped
     assert "Eerste verhaal" in html and "**" not in html and "&gt; " not in html
+    first = html.split(">01</td>")[1].split(">02</td>")[0]
+    assert ">Eerste verhaal</div>" in first  # the title is no link; the text links both articles
+    assert 'href="https://a.example/1"' in first and 'href="https://a.example/5"' in first
+    assert "volgens AP. Ook werd <a " in first  # the text's lines joined
     assert html.count('width="20"') == 2  # two short items with a bullet
     assert ">Belangrijkste nieuws</td>" in html and ">Kort</td>" in html
     assert all("style=" in tag for tag in re.findall(r"<a [^>]*>", html))  # every link carries inline styles
@@ -88,7 +95,10 @@ def test_email_handles_older_editions_and_quiet_weeks():
     html = mailer.email_body(older)
     assert "Waarom relevant</div>" in html and "Reden." in html and ">01</td>" in html  # its own, older label
     quoted = "Intro.\n\n## Belangrijkste nieuws\n\n**[Oud](https://a.example).** Tekst.\n\n> **Waarom relevant:** Reden."
-    assert "Waarom relevant</div>" in mailer.email_body(quoted)
+    html = mailer.email_body(quoted)
+    assert "Waarom relevant</div>" in html and '<a href="https://a.example" style=' in html  # a linked title
+    lead = "**Let op:** de lead is geen verhaal.\n\n## Kort\n\n- **[Een](https://a.example)**: zin."
+    assert ">01</td>" not in mailer.email_body(lead)
     quiet = "Deze week waren er weinig relevante artikelen.\n\nDe artikelen:\n\n- [Een](https://a.example) *(S)*"
     html = mailer.email_body(quiet)
     assert "weinig relevante artikelen" in html and html.count('width="20"') == 1

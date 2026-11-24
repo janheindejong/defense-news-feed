@@ -247,6 +247,8 @@ def test_parse_plan_reads_every_top_story_and_caps_the_rest():
     assert plan.short == [[5], [9]]
     assert plan.read == [1, 3, 4, 2, 5]  # mains first; 9 has no text, 99 isn't in the plan
     assert plan.article_ids() == [1, 2, 3, 4, 5, 9]
+    # The top stories' other articles come before the plan's other choices.
+    assert digest.parse_plan(plan_json(top=[(1, 2), (3,)], short=[(5,)], read=[5, 2]), by_id).read == [1, 3, 2, 5]
     many = digest.parse_plan(plan_json(top=[tuple(range(1, 9))], short=[(10,), (11,)], read=range(1, 14)), by_id)
     assert len(many.read) == digest.MAX_FULL_TEXTS
 

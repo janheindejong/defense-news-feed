@@ -414,8 +414,12 @@ def parse_plan(text: str, by_id: dict) -> Plan:
     for i in mains:
         if not has_text(i):
             raise DigestError(f"top story article {i} has no full text")
-    # The main article of every top story is always read; then the plan's other choices, up to the limit.
-    extra = [int(i) for i in wanted_reads if int(i) in seen and has_text(int(i))]
+    # The main article of every top story is always read. Then the top stories' other
+    # articles the plan chose, since a top story links only articles that were read;
+    # then the plan's other choices, up to the limit.
+    wanted = [int(i) for i in wanted_reads if int(i) in seen and has_text(int(i))]
+    in_top = {i for ids, _ in top for i in ids}
+    extra = [i for i in wanted if i in in_top] + [i for i in wanted if i not in in_top]
     read = list(dict.fromkeys(mains + extra))[:max(MAX_FULL_TEXTS, len(mains))]
     return Plan(themes=themes, top=top, short=short, read=read)
 

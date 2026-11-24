@@ -204,7 +204,7 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 .edition .prose li em { color: var(--faint); }
 /* "Waarom mogelijk relevant" as a quote block under a top story (current editions):
    indented like the story text, its bold opening as a small label, as in the email. */
-.edition .prose p:has(> strong:first-child > a) + blockquote {
+.edition .prose p:has(> strong:first-child) + blockquote {
   margin: -.35rem 0 1.1rem 2.6rem;
   padding: .7rem 1rem .75rem;
   background: var(--accent-soft);
@@ -214,7 +214,7 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   line-height: 1.6;
   color: var(--ink);
 }
-.edition .prose p:has(> strong:first-child > a) + blockquote > p > strong:first-child {
+.edition .prose p:has(> strong:first-child) + blockquote > p > strong:first-child {
   display: block;
   margin-bottom: .2rem;
   font-size: .72rem;
@@ -224,15 +224,15 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   color: var(--accent-ink);
 }
 /* Top stories: numbered, with a hairline between them. */
-.edition .prose h2 ~ p:has(> strong:first-child > a) {
+.edition .prose h2 ~ p:has(> strong:first-child) {
   position: relative;
   counter-increment: story;
   margin: 0;
   padding: 1rem 0 1.1rem 2.6rem;
   border-top: 1px solid var(--line);
 }
-.edition .prose h2 + p:has(> strong:first-child > a) { border-top: 0; padding-top: 0; }
-.edition .prose h2 ~ p:has(> strong:first-child > a)::before {
+.edition .prose h2 + p:has(> strong:first-child) { border-top: 0; padding-top: 0; }
+.edition .prose h2 ~ p:has(> strong:first-child)::before {
   content: counter(story, decimal-leading-zero);
   position: absolute;
   left: 0;
@@ -244,9 +244,9 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
-.edition .prose h2 + p:has(> strong:first-child > a)::before { top: 0; }
-/* A top story's title sits on its own line, as a small headline. */
-.edition .prose h2 ~ p > strong:first-child:has(> a) {
+.edition .prose h2 + p:has(> strong:first-child)::before { top: 0; }
+/* A top story's title sits on its own line, as a small headline (older editions: a link). */
+.edition .prose h2 ~ p > strong:first-child {
   display: block;
   margin-bottom: .35rem;
   font-family: var(--font-display);
@@ -416,8 +416,8 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   .edition-stats dt { font-size: .76rem; line-height: 1.3; }
   .edition .prose { font-size: 1rem; }
   .edition .prose > p:first-child { font-size: 1.06rem; }
-  .edition .prose h2 ~ p:has(> strong:first-child > a) { padding-left: 2.1rem; }
-  .edition .prose p:has(> strong:first-child > a) + blockquote { margin-left: 2.1rem; }
+  .edition .prose h2 ~ p:has(> strong:first-child) { padding-left: 2.1rem; }
+  .edition .prose p:has(> strong:first-child) + blockquote { margin-left: 2.1rem; }
   .edition-nav { grid-template-columns: 1fr; }
   .edition-nav .older { grid-column: 1; }
   .site-footer { padding: 1.5rem 16px 2rem; }

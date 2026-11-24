@@ -49,9 +49,11 @@ can read the whole article if you ask for it.
 3. **Choose up to 6 short items:** other news worth one sentence. Most
    important first. Leave the list shorter rather than fill it.
 4. **Choose which full texts the writer reads:** at most {{max_full_texts}}. Always
-   include the first article of every top story; add others only when their
-   details are needed (for example a second source for a top story, or a short
-   item whose summary leaves the key fact unclear).
+   include the first article of every top story, then the other articles of
+   the top stories that add a fact of their own: the writer links a top story's
+   articles in its text, and can only link those it read. Add others only when
+   their details are needed (for example a short item whose summary leaves the
+   key fact unclear).
 
 # Rules
 

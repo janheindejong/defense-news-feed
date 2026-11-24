@@ -268,9 +268,10 @@ def edition_body(request: Request, conn: sqlite3.Connection, topic_id: int, edit
     return Markup(tracked_links(str(body), links, edition["id"]))
 
 
-# A top story ("**[Title](url).** ...") and a short item ("- **[Title](url)**: ...")
-# both start with a bold link; the buttons go at the end of that paragraph or item.
-ITEM_START = re.compile(r'<(p|li)><strong><a href="([^"]+)"')
+# A top story ("**Title** text with links", older editions "**[Title](url).** ...") and a
+# short item ("- **[Title](url)**: ...") both start with bold text. The button goes at the
+# end of that paragraph or item, for its first link: the story's main article.
+ITEM_START = re.compile(r"<(p|li)><strong>")
 
 
 def add_like_buttons(body: str, links: dict[str, int], digest_id: int, mine: set[int],
@@ -279,11 +280,14 @@ def add_like_buttons(body: str, links: dict[str, int], digest_id: int, mine: set
     like_template = templates.env.get_template("_like.html")
     out, position, seen = [], 0, set()
     for match in ITEM_START.finditer(body):
-        article_id = links.get(html.unescape(match[2]))
-        if article_id is None or article_id in seen or match.start() < position:
+        if match.start() < position:
             continue
         end = body.find(f"</{match[1]}>", match.end())
         if end < 0:
+            continue
+        first_link = HREF.search(body, match.end(), end)
+        article_id = links.get(html.unescape(first_link[1])) if first_link else None
+        if article_id is None or article_id in seen:
             continue
         seen.add(article_id)
         out += [body[position:end], like_template.render(digest_id=digest_id, article_id=article_id,

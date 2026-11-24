@@ -57,7 +57,10 @@ STYLE = {
     "strong_a": f"color:{INK}; text-decoration:none; font-weight:700;",
     "em": f"color:{MUTED};",
 }
+# A top story: a bold title, then its text, which links the story's articles. Older
+# editions linked the title instead ("**[Title](url).** text").
 TOP_STORY = re.compile(r"^\*\*\[(?P<title>[^\]]+)\]\((?P<url>[^)\s]+)\)\.?\*\*\.?\s*(?P<rest>.*)$", re.S)
+TITLED_STORY = re.compile(r"^\*\*(?P<title>[^*\[\]\n]+?)[.:]?\*\*[.:]?\s*\n?(?P<rest>\S.*)$", re.S)
 # The relevance line under a top story opens with a bold label ending in a colon,
 # "**Waarom mogelijk relevant:**" (older editions: "**Waarom relevant:**"). The
 # email shows the label the edition itself uses.
@@ -260,8 +263,8 @@ def section_label(text: str) -> str:
             f'border-bottom:1px solid {LINE};">{escape(text)}</td></tr></table>')
 
 
-def top_story(number: int, title: str, url: str, text: str, why: tuple[str, str] | None) -> str:
-    """why: the relevance line as (label, text), or None."""
+def top_story(number: int, title: str, url: str | None, text: str, why: tuple[str, str] | None) -> str:
+    """url: the title's link (older editions), or None. why: the relevance line as (label, text), or None."""
     why_html = ""
     if why:
         label, why_text = why
@@ -269,12 +272,16 @@ def top_story(number: int, title: str, url: str, text: str, why: tuple[str, str]
                     f'style="margin:12px 0 0;"><tr><td style="{STYLE["why"]}">'
                     f'<div style="{STYLE["why_label"]}">{escape(label)}</div>'
                     f'<p style="{STYLE["why_text"]}">{inline(why_text)}</p></td></tr></table>')
+    if url:
+        title_html = f'<a href="{html.escape(url, quote=True)}" style="{STYLE["title"]}">{inline(title, "strong_a")}</a>'
+    else:
+        title_html = f'<div style="{STYLE["title"]}">{inline(title)}</div>'
     border = f"border-top:1px solid {LINE}; " if number > 1 else ""
     return (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">'
             f'<tr><td width="34" valign="top" style="{border}padding:{18 if number > 1 else 2}px 0 18px; {STYLE["number"]}">'
             f'{number:02d}</td>'
             f'<td valign="top" style="{border}padding:{18 if number > 1 else 2}px 0 18px;">'
-            f'<a href="{html.escape(url, quote=True)}" style="{STYLE["title"]}">{inline(title, "strong_a")}</a>'
+            f'{title_html}'
             f'<p style="{STYLE["p"]} margin:6px 0 0;">{inline(text)}</p>{why_html}</td></tr></table>')
 
 
@@ -294,12 +301,14 @@ def email_body(body_md: str) -> str:
     """The edition's Markdown as email HTML: see render_email."""
     blocks = [b.strip() for b in re.split(r"\n\s*\n", body_md.strip()) if b.strip()]
     out: list[str] = []
-    first_paragraph, story = True, 0
+    first_paragraph, story, in_section = True, 0, False
     i = 0
     while i < len(blocks):
         block = blocks[i]
+        titled = in_section and TITLED_STORY.match(block)  # the lead before the first section is no story
         if block.startswith("#"):
             out.append(section_label(block.lstrip("#").strip()))
+            in_section = True
         elif block.startswith("- ") or block.startswith("* "):
             items = [m.strip() for m in re.split(r"^[-*] ", block, flags=re.M) if m.strip()]
             out.append(short_items([" ".join(line.strip() for line in item.splitlines()) for item in items]))
@@ -308,7 +317,7 @@ def email_body(body_md: str) -> str:
             out.append(f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" '
                        f'style="margin:0 0 14px;"><tr><td style="{STYLE["why"]}">'
                        f'<p style="{STYLE["why_text"]} margin:0;">{inline(text)}</p></td></tr></table>')
-        elif match := TOP_STORY.match(block):
+        elif match := TOP_STORY.match(block) or titled:
             story += 1
             why = None
             rest = match["rest"]
@@ -321,7 +330,8 @@ def email_body(body_md: str) -> str:
                 labelled = LABELLED.match(quote)
                 if labelled:
                     why, i = (labelled["label"], quote[labelled.end():]), i + 1
-            out.append(top_story(story, match["title"], match["url"], rest, why))
+            url = match.groupdict().get("url")
+            out.append(top_story(story, match["title"].strip(), url, " ".join(rest.split()), why))
         else:
             style = STYLE["lead"] if first_paragraph and not out else STYLE["p"]
             out.append(f'<p style="{style}">{inline(block)}</p>')

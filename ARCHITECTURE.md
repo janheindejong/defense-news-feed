@@ -60,7 +60,9 @@ never sees the other topics' editions.
    the intern's score, reason and tags and the summary (or only the snippet).
    The editor groups articles about the same news and chooses up to 3 top
    stories (with an angle for each), up to 6 short items, and at most 8 full
-   texts to read, always including the main article of each top story. The
+   texts to read, always including the main article of each top story, then
+   its other articles (a top story links them in its text, and only read
+   ones may be linked). The
    editor can only name articles on the desk (the answer's schema lists their
    ids); the **secretary** still checks the plan.
 7. The **editor** writes the Dutch edition from the plan, the 4-week list and

@@ -14,7 +14,8 @@ config/divisions/<slug>/digest.md, and a topic with config/topics/<slug>/digest.
   the summaries of the other articles in the plan.
 - The code checks the output: it must start with a "# " headline and may only
   link to articles as (article:ID), and the top stories may only link to
-  articles whose full text was given. Anything else makes the digest fail, so
+  articles whose full text was given. A top story's title is not a link; its
+  articles are linked in its text. Anything else makes the digest fail, so
   a bad digest is never sent.
 - The digest is written in Dutch; these instructions are in English.
 -->
@@ -44,7 +45,7 @@ You receive three parts:
 
 Write the top stories and short items the plan lists, in its order. The editor
 saw the whole week and chose them; don't add stories of your own. Use the full
-texts for the details of the top stories, and the plan's angle as the starting
+texts for the details of the top stories, link them in the text (see below), and the plan's angle as the starting
 point for their "Waarom mogelijk relevant" line. You may leave an item out when its
 full text shows it doesn't hold up, for example when the main event turns out
 to be from before {{period}}.
@@ -95,8 +96,11 @@ Write Markdown with exactly this structure:
 
 ## Belangrijkste nieuws
 
-**[<Eigen korte titel>](article:ID).** <Eén zin met de kern: wie, wat,
-bedragen.>
+**<Eigen korte titel, zonder link en zonder punt>**
+<Eén tot drie korte zinnen met de kern: wie, wat, bedragen. Elk artikel van
+het verhaal is gelinkt op de woorden die zeggen wat dát artikel meldt:
+[zeedrones brachten de korvet tot zinken](article:ID), volgens AP vanuit
+West-Libië. Ook werd [een vrachtschip voor Benghazi geraakt](article:ID).>
 
 > **Waarom mogelijk relevant:** <Eén korte zin (max. ~25 woorden) over hoe dit
 > TNO zou kunnen raken.>
@@ -119,11 +123,17 @@ bedragen.>
   Translate everything else, including titles.
 - **Links:** link to articles only as `[text](article:ID)`, using the ids from
   the input. Never write URLs; the system inserts the real links.
-- **One story, one item:** each item links the article the plan lists first
-  for it (the official Dutch MoD article when there is one). Use the other
-  articles of the item for details only.
+- **One story, one item:** a short item links only the article the plan lists
+  first for it (the official Dutch MoD article when there is one) and uses the
+  others for details only.
+- **Top stories link in the text:** a top story's title is plain bold text,
+  never a link. Its text links the plan's first article for the story first,
+  then each other article of the story that adds a fact of its own, on a few
+  words that say what that article reports (not on "volgens AP" or "meldt").
+  Each article at most once. When several articles report the same fact, link
+  only one of them.
 - **Top stories from full texts:** link a top story only to an article whose
-  full text you were given.
+  full text you were given; use the others for details only.
 - **Follow-ups:** when the plan marks a story as a follow-up of an earlier
   edition, write about the new development only, and make that clear, for
   example "Vervolg op …".
