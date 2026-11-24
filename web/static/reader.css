@@ -373,7 +373,9 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 [data-article-view="compact"] .row-toggle { display: inline-flex; }
 [data-article-view="compact"] .article-row { cursor: pointer; }
 [data-article-view="compact"] .article-row:not(.open) .summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-[data-article-view="compact"] .article-row:not(.open) .tags { display: none; }
+[data-article-view="compact"] .article-row:not(.open) .tags,
+[data-article-view="compact"] .article-row:not(.open) .more-topics { display: none; }
+.article-table .more-topics { display: contents; }
 .article-row.open .summary, [data-article-view="full"] .article-table .summary { color: var(--prose-text); }
 /* On the line of the result count, at the right. */
 .view-switch { float: right; align-items: center; gap: .5rem; margin-top: -.35rem; font-size: .82rem; color: var(--muted); }
@@ -765,3 +767,6 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
   .ux-scale { gap: 2px; }
   .ux-scale span { padding: .45rem 0; font-size: .85rem; }
 }
+
+/* /artikelen has seven filters: narrower dropdowns keep them on one line on a laptop screen. */
+form.filters label:not(.grow):not(.check) { flex-basis: 8rem; }

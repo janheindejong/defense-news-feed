@@ -9,7 +9,8 @@
 <header class="page-head">
   <div>
     <h1>Artikelen</h1>
-    <p class="lead">Alle geselecteerde artikelen.</p>
+    <p class="lead">Alle artikelen die de stagiair heeft beoordeeld, met zijn cijfer per nieuwsbrief.
+      Groen: geselecteerd voor die nieuwsbrief. Open een rij voor de cijfers van alle nieuwsbrieven.</p>
   </div>
 </header>
 <form class="filters" action="/artikelen" hx-get="/artikelen" hx-target="#results" hx-push-url="true" hx-include="#sort-state"
@@ -17,6 +18,7 @@
   <label class="grow">Zoek in titel en samenvatting <input type="search" name="q" value="{{ f.q }}" placeholder="Bijvoorbeeld drone, USV, PNT…"></label>
   <label>Nieuwsbrief {{ select("topic", f.topic, options.topic, "Alle nieuwsbrieven") }}</label>
   <label>Tag {{ select("tag", f.tag, options.tag, "Alle tags") }}</label>
+  <label>Selectie {{ select("verdict", f.verdict, options.verdict, "Alle artikelen") }}</label>
   <label>Minimale score {{ select("min_score", f.min_score or "", options.score, "Alle") }}</label>
   <label>Bron {{ select("source", f.source or "", options.source, "Alle bronnen") }}</label>
   <label>Periode {{ select("days", f.days or "all", options.days, None) }}</label>

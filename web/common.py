@@ -204,9 +204,9 @@ class ArticleFilter:
     source: int = 0       # source id
     days: int = 30        # 0 = all time
     min_score: int = 0
-    q: str = ""           # search in title and summary
+    q: str = ""           # search in title and summary (or, without one, the feed's snippet)
     status: str = ""      # admin only: articles.status
-    verdict: str = ""     # admin only: selected / rejected / include / exclude / unscored
+    verdict: str = ""     # admin: selected / rejected / include / exclude / unscored; the reader: only "selected"
     sort: str = ""        # a key of ARTICLE_SORTS (the reader: of READER_SORTS); empty = newest first
     dir: str = ""         # asc / desc; empty = the sort's own direction
     page: int = 1
@@ -271,8 +271,9 @@ class ArticlePage:
 def find_articles(conn: sqlite3.Connection, f: ArticleFilter, public: bool) -> ArticlePage:
     """Articles matching the filter in article_order's order (newest first by default), with their per-topic verdicts.
 
-    public=True (reader site): only extracted/failed articles chosen by at least
-    one active topic; topic, tag and score filters apply to the chosen verdicts.
+    public=True (reader site): every article that an active topic scored, chosen or
+    not (verdict "selected": only those an active topic chose); topic, tag and
+    score filters apply to the active topics' verdicts. Never full_text.
     """
     where, args = [], []
 
@@ -284,19 +285,17 @@ def find_articles(conn: sqlite3.Connection, f: ArticleFilter, public: bool) -> A
         where.append("a.source_id = ?")
         args.append(f.source)
     if f.q:
-        where.append("(a.title LIKE ? ESCAPE '\\' OR a.summary LIKE ? ESCAPE '\\')")
+        where.append("(a.title LIKE ? ESCAPE '\\' OR COALESCE(a.summary, a.rss_summary) LIKE ? ESCAPE '\\')")
         pattern = "%" + f.q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         args += [pattern, pattern]
-    if public:
-        where.append("a.status IN ('extracted', 'failed')")
-    elif f.status:
+    if f.status and not public:
         where.append("a.status = ?")
         args.append(f.status)
 
     # Conditions on the topic verdict, combined in one EXISTS so that topic,
     # tag and score all refer to the same verdict.
     verdict, verdict_args = ["tp.active = 1"] if public else [], []
-    if public:
+    if public and f.verdict == "selected":
         verdict.append(WANTED)
     if f.topic:
         verdict.append("tp.slug = ?")
@@ -354,11 +353,15 @@ def find_articles(conn: sqlite3.Connection, f: ArticleFilter, public: bool) -> A
 
 
 def attach_verdicts(conn: sqlite3.Connection, rows: list[dict], public: bool) -> None:
-    """Add row['topics']: the article's per-topic verdicts (public: only chosen ones)."""
+    """Add row['topics']: the article's per-topic verdicts.
+
+    public: only active topics' verdicts, the chosen ones first, then by score.
+    """
     if not rows:
         return
     ids = [r["id"] for r in rows]
-    extra = f"AND tp.active = 1 AND {WANTED}" if public else ""
+    extra = "AND tp.active = 1" if public else ""
+    order = f"{WANTED} DESC, t.score DESC, tp.id" if public else "tp.id"
     verdicts: dict[int, list[dict]] = {i: [] for i in ids}
     for v in conn.execute(
         f"""
@@ -366,7 +369,7 @@ def attach_verdicts(conn: sqlite3.Connection, rows: list[dict], public: bool) ->
                t.override, t.duplicate_of, t.triage_score, t.triage_reason, t.rescored_at
         FROM article_topics t JOIN topics tp ON tp.id = t.topic_id
         WHERE t.article_id IN ({",".join("?" * len(ids))}) {extra}
-        ORDER BY tp.id
+        ORDER BY {order}
         """,
         ids,
     ):

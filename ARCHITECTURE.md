@@ -183,6 +183,7 @@ topic, so they never count as reach of an edition.
 API; the AI runs at Anthropic. systemd timers with `Persistent=true` catch up
 runs missed while the Pi was off. The reader site is public, through a
 forwarded router port, because its readers are at work; it has no login and
-never shows full texts, unsent drafts or rejected articles. The admin site stays on the home
+never shows full texts or unsent drafts. Its article list shows every scored
+article, rejected ones too, so readers can see what the intern passed over. The admin site stays on the home
 network: it has a password over plain HTTP. For admin access from outside,
 use Tailscale rather than opening another port.

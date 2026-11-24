@@ -331,7 +331,9 @@ def like(request: Request, editie: int = Form(...), artikel: int = Form(...), wa
 @app.get("/artikelen", response_class=HTMLResponse)
 def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     f = common.ArticleFilter.from_query(request.query_params)
-    f.status = f.verdict = ""  # admin-only filters
+    f.status = ""  # admin-only filter
+    if f.verdict != "selected":  # the reader's only verdict filter; empty = all articles
+        f.verdict = ""
     result = common.find_articles(conn, f, public=True)
     for row in result.rows:
         row["tags"] = common.article_tags(row, f.topic)
@@ -340,6 +342,7 @@ def articles(request: Request, conn: sqlite3.Connection = Depends(get_db)):
     if request.headers.get("HX-Request") == "true" and request.headers.get("HX-Target") == "results":
         return templates.TemplateResponse(request, "_article_results.html", context)
     options = common.filter_options(conn, f, lambda d: f"Laatste {d} dagen", "Alles")
+    options["verdict"] = [("selected", "Geselecteerd")]
     response = page(request, "articles.html", "/artikelen", options=options, **context)
     track_page(request, response, "artikelen")  # the page, not the htmx requests of its filters (above)
     return response

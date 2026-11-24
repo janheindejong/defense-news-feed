@@ -8,8 +8,9 @@
 {%- endmacro %}
 
 {# A topic name with its score in a box; `extra` adds e.g. "include" or "dup" after the name. #}
-{% macro score_chip(name, score, reason='', wanted=false, extra='') -%}
-<span class="chip score-chip {% if wanted %}ok{% elif score >= 8 %}high{% elif score >= 6 %}mid{% endif %}" {% if reason %}title="{{ reason }}"{% endif %}>
+{#- plain: colour only a chosen verdict (wanted), not a high score. #}
+{% macro score_chip(name, score, reason='', wanted=false, extra='', plain=false) -%}
+<span class="chip score-chip {% if wanted %}ok{% elif plain %}{% elif score >= 8 %}high{% elif score >= 6 %}mid{% endif %}" {% if reason %}title="{{ reason }}"{% endif %}>
   {{- name }}{% if extra %} <span class="muted">· {{ extra }}</span>{% endif %}<span class="value">{{ score }}</span></span>
 {%- endmacro %}
 

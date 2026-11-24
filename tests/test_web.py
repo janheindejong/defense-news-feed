@@ -96,12 +96,43 @@ def reader(db):
 
 # --- reader ----------------------------------------------------------------------
 
-def test_reader_lists_only_chosen_articles_without_full_text(reader):
+def test_reader_lists_all_scored_articles_without_full_text(reader, db):
+    add_article(db, 6, status="new", title="Unscored story")
+    db.commit()
     html = reader.get("/artikelen").text
     assert "Selected drone story" in html and "Space story" in html
-    assert "Rejected story" not in html and "Excluded story" not in html
+    assert "Rejected story" in html and "Excluded story" in html
+    assert "Unscored story" not in html                    # no active topic scored it yet
     assert "SECRET FULL TEXT" not in html
     assert "A summary." in html
+
+
+def test_reader_can_narrow_the_list_to_selected_articles(reader):
+    html = reader.get("/artikelen?verdict=selected").text
+    assert "Selected drone story" in html and "Space story" in html
+    assert "Rejected story" not in html and "Excluded story" not in html
+    assert "Rejected story" in reader.get("/artikelen?verdict=rejected").text  # an admin-only value: ignored
+
+
+def test_reader_shows_chosen_scores_first_and_the_others_when_opened(reader, db):
+    add_score(db, 1, topic_id=2, score=4, status="rejected")
+    db.commit()
+    html = reader.get("/artikelen").text
+    row = html.split("Selected drone story")[1].split("</tr>")[0]
+    chosen, others = row.split('<span class="more-topics">')
+    assert 'score-chip ok' in chosen and "Space" not in chosen
+    assert "Space" in others and 'score-chip ok' not in others
+    rejected = html.split("Rejected story")[1].split("</tr>")[0]
+    shown, others = rejected.split('<span class="more-topics">')
+    assert "score-chip" not in shown.split('class="topics">')[1]   # no newsletter chose it: none when closed
+    assert "score-chip ok" not in others and "score-chip high" not in others  # plain chips, no colour
+
+
+def test_reader_shows_the_feed_snippet_without_a_summary(reader, db):
+    db.execute("UPDATE articles SET summary = NULL, rss_summary = 'Snippet about a USV.' WHERE id = 2")
+    db.commit()
+    html = reader.get("/artikelen?q=usv").text
+    assert "Rejected story" in html and "Snippet about a <mark>USV</mark>." in html
 
 
 def test_reader_filters_by_topic_tag_and_score(reader):
@@ -122,12 +153,14 @@ def test_reader_search_includes_summary_and_marks_matches(reader, db):
     assert "Trials with a &lt;b&gt;<mark>USV</mark>&lt;/b&gt; swarm." in html
 
 
-def test_reader_rows_show_tags_as_filter_links_and_a_view_switch(reader):
+def test_reader_rows_show_tags_as_filter_links_and_a_view_switch(reader, db):
     html = reader.get("/artikelen").text
     assert 'class="chip tag" href="/artikelen?tag=aerial' in html and ">ukraine</a>" in html
     assert 'class="row-toggle" aria-expanded="false"' in html
     assert 'data-view="compact"' in html and 'data-view="full"' in html
     # With a topic chosen, a row shows only that topic's tags, so a tag link keeps finding the article.
+    db.execute("UPDATE article_topics SET tags = '[\"launch\"]' WHERE article_id = 2 AND topic_id = 2")
+    db.commit()
     html = reader.get("/artikelen?topic=space").text
     assert ">launch</a>" in html and ">aerial</a>" not in html
 
@@ -149,13 +182,14 @@ def test_reader_articles_sort_on_their_columns(reader, db):
         html = reader.get("/artikelen" + query).text
         return [int(i) for i in re.findall(r'class="title-cell"><a href="https://example.com/(\d+)"', html)]
 
-    assert ids("") == [5, 4, 1]                              # newest first; ties by id
-    assert ids("?sort=score") == [1, 4, 5]
-    assert ids("?sort=score&topic=space") == [4, 5]          # the score in the chosen topic
-    assert ids("?sort=source&dir=asc") == [5, 1, 4]          # Alpha feed, then Test feed
-    assert ids("?sort=title") == [5, 1, 4]
-    assert ids("?sort=title&dir=desc") == [4, 1, 5]
-    assert ids("?sort=clicks") == ids("?sort=status") == [5, 4, 1]  # admin-only columns: newest first
+    assert ids("") == [5, 4, 3, 2, 1]                        # newest first; ties by id
+    assert ids("?sort=score") == [1, 3, 4, 5, 2]
+    assert ids("?sort=score&topic=space") == [4, 5, 2]       # the score in the chosen topic
+    assert ids("?sort=score&verdict=selected") == [1, 4, 5]  # among the chosen verdicts
+    assert ids("?sort=source&dir=asc") == [5, 1, 2, 3, 4]    # Alpha feed, then Test feed
+    assert ids("?sort=title") == [3, 5, 2, 1, 4]
+    assert ids("?sort=title&dir=desc") == [4, 1, 2, 5, 3]
+    assert ids("?sort=clicks") == ids("?sort=status") == [5, 4, 3, 2, 1]  # admin-only columns: newest first
     html = reader.get("/artikelen?sort=score").text
     header = html.split('<table class="article-table">')[1].split("</tr>")[0]
     assert 'aria-sort="descending"' in header and "sort=score&amp;dir=asc" in header  # clicking again flips it

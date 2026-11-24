@@ -143,7 +143,10 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   UI. Its URLs and code keep "nieuwsfeed" (`/nieuwsfeeds/<slug>`), so links
   already sent around keep working. It
   opens `news.db` read-only (`db.connect(readonly=True)`) and must never show
-  `full_text`, rejected or excluded articles, or unsent digests. Its only write
+  `full_text` or unsent digests. Its `/artikelen` lists every article an
+  active topic scored, rejected and excluded ones too, with the active
+  topics' scores (chosen ones green and first; "Selectie" narrows it to the
+  chosen, `verdict=selected`). Its only write
   route is `POST /leuk`: a reader's like (thumbs up; there is no thumbs down)
   on an article in a sent edition (`app/likes.py`), shown with the number of
   likes, stored in the separate `data/telemetry.db` so `news.db`
@@ -187,13 +190,14 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   `:root[data-theme="dark"]` in `style.css`, not `prefers-color-scheme`.
 - The shared article query and filters are in `web/common.py`
   (`find_articles`); keep both sites on it. Its search (`q`) matches title or
-  summary. Both article lists sort in the database, over all pages: a column
+  summary (the feed's snippet when there is no summary). Both article lists sort in the database, over all pages: a column
   header (`sort_th` in `web/templates/macros.html`) links to the list in
   `common.ARTICLE_SORTS` order (`?sort=…&dir=…`), and the filters keep it
   (`#sort-state`). The reader sorts only on `READER_SORTS` (date, title,
   source, score: the best score among the verdicts matching the filters);
   readers' clicks and likes stay admin-only. On the reader's `/artikelen` a row
-  opens to the whole summary and the tags (tag = filter link); "Compact" /
+  shows only the chosen topics' scores and opens to the whole summary (or
+  snippet), the tags (tag = filter link) and the other topics' scores; "Compact" /
   "Uitgebreid" closes or opens all rows, remembered per browser
   (`data-article-view` on `<html>`, `reader.js`).
 
