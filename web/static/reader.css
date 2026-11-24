@@ -664,15 +664,20 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 .ux-plusmin .min::before { content: "✕"; color: var(--bad); background: var(--bad-soft); }
 
 /* Models: three blocks of growing size, one family. */
-.ux-split { display: grid; gap: 2.5rem; grid-template-columns: minmax(0, 1fr) 18rem; align-items: center; }
-.ux-models { display: flex; align-items: flex-end; gap: .9rem; padding: 1.5rem 1.25rem 1.25rem; }
-.ux-model { flex: 1; display: flex; flex-direction: column; align-items: center; gap: .1rem; text-align: center; }
-.ux-model .block { width: 100%; margin-bottom: .6rem; border-radius: var(--radius); background: var(--role-soft);
-  border: 2px solid var(--role); }
+.ux-split { display: grid; gap: 2.5rem; grid-template-columns: minmax(0, 1fr) 23rem; align-items: center; }
+/* Three equal columns; each model spans four shared rows (bar, name, price, role), so the bars stand on one
+   line and the labels line up, however long a label is. */
+.ux-models { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto auto auto auto;
+  column-gap: .7rem; padding: 1.5rem 1.25rem 1.25rem; }
+.ux-model { display: grid; grid-row: span 4; grid-template-rows: subgrid; justify-items: center; row-gap: .1rem;
+  text-align: center; }
+.ux-model .block { align-self: end; width: 100%; margin-bottom: .6rem; border-radius: var(--radius);
+  background: var(--role-soft); border: 2px solid var(--role); }
 .ux-model.unused .block { background: none; border: 2px dashed var(--line-strong); }
 .ux-model strong { color: var(--ink); }
-.ux-model span { font-size: .8rem; color: var(--muted); }
-.ux-model em { font-style: normal; font-size: .76rem; font-weight: 650; color: var(--role-ink, var(--faint)); }
+.ux-model span { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.ux-model em { font-style: normal; font-size: .76rem; font-weight: 650; color: var(--role-ink, var(--faint));
+  hyphens: auto; overflow-wrap: break-word; max-width: 100%; }
 .ux-model.unused em { color: var(--faint); }
 
 /* A week at the office: two phases, each a timeline of numbered steps, a dot in the colour of who does it. */
@@ -753,7 +758,7 @@ a.feed-card:hover .arrow { color: var(--accent); transform: translateX(3px); }
 @media (max-width: 1100px) {
   .ux-staff { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .ux-split { grid-template-columns: minmax(0, 1fr); }
-  .ux-models { max-width: 20rem; }
+  .ux-models { max-width: 23rem; }
   .ux-week { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 860px) {
