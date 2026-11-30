@@ -29,8 +29,8 @@ Safeguards, since nobody approves the digest before it's sent:
   only link to input articles as (article:ID). Links are then replaced with the
   real URLs, so the digest can't contain invented links. A top story may only
   link its own sources and context article, and only those the model read.
-- Re-running in the same week replaces an unsent digest, but never one that
-  has (partly) been sent.
+- Re-running in the same calendar week (from Monday 00:00, Amsterdam time)
+  replaces an unsent digest, but never one that has (partly) been sent.
 - Articles whose URL contains a date before the period are left out: Google
   News sometimes reports an old article with a recent publication date.
 """
@@ -42,6 +42,7 @@ import re
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 
 import anthropic
@@ -62,8 +63,8 @@ MAX_SOURCES = 4
 MAX_TOP = 3
 MAX_SHORT = 6
 MIN_ARTICLES = 3
-# A digest created less than this long ago counts as this week's digest.
-SAME_WEEK_DAYS = 6
+# A digest created since Monday 00:00 in this time zone (the timers' zone) is this week's digest.
+WEEK_ZONE = ZoneInfo("Europe/Amsterdam")
 MIN_BODY_CHARS = 400
 # The articles of the feed's (sent) editions of this many past days are listed
 # in the request, so the model doesn't report the same story twice.
@@ -326,11 +327,19 @@ def store(conn: sqlite3.Connection, draft: Draft) -> dict:
     return stats
 
 
+def week_start(now: datetime) -> datetime:
+    """Monday 00:00 (Amsterdam time) of now's week, in UTC. A calendar week rather than "the last few
+    days", so last week's edition never counts as this week's, even when it was made a day late."""
+    local = now.astimezone(WEEK_ZONE)
+    monday = (local - timedelta(days=local.weekday())).date()
+    return datetime(monday.year, monday.month, monday.day, tzinfo=WEEK_ZONE).astimezone(timezone.utc)
+
+
 def already_sent_this_week(conn: sqlite3.Connection, topic_id: int, now: datetime) -> bool:
     """True if this week's digest of the topic went out. An unsent one is deleted, to be regenerated."""
     recent = conn.execute(
         "SELECT id, sent_at FROM digests WHERE topic_id = ? AND created_at >= ? ORDER BY id DESC LIMIT 1",
-        (topic_id, to_iso(now - timedelta(days=SAME_WEEK_DAYS))),
+        (topic_id, to_iso(week_start(now))),
     ).fetchone()
     if recent is None:
         return False

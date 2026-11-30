@@ -38,7 +38,7 @@ import json
 import logging
 import re
 import sqlite3
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from app import digest, events, llm, topics
 from app.db import to_iso
@@ -159,7 +159,7 @@ def check_leads(plans: dict[str, digest.Plan], elsewhere: dict[int, str]) -> Non
 def leading_elsewhere(conn: sqlite3.Connection, division: str, exclude: set[int], now: datetime) -> dict[int, str]:
     """{article id: topic slug} for the top stories' main sources of this week's editions of the division's
     other topics (written earlier, e.g. when the stage runs with --topic)."""
-    since = to_iso(now - timedelta(days=digest.SAME_WEEK_DAYS))
+    since = to_iso(digest.week_start(now))
     result: dict[int, str] = {}
     for t in topics.active_topics(conn):
         if t.division != division or t.id in exclude:
