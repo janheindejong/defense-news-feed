@@ -651,14 +651,15 @@ def test_the_readers_own_pages_file_a_page_view(reader, db):
     assert len(stored_page_views()) == 3
 
 
-def test_telemetry_has_a_pages_section(admin, reader, db):
+def test_telemetry_counts_views_per_part_of_the_site(admin, reader, db):
     reader.get("/uitleg")
     reader.get("/uitleg")  # a reload the same day: one view
     reader.get("/artikelen")
-    section = admin.get("/telemetry").text.split("Pages</h2>")[1].split("</table>")[0]
-    rows = {name: re.findall(r'<td class="num[^"]*">(\d+)</td>', row)
-            for name, row in re.findall(r"<tr><td>(\w+) <span.*?</span></td>(.*?)</tr>", section, re.S)}
-    assert rows == {"Nieuwsbrieven": ["0"] * 4, "Artikelen": ["1"] * 4, "Uitleg": ["1"] * 4}
+    html = admin.get("/telemetry").text
+    section = html.split("Views per part of the site</h2>")[1].split("</h2>")[0]
+    assert re.findall(r'<span>(\w+)</span><span class="track">.*?<span class="num">(\d+)</span>', section) == [
+        ("Editions", "0"), ("Nieuwsbrieven", "0"), ("Artikelen", "1"), ("Uitleg", "1")]
+    assert "<dt>Views</dt><dd>2</dd>" in html and "<dt>Unique visitors</dt><dd>1</dd>" in html
 
 
 # --- telemetry ------------------------------------------------------------------------
@@ -682,9 +683,13 @@ def test_telemetry_sets_cost_against_reach(admin, reader, db):
     telemetry_data(db, reader)
     html = admin.get("/telemetry").text
     # $2 for the write call, plus the summary ($1) of article 1, which only topic 1 selected
-    assert "$3.00" in html and "Autonomous Systems" in html
-    assert html.count("$3.00") >= 4  # the card, the topic row, its per edition and per view and per click
-    assert 'class="trend"' in html and admin.get("/telemetry?days=0").status_code == 200
+    assert "<dt>Cost</dt><dd>$3.00</dd>" in html and "$0.00 the 7 days before" in html
+    row = html.split('href="/topics/autonomous-systems">')[1].split("</tr>")[0]
+    assert re.findall(r'<td class="num">([^<]*)</td>', row) == ["$3.00", "1", "$3.00", "1", "1", "1", "1", "$3.00"]
+    assert "<dt>Article clicks</dt><dd>1</dd><p class=\"small muted\">$3.00 each</p>" in html
+    assert 'href="/feeds?days=28&sort=clicks"' in html  # per feed: on the Feeds page
+    for days in (28, 84, 0):  # 0 (All) is gone: the 7 days
+        assert admin.get(f"/telemetry?days={days}").status_code == 200
 
 
 def test_topic_page_shows_its_editions_with_reach_and_cost(admin, reader, db):
@@ -696,22 +701,19 @@ def test_topic_page_shows_its_editions_with_reach_and_cost(admin, reader, db):
     assert 'aria-label="Views, clicks and unique visitors per week"' in html and "Unique visitors 1" in html
 
 
-def test_telemetry_splits_cost_over_intern_and_editor_and_charts_visitors(admin, reader, db):
-    telemetry_data(db, reader)  # a $2 write call (editor) and a $1 summary (intern), yesterday
+def test_telemetry_splits_cost_over_the_office_and_counts_per_day(admin, reader, db):
+    telemetry_data(db, reader)  # a $2 write call (editor) and a $1 summary (intern) yesterday; a view and a click today
     html = admin.get("/telemetry").text
-    costs_section = html.split("Costs</h2>")[1].split("Traffic</h2>")[0]
-    assert re.findall(r"<dd>(\$[\d.]+)</dd>", costs_section) == ["$1.00", "$2.00", "$0.00"]  # intern, editor, chief
-    assert re.findall(r"(\$[\d.]+) last 7 days", costs_section) == ["$1.00", "$2.00", "$0.00"]
-    assert "Intern $1.00, Editor $2.00, Editor-in-chief $0.00" in costs_section  # the week's tooltip
-    traffic = html.split("Traffic</h2>")[1].split("Per topic</h2>")[0]
-    assert "Unique visitors 1, Page views 0, Digest views 1, Clicks 1" in traffic
-    assert "<dd>1</dd><p class=\"small muted\">$3.00 each · 1 visitors</p>" in html  # the Views tile
-    per_topic = html.split("Per topic</h2>")[1].split("Per feed</h2>")[0]
-    assert '<h3 class="chart-title">Visitors per week</h3>' in per_topic and "Autonomous Systems 1" in per_topic
-    assert '<h3 class="chart-title">Cost per week</h3>' in per_topic
-    assert per_topic.count('class="legend') == 1  # the two charts share one legend
-    assert per_topic.index("chart-pair") < per_topic.index("<table>")  # the charts above the table
-    assert "Autonomous Systems $3.00" in per_topic  # yesterday's write call and summary, both topic 1's
+    roles = html.split("Cost per office role</h2>")[1].split("</dl>")[0]
+    assert re.findall(r'</span>([\w-]+)</dt><dd>(\$[\d.]+) <span class="muted small">(\d+)%', roles) == [
+        ("Intern", "$1.00", "33"), ("Editors", "$2.00", "67"), ("Editor-in-chief", "$0.00", "0")]
+    per_day = html.split("Per day</h2>")[1]
+    charts = per_day.split('class="bar-chart"')[1:4]
+    values = [re.findall(r'<span class="bar-value">(\d+)</span>', c) for c in charts]
+    assert values == [["0"] * 6 + ["1"]] * 3  # visitors, views, clicks: the last bar is today
+    assert per_day.count('class="bar-labels') == 3
+    weeks = admin.get("/telemetry?days=84").text
+    assert "Per week</h2>" in weeks and weeks.split('class="bar-labels')[1].count("<span>") == 12  # 6 labelled
 
 
 def test_list_pages_show_views_clicks_and_likes(admin, reader, db):
@@ -751,15 +753,6 @@ def test_topics_page_has_a_table_per_division(admin, db):
     assert html.index("All topics") > html.index('href="/topics/autonomous-systems"')
     heading = html.index(f'<h2 class="section-label">{division["name"]}'.replace("&", "&amp;"))
     assert heading < html.index('href="/topics/autonomous-systems"')
-
-
-def test_telemetry_has_a_per_feed_section(admin, reader, db):
-    edition = telemetry_data(db, reader)  # articles 1 and 4 of "Test feed" in the edition, a click on 1
-    reader.post("/leuk", data={"editie": edition, "artikel": 1, "waarde": "op"}, headers=HTMX)
-    html = admin.get("/telemetry").text
-    section = html.split("Per feed</h2>")[1].split("</table>")[0]
-    row = section.split("Test feed")[1].split("</tr>")[0]
-    assert re.findall(r'<td class="num">([\d.%–]+)</td>', row) == ["4", "2", "50.0%", "1", "1", "0.5"]
 
 
 def test_articles_sort_over_all_pages(admin, reader, db, monkeypatch):

@@ -29,12 +29,19 @@ summary's cost over the topics that selected the article at the first look,
 and an editor-in-chief's call (filed with its `division`, no topic) over the
 division's active topics.
 A new Claude call must file its usage the same way. The admin's **Telemetry**
-page sets that cost against the readers' views and clicks (`app/reach.py`,
-counting rules in its docstring), in total, per topic and per feed; each topic
-page shows the same for its digests (drafts too: there is no separate digests
-list) and where its money goes per office role. Unique visitors are reach's
-`readers` (distinct `lezer` cookies), never added up over topics. The weekly
-charts are server-side SVG (`web/admin/charts.py`, `_charts.html`), no JS library. The admin shows data, not
+page (7 days by default, or 4 or 12 weeks) shows the cost and its split per
+office role, the whole reader site's unique visitors, views and clicks per day
+(per week for the longer periods), the views per part of the site (editions,
+Nieuwsbrieven, Artikelen, Uitleg), and cost against reach per topic
+(`app/reach.py`, counting rules in its docstring; per feed is on the Feeds
+page). Each topic page shows the same for its digests (drafts too: there is no
+separate digests list) and where its money goes per office role. Unique
+visitors are distinct `lezer` cookies (reach's `readers` for a topic: only its
+editions), never added up over topics or days. The charts are drawn on the
+server (`web/admin/charts.py`, `_charts.html`: SVG lines and HTML bars), no JS
+library. The automatic-visitor rule runs in every reach query: keep it a
+window over arrivals in time order, not a comparison of every pair (that made
+the page take seconds on the Pi). The admin shows data, not
 config: prompts and context are read in `config/`.
 
 Jobs: `daily` = fetch → triage → extract → summarize → rescore (every 6 h on
@@ -169,7 +176,9 @@ DEFENSE_NEWS_DB=/path/to/copy.db .venv/bin/uvicorn ...              # run agains
   links. Views of its own pages (`/nieuwsfeeds`, `/artikelen` without the htmx
   filter requests, `/uitleg`) go to `page_views` instead (`track_page`), for
   the admin's Pages section. Not counted: bots, unsent (test) editions, and browsers that opted
-  out at `/niet-meetellen` (the admin's own). The `lezer` cookie is set on the
+  out at `/niet-meetellen` (the admin's own), and visitors `app/reach.py` leaves
+  out when counting (mail-scanner bursts, and one-off cookieless hits on the
+  reader's own pages: port scanners). The `lezer` cookie is set on the
   first view or click. Reader-only styles and script are in `web/static/reader.css`
   and `reader.js`. Its "Abonneren" button only opens an email (`mailto:` to
   `SUBSCRIBE_EMAIL` in `web/reader/app.py`) with the chosen feeds; the admin

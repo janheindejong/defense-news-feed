@@ -195,8 +195,15 @@ and check a link again from several machines whenever someone opens it. On
 the first send that made about 95 cookieless "visitors" for 6 people. So a
 visitor that arrives without a cookie in a burst of new visitors and is done
 within seconds is left out entirely when counting (`app/reach.py`, rules in
-its docstring); nothing is deleted, so a better rule recounts the past too. The admin's Telemetry page sets cost per topic against
-these: cost per edition, per subscriber per week, per view and per click.
+its docstring). So is a visitor whose only hit is one cookieless view of a
+reader page: port scanners on the public address looked like a stream of
+new Nieuwsbrieven visitors. A person counts from their second hit, when the
+browser sends the cookie back; an edition view or a click from the email
+counts at once. Nothing is deleted, so a better rule recounts the past too. The admin's Telemetry page answers four questions for
+the last 7 days (or 4 or 12 weeks): what it cost, split over the intern, the
+editors and the editor-in-chief; how many visitors, views and clicks the
+whole site had per day; and which parts of the site were viewed. Below that
+it sets cost per topic against its editions' reach: per edition and per click.
 Views of the reader's own pages (Nieuwsbrieven, Artikelen, Uitleg) go to a
 table of their own (`page_views`), by the same rules: they belong to no
 topic, so they never count as reach of an edition.

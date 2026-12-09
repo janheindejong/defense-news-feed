@@ -639,10 +639,6 @@ th.sep, td.sep { border-left: 1px solid var(--line-strong); }
 .chart { position: relative; }
 /* A chart's own title: below a section label in rank (smaller, muted, no capitals). */
 .chart-title { margin: 1.2rem 0 .35rem; font-size: .8rem; font-weight: 600; letter-spacing: 0; color: var(--muted); }
-/* Two charts with one legend side by side (Telemetry, Per topic); stacked on phones. */
-.chart-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2rem; margin-bottom: 1.5rem; }
-.chart-pair .chart-title { margin-top: .6rem; }
-@media (max-width: 720px) { .chart-pair { grid-template-columns: minmax(0, 1fr); } }
 .chart-top { position: absolute; top: 0; left: .2rem; line-height: 1; pointer-events: none; }
 svg.trend .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
 svg.trend .tip { fill: transparent; }
@@ -663,6 +659,30 @@ svg.trend .bar.s2, .legend .key.s2 { fill: var(--warn); background: var(--warn);
 .legend .key.line.s3 { border-top: 2px dotted var(--ok); }
 .legend .key.line.s4 { border-top: 2px dashed var(--series-4); }
 .legend .key.line.s5 { border-top: 2px dotted var(--faint); }
+
+/* Telemetry: simple bars (templates/_charts.html, bar_chart and part_bars), and the cost per office role. */
+.chart-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 2rem; }
+.chart-trio .chart-title { margin-top: .2rem; }
+@media (max-width: 720px) { .chart-trio { grid-template-columns: minmax(0, 1fr); } }
+.bar-chart, .bar-labels { display: flex; gap: 3px; }
+.bar-chart { height: 100px; padding-top: 1.1rem; align-items: flex-end; border-bottom: 1px solid var(--line-strong); }
+.bar-chart > div { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.bar-chart .bar { display: block; width: min(100%, 1.5rem); background: var(--accent); border-radius: 3px 3px 0 0; }
+.bar-chart > div:hover .bar { background: var(--accent-hover); }
+.bar-value { font-size: .7rem; color: var(--ink); font-variant-numeric: tabular-nums; line-height: 1.3; }
+.bar-labels > span { flex: 1; min-width: 0; display: flex; justify-content: center; white-space: nowrap; font-size: .7rem; }
+.part-bars { display: grid; grid-template-columns: max-content minmax(0, 1fr) 3rem; gap: .35rem .75rem; align-items: center; max-width: 40rem; }
+.part-bars .track { display: block; }
+.part-bars .bar { display: block; height: .9rem; min-width: 1px; background: var(--accent); border-radius: 0 3px 3px 0; }
+.split { display: flex; gap: 2px; height: 1.1rem; border-radius: 4px; overflow: hidden; max-width: 40rem; }
+.split > span { flex-basis: 0; }
+.split .intern, .split-legend .key.intern { background: var(--ok); }
+.split .editor, .split-legend .key.editor { background: var(--accent); }
+.split .chief, .split-legend .key.chief { background: var(--series-4); }
+.split-legend { display: grid; grid-template-columns: repeat(3, max-content); gap: .5rem 2.5rem; margin: .6rem 0 0; }
+.split-legend dt { font-size: .8rem; color: var(--muted); }
+.split-legend dd { margin: .1rem 0 0; font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+.split-legend .key { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .35rem; }
 .trend-labels { display: flex; justify-content: space-between; margin: .3rem 0 1.5rem; }
 tr.total > td { border-top: 1px solid var(--line-strong); }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }

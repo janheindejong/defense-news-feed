@@ -19,3 +19,18 @@
 </div>
 <div class="trend-labels small muted"><span>Week of {{ chart.first }}</span>{% if chart.weeks | length > 1 %}<span>Week of {{ chart.last }}</span>{% endif %}</div>
 {%- endmacro %}
+
+{# Upright bars of one series, labelled below, from web/admin/charts.bars (Telemetry: per day or week). #}
+{% macro bar_chart(chart, label) -%}
+<div class="bar-chart" role="img" aria-label="{{ label }}">
+  {% for b in chart.bars %}<div title="{{ b.title }}"><span class="bar-value">{{ b.text }}</span><span class="bar" style="height: {{ b.size }}%"></span></div>{% endfor %}
+</div>
+<div class="bar-labels small muted">{% for b in chart.bars %}<span>{{ b.label }}</span>{% endfor %}</div>
+{%- endmacro %}
+
+{# Horizontal bars of one series, labelled on the left, from web/admin/charts.bars. #}
+{% macro part_bars(chart, label) -%}
+<div class="part-bars" role="img" aria-label="{{ label }}">
+  {% for b in chart.bars %}<span>{{ b.label }}</span><span class="track"><span class="bar" style="width: {{ b.size }}%" title="{{ b.title }}"></span></span><span class="num">{{ b.text }}</span>{% endfor %}
+</div>
+{%- endmacro %}

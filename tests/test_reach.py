@@ -78,9 +78,17 @@ def test_traffic_counts_visitors_of_the_whole_site(v):
     v.executemany("INSERT INTO telemetry.page_views (at, page, visitor) VALUES (?, ?, ?)", [
         ("2026-11-16T09:00:00Z", "uitleg", "a"), ("2026-11-17T09:00:00Z", "uitleg", "b"),  # b: only the pages
         ("2026-11-17T10:00:00Z", "artikelen", "b"), ("2026-11-23T10:00:00Z", "artikelen", "b")])
-    assert reach.traffic_per_week(v, None) == {
-        "2026-11-16": {"week": "2026-11-16", "visitors": 2, "page_views": 3, "views": 1, "clicks": 1},
-        "2026-11-23": {"week": "2026-11-23", "visitors": 1, "page_views": 1, "views": 0, "clicks": 0}}
+    assert reach.traffic(v, None, "week") == {
+        "2026-11-16": {"visitors": 2, "page_views": 3, "views": 1, "clicks": 1},
+        "2026-11-23": {"visitors": 1, "page_views": 1, "views": 0, "clicks": 0}}
+    assert reach.traffic(v, None, "day") == {
+        "2026-11-16": {"visitors": 1, "page_views": 1, "views": 1, "clicks": 1},
+        "2026-11-17": {"visitors": 1, "page_views": 2, "views": 0, "clicks": 0},
+        "2026-11-23": {"visitors": 1, "page_views": 1, "views": 0, "clicks": 0}}
+    # over the period, b is one visitor however many days; a reader of editions only counts too
+    assert reach.site_totals(v, None) == {"visitors": 2, "page_views": 4, "views": 1, "clicks": 1,
+                                          "automated_visitors": 0}
+    assert reach.site_totals(v, "2026-11-17T00:00:00Z")["visitors"] == 1
 
 
 def test_automatic_visitors_are_left_out_entirely(v):
@@ -106,7 +114,36 @@ def test_automatic_visitors_are_left_out_entirely(v):
     assert totals["automated_visitors"] == 8  # scan0-3, keeper, check0-2
     assert (totals["readers"], totals["views"], totals["clicks"]) == (4, 4, 1)
     assert reach.page_views(v, None)["uitleg"] == {"views": 1, "visitors": 1}
-    assert reach.traffic_per_week(v, None)["2026-11-23"]["visitors"] == 4
+    assert reach.traffic(v, None)["2026-11-23"]["visitors"] == 4
+    assert reach.site_totals(v, None)["automated_visitors"] == 8
+
+
+def test_a_one_off_page_visitor_without_a_cookie_is_left_out(v):
+    """Port scanners on the public address: each hit a cookieless new visitor of a page, never seen again."""
+    v.executemany("INSERT INTO telemetry.page_views (at, page, visitor, new_visitor) VALUES (?, ?, ?, ?)", [
+        ("2026-11-16T03:12:00Z", "nieuwsbrieven", "scanner1", 1),
+        ("2026-11-16T09:47:00Z", "nieuwsbrieven", "scanner2", 1),
+        ("2026-11-16T08:00:00Z", "nieuwsbrieven", "person", 1),    # comes back: both views count
+        ("2026-11-18T08:00:00Z", "uitleg", "person", 0),
+        ("2026-11-16T10:00:00Z", "artikelen", "browser", 1),       # opens an edition next: counts
+        ("2026-11-16T12:00:00Z", "uitleg", "old", 0)])             # had the cookie already: counts
+    event(v, "view", "browser", "2026-11-16T10:01:00Z")
+    event(v, "click", "mailer", "2026-11-16T11:00:00Z", article_id=3, new_visitor=1, via="email")  # one click: a reader
+    assert reach.page_views(v, None) == {"nieuwsbrieven": {"views": 1, "visitors": 1},
+                                         "artikelen": {"views": 1, "visitors": 1},
+                                         "uitleg": {"views": 2, "visitors": 2}}
+    totals = reach.site_totals(v, None)
+    assert (totals["visitors"], totals["automated_visitors"]) == (4, 2)  # person, browser, old, mailer
+    assert reach.totals(v, None)["readers"] == 2  # browser and mailer
+
+
+def test_a_burst_is_new_visitors_at_most_burst_seconds_apart(v):
+    """Whole seconds: three arrivals exactly BURST_SECONDS apart are a burst, one more second apart are not."""
+    for n, at in enumerate(("08:00:00", "08:00:10", "08:00:10")):
+        event(v, "view", f"a{n}", f"2026-11-23T{at}Z", new_visitor=1)
+    for n, at in enumerate(("09:00:00", "09:00:11", "09:00:11")):  # b0 is alone; b1 and b2 only two
+        event(v, "view", f"b{n}", f"2026-11-23T{at}Z", new_visitor=1)
+    assert reach.totals(v, None)["automated_visitors"] == 3
 
 
 def test_likes_per_edition(v):

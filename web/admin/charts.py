@@ -1,4 +1,5 @@
-"""Weekly charts for the admin, drawn as plain SVG by the `week_chart` macro in templates/_charts.html.
+"""Charts for the admin, drawn on the server: weekly lines and stacked bars as plain SVG (`week_chart`), and
+simple bars as HTML (`bars`), by the macros in templates/_charts.html.
 
 The SVG's viewBox is 10 units wide per week and 100 high, stretched to the page width; the top
 value sits at TOP, so the highest week never touches the edge. Weeks are Mondays (YYYY-MM-DD),
@@ -56,3 +57,15 @@ def week_chart(by_week: dict[str, dict], series: list[tuple[str, str]], *, stack
     label = lambda week: date.fromisoformat(week).strftime("%d %b %Y")  # noqa: E731
     return {"weeks": weeks, "first": label(weeks[0]), "last": label(weeks[-1]), "width": len(weeks) * 10, "series": drawn, "tips": tips, "top": fmt(top),
             "stacked": stacked}
+
+
+def bars(values: list[tuple[str, str, float]], *, money: bool = False) -> dict:
+    """Bars of one series, for the `bar_chart` and `part_bars` macros: [(label, tooltip, value)] in order.
+
+    Each bar gets its value as text and its length in percent of the longest (which is TOP).
+    """
+    fmt = (lambda v: f"${v:,.2f}") if money else (lambda v: f"{v:,}")  # noqa: E731
+    top = max((v for _, _, v in values), default=0)
+    return {"total": fmt(sum(v for _, _, v in values)),
+            "bars": [{"label": label, "title": f"{tip}: {fmt(v)}", "text": fmt(v),
+                      "size": round(TOP * v / top, 1) if top else 0} for label, tip, v in values]}

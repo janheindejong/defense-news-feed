@@ -20,7 +20,17 @@ Counting rules:
   it; some of them keep the cookie for a few links, but do all of it within a
   second or two. A person who happens to arrive in such a burst reads on (a
   click takes them longer than ONE_OFF_SECONDS) or comes back, and so still
-  counts; only one who opens a single page at that very moment is left out too.
+  counts; only one who opens a single page at that very moment is left out too;
+- so is a one-off page visitor: one whose only hit is a single view of one of
+  the reader's own pages, without a cookie. The reader is open to the internet
+  on a public address, and port scanners and crawlers that don't say they are
+  bots request it all day: never keeping the cookie, each hit looked like a new
+  visitor of Nieuwsbrieven. A person counts from their second hit (another
+  page, an edition, a click, or coming back): the browser then sends the cookie
+  back, and the first hit counts too. Only someone who opens one page once and
+  never returns is left out with them. Editions' views and clicks don't fall
+  under this rule: a reader who clicks one article in the email and is gone
+  is a reader.
 """
 
 import json
@@ -34,21 +44,29 @@ BURST_SIZE = 3
 ONE_OFF_SECONDS = 20
 
 # The automatic visitors ("automated"), over all time: whether a visitor is one doesn't depend on the period.
-# "span" is every visitor's first and last hit, and whether it arrived without a cookie (any_new).
+# "span" is every visitor's first and last hit, its number of hits and of page views among them, and whether it
+# arrived without a cookie (any_new);
+# "arrivals" counts, for each new visitor, the other new visitors that arrived within BURST_SECONDS of it
+# (a window over the arrivals in time order, so it stays fast with many visitors), in whole seconds.
 AUTOMATED = f"""
     hits AS (
-        SELECT visitor, at, new_visitor FROM telemetry.digest_views
-        UNION ALL SELECT visitor, at, new_visitor FROM telemetry.article_clicks
-        UNION ALL SELECT visitor, at, new_visitor FROM telemetry.page_views
+        SELECT visitor, at, new_visitor, 0 AS page FROM telemetry.digest_views
+        UNION ALL SELECT visitor, at, new_visitor, 0 FROM telemetry.article_clicks
+        UNION ALL SELECT visitor, at, new_visitor, 1 FROM telemetry.page_views
     ),
-    span AS (SELECT visitor, min(at) AS first, max(at) AS last, max(new_visitor) AS any_new FROM hits GROUP BY visitor),
+    span AS (SELECT visitor, min(at) AS first, max(at) AS last, max(new_visitor) AS any_new, count(*) AS hits,
+                    sum(page) AS page_hits
+             FROM hits GROUP BY visitor),
+    arrivals AS (
+        SELECT visitor, strftime('%s', last) - strftime('%s', first) AS seconds,
+               count(*) OVER (ORDER BY CAST(strftime('%s', first) AS INTEGER)
+                              RANGE BETWEEN {BURST_SECONDS} PRECEDING AND {BURST_SECONDS} FOLLOWING) - 1 AS others
+        FROM span WHERE any_new = 1
+    ),
     automated AS (
-        SELECT s.visitor FROM span s
-        WHERE s.any_new = 1
-          AND (julianday(s.last) - julianday(s.first)) * 86400 <= {ONE_OFF_SECONDS}
-          AND (SELECT count(*) FROM span o
-               WHERE o.any_new = 1 AND o.visitor != s.visitor
-                 AND abs(julianday(o.first) - julianday(s.first)) * 86400 <= {BURST_SECONDS}) >= {BURST_SIZE - 1}
+        SELECT visitor FROM arrivals WHERE seconds <= {ONE_OFF_SECONDS} AND others >= {BURST_SIZE - 1}
+        UNION
+        SELECT visitor FROM span WHERE any_new = 1 AND hits = 1 AND page_hits = 1  -- a one-off page visitor
     )
 """
 
@@ -157,36 +175,66 @@ def page_views(conn: sqlite3.Connection, since: str | None) -> dict[str, dict]:
     return {page: found.get(page, {"views": 0, "visitors": 0}) for page in PAGES}
 
 
-def traffic_per_week(conn: sqlite3.Connection, since: str | None) -> dict[str, dict]:
-    """{Monday of the week: {visitors, page_views, views, clicks}}, over the whole reader site.
+# A traffic count's buckets: a day (UTC) or a week (its Monday), both as YYYY-MM-DD.
+BUCKETS = {"day": "substr(at, 1, 10)", "week": "date(at, '-6 days', 'weekday 1')"}
 
-    views and clicks are the editions' (as per_week), page_views the reader's own pages' (as page_views),
-    and visitors everyone with any of them: here, unlike for a topic, a visitor of only the pages counts.
+# The whole reader site in the period: the editions' views and clicks (counted, as above) and the reader's
+# own pages ("pages", as page_views below), and everyone with any of them ("everyone"): here, unlike for a
+# topic, a visitor of only the pages counts.
+SITE = f"""{EVENTS},
+    pages AS (SELECT at, visitor, page FROM telemetry.page_views
+              WHERE (:since IS NULL OR at >= :since) AND visitor NOT IN (SELECT visitor FROM automated)),
+    everyone AS (SELECT at, visitor FROM counted UNION ALL SELECT at, visitor FROM pages)
+"""
+
+
+def site_totals(conn: sqlite3.Connection, since: str | None) -> dict:
+    """{visitors, page_views, views, clicks, automated_visitors} over the whole reader site.
+
+    visitors are distinct over the period (not added up per day); views are the editions', page_views the
+    reader's own pages', each counted as above.
     """
+    row = conn.execute(
+        f"""{SITE}
+        SELECT (SELECT count(DISTINCT visitor) FROM everyone) AS visitors,
+               (SELECT count(DISTINCT visitor || ':' || page || ':' || substr(at, 1, 10)) FROM pages) AS page_views,
+               (SELECT count(DISTINCT CASE WHEN kind = 'view' THEN visitor || ':' || digest_id || ':' || substr(at, 1, 10) END)
+                FROM counted) AS views,
+               (SELECT count(DISTINCT CASE WHEN kind = 'click' THEN visitor || ':' || digest_id || ':' || article_id END)
+                FROM counted) AS clicks,
+               (SELECT count(*) FROM automated JOIN span USING (visitor)
+                WHERE :since IS NULL OR span.last >= :since) AS automated_visitors
+        """,
+        _params(since),
+    ).fetchone()
+    return dict(row)
+
+
+def traffic(conn: sqlite3.Connection, since: str | None, by: str = "week") -> dict[str, dict]:
+    """{day or Monday of the week (YYYY-MM-DD): {visitors, page_views, views, clicks}}, over the whole reader site
+    (as site_totals); by = "day" or "week"."""
+    bucket = BUCKETS[by]
     rows = conn.execute(
-        f"""{EVENTS},
-        pages AS (SELECT at, visitor, page FROM telemetry.page_views
-                  WHERE (:since IS NULL OR at >= :since) AND visitor NOT IN (SELECT visitor FROM automated)),
-        everyone AS (SELECT at, visitor FROM counted UNION ALL SELECT at, visitor FROM pages)
-        SELECT week, sum(visitors) AS visitors, sum(page_views) AS page_views, sum(views) AS views,
+        f"""{SITE}
+        SELECT bucket, sum(visitors) AS visitors, sum(page_views) AS page_views, sum(views) AS views,
                sum(clicks) AS clicks
         FROM (
-            SELECT date(at, '-6 days', 'weekday 1') AS week, count(DISTINCT visitor) AS visitors,
-                   0 AS page_views, 0 AS views, 0 AS clicks FROM everyone GROUP BY week
+            SELECT {bucket} AS bucket, count(DISTINCT visitor) AS visitors,
+                   0 AS page_views, 0 AS views, 0 AS clicks FROM everyone GROUP BY 1
             UNION ALL
-            SELECT date(at, '-6 days', 'weekday 1'), 0,
-                   count(DISTINCT visitor || ':' || page || ':' || substr(at, 1, 10)), 0, 0 FROM pages GROUP BY 1
+            SELECT {bucket}, 0, count(DISTINCT visitor || ':' || page || ':' || substr(at, 1, 10)), 0, 0
+            FROM pages GROUP BY 1
             UNION ALL
-            SELECT date(at, '-6 days', 'weekday 1'), 0, 0,
+            SELECT {bucket}, 0, 0,
                    count(DISTINCT CASE WHEN kind = 'view' THEN visitor || ':' || digest_id || ':' || substr(at, 1, 10) END),
                    count(DISTINCT CASE WHEN kind = 'click' THEN visitor || ':' || digest_id || ':' || article_id END)
             FROM counted GROUP BY 1
         )
-        GROUP BY week
+        GROUP BY bucket
         """,
         _params(since),
     )
-    return {r["week"]: dict(r) for r in rows}
+    return {r["bucket"]: {k: r[k] for k in ("visitors", "page_views", "views", "clicks")} for r in rows}
 
 
 # The same counts per article as SQL expressions on articles "a", for sorting a list of articles in the

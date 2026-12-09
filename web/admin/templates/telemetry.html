@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Telemetry{% endblock %}
-{% from "_charts.html" import week_chart, chart_legend %}
+{% from "_charts.html" import bar_chart, part_bars %}
 {% block content %}
 <header class="page-head"><div><h1>Telemetry</h1></div></header>
 <nav class="tabs" aria-label="Period">
@@ -9,98 +9,62 @@
 {% if reach_missing %}<div class="flash bad">No views or clicks: {{ reach_missing }}</div>{% endif %}
 
 <dl class="stats wide">
-  <div><dt>Cost</dt><dd>{{ summary.cost | usd }}</dd><p class="small muted">{{ summary.per_week | usd }} per week</p></div>
-  <div><dt>Editions sent</dt><dd>{{ summary.editions }}</dd><p class="small muted">{{ summary.per_edition | usd }} each</p></div>
-  <div><dt>Subscribers</dt><dd>{{ summary.subscribers }}</dd><p class="small muted">{{ summary.per_subscriber_week | usd }} per week each</p></div>
-  <div><dt>Views</dt><dd>{{ summary.views }}</dd><p class="small muted">{{ summary.per_view | usd }} each · {{ summary.readers }} visitors</p></div>
+  <div><dt>Cost</dt><dd>{{ summary.cost | usd }}</dd><p class="small muted">{{ summary.before | usd }} the {{ periods[days] }} before</p></div>
+  <div><dt>Unique visitors</dt><dd>{{ summary.visitors }}</dd><p class="small muted">the whole site, each once</p></div>
+  <div><dt>Views</dt><dd>{{ summary.all_views }}</dd><p class="small muted">{{ summary.views }} of editions, {{ summary.page_views }} of pages</p></div>
   <div><dt>Article clicks</dt><dd>{{ summary.clicks }}</dd><p class="small muted">{{ summary.per_click | usd }} each</p></div>
 </dl>
 
-<h2 class="section-label">Costs</h2>
-<dl class="stats wide">
-  <div><dt>Intern, all time</dt><dd>{{ roles.all.intern | usd }}</dd><p class="small muted">{{ roles.week.intern | usd }} last 7 days</p></div>
-  <div><dt>Editor, all time</dt><dd>{{ roles.all.editor | usd }}</dd><p class="small muted">{{ roles.week.editor | usd }} last 7 days</p></div>
-  <div><dt>Editor-in-chief, all time</dt><dd>{{ roles.all.chief | usd }}</dd><p class="small muted">{{ roles.week.chief | usd }} last 7 days</p></div>
+<h2 class="section-label">Cost per office role</h2>
+{% if summary.cost %}
+<div class="split" role="img" aria-label="Cost per office role: {% for r in roles %}{{ r.name }} {{ r.cost | usd }}{% if not loop.last %}, {% endif %}{% endfor %}">
+  {% for r in roles %}{% if r.cost %}<span class="{{ r.key }}" style="flex-grow: {{ '%.4f' | format(r.cost) }}" title="{{ r.name }} {{ r.cost | usd }}"></span>{% endif %}{% endfor %}
+</div>
+<dl class="split-legend">
+  {% for r in roles %}<div><dt><span class="key {{ r.key }}"></span>{{ r.name }}</dt><dd>{{ r.cost | usd }} <span class="muted small">{{ "%.0f" | format(r.share) }}%</span></dd></div>{% endfor %}
 </dl>
-{% if cost_chart %}{{ week_chart(cost_chart, "Cost of the intern, the editors and the editor-in-chief per week") }}
 {% else %}<p class="muted">Nothing filed in this period yet.</p>{% endif %}
 
-<h2 class="section-label">Traffic</h2>
-{% if traffic_chart %}{{ week_chart(traffic_chart, "Unique visitors, page views, digest views and clicks per week") }}
-{% else %}<p class="muted">No views or clicks in this period yet.</p>{% endif %}
+<h2 class="section-label">Per {{ by }}</h2>
+<div class="chart-trio">
+  <div><h3 class="chart-title">Unique visitors</h3>{{ bar_chart(visitors_chart, "Unique visitors per " ~ by) }}</div>
+  <div><h3 class="chart-title">Views</h3>{{ bar_chart(views_chart, "Views of editions and pages per " ~ by) }}</div>
+  <div><h3 class="chart-title">Article clicks</h3>{{ bar_chart(clicks_chart, "Article clicks per " ~ by) }}</div>
+</div>
+<p class="small muted">Days in UTC. A visitor who comes back on several {{ by }}s counts on each.</p>
+
+<h2 class="section-label">Views per part of the site</h2>
+{{ part_bars(parts, "Views per part of the reader site") }}
 
 <h2 class="section-label">Per topic</h2>
-{% if topic_readers_chart or topic_cost_chart %}
-{{ chart_legend(topic_readers_chart or topic_cost_chart) }}
-<div class="chart-pair">
-  {% if topic_readers_chart %}<div><h3 class="chart-title">Visitors per week</h3>
-    {{ week_chart(topic_readers_chart, "Unique visitors per topic per week", legend=false) }}</div>{% endif %}
-  {% if topic_cost_chart %}<div><h3 class="chart-title">Cost per week</h3>
-    {{ week_chart(topic_cost_chart, "Cost per topic per week", legend=false) }}</div>{% endif %}
-</div>
-{% endif %}
 <div class="table-wrap"><table>
   <tr><th>Topic</th><th class="num">Cost</th><th class="num">Editions</th><th class="num">Per edition</th>
-    <th class="num">Subscribers</th><th class="num">Per sub / week</th><th class="num">Visitors</th><th class="num">Per visitor</th>
-    <th class="num">Views</th><th class="num">Per view</th>
+    <th class="num">Subscribers</th><th class="num">Visitors</th><th class="num">Views</th>
     <th class="num">Clicks</th><th class="num">Per click</th></tr>
   {% for r in rows %}
   <tr {% if not r.topic.active %}class="muted"{% endif %}>
     <td><a class="row-title" href="/topics/{{ r.topic.slug }}">{{ r.topic.name }}</a>{% if not r.topic.active %} <span class="badge">inactive</span>{% endif %}</td>
     <td class="num">{{ r.cost | usd }}</td><td class="num">{{ r.editions }}</td><td class="num">{{ r.per_edition | usd }}</td>
-    <td class="num">{{ r.subscribers }}</td><td class="num">{{ r.per_subscriber_week | usd }}</td>
-    <td class="num">{{ r.readers }}</td><td class="num">{{ r.per_reader | usd }}</td>
-    <td class="num">{{ r.views }}</td><td class="num">{{ r.per_view | usd }}</td>
+    <td class="num">{{ r.subscribers }}</td><td class="num">{{ r.readers }}</td><td class="num">{{ r.views }}</td>
     <td class="num">{{ r.clicks }}</td><td class="num">{{ r.per_click | usd }}</td>
   </tr>
   {% else %}
-  <tr><td colspan="12" class="muted">Nothing filed in this period yet.</td></tr>
+  <tr><td colspan="9" class="muted">Nothing filed in this period yet.</td></tr>
   {% endfor %}
   {% if unassigned %}
-  <tr class="muted" data-pin><td>Summaries no topic selected</td><td class="num">{{ unassigned | usd }}</td><td colspan="10"></td></tr>
+  <tr class="muted" data-pin><td>Summaries no topic selected</td><td class="num">{{ unassigned | usd }}</td><td colspan="7"></td></tr>
   {% endif %}
   {% if rows %}
   <tr class="total"><td><strong>Total</strong></td><td class="num"><strong>{{ summary.cost | usd }}</strong></td>
     <td class="num">{{ summary.editions }}</td><td class="num">{{ summary.per_edition | usd }}</td>
-    <td class="num">{{ summary.subscribers }}</td><td class="num">{{ summary.per_subscriber_week | usd }}</td>
-    <td class="num">{{ summary.readers }}</td><td class="num">{{ summary.per_reader | usd }}</td>
-    <td class="num">{{ summary.views }}</td><td class="num">{{ summary.per_view | usd }}</td>
+    <td class="num">{{ summary.subscribers }}</td><td class="num"></td><td class="num">{{ summary.views }}</td>
     <td class="num">{{ summary.clicks }}</td><td class="num">{{ summary.per_click | usd }}</td></tr>
   {% endif %}
 </table></div>
-<h2 class="section-label">Pages</h2>
-{% if pages %}
-<div class="table-wrap"><table>
-  <tr class="column-groups"><th></th><th class="sep" colspan="2">All time</th><th class="sep" colspan="2">Last 7 days</th></tr>
-  <tr><th>Page</th><th class="num sep">Views</th><th class="num">Visitors</th><th class="num sep">Views</th><th class="num">Visitors</th></tr>
-  {% for p in pages %}
-  <tr><td>{{ p.name }} <span class="meta">{{ p.path }}</span></td>
-    <td class="num sep">{{ p.all.views }}</td><td class="num">{{ p.all.visitors }}</td>
-    <td class="num sep">{{ p.week.views }}</td><td class="num">{{ p.week.visitors }}</td></tr>
-  {% endfor %}
-</table></div>
-{% else %}<p class="muted">No page views: telemetry.db is missing or out of date.</p>{% endif %}
-
-<h2 class="section-label">Per feed</h2>
-<div class="table-wrap"><table>
-  <tr><th>Feed</th><th class="num">Fetched</th><th class="num">In edition</th><th class="num">Yield</th>
-    <th class="num">Clicks</th><th class="num">Likes</th><th class="num">Clicks per article</th></tr>
-  {% for f in feeds %}
-  <tr {% if not f.active %}class="muted"{% endif %}>
-    <td><a class="row-title" href="/articles?source={{ f.id }}&days=all">{{ f.name }}</a>{% if not f.active %} <span class="badge">inactive</span>{% endif %}
-      <div class="meta">{{ f.topic or "shared" }}</div></td>
-    <td class="num">{{ f.fetched }}</td><td class="num">{{ f.in_edition }}</td>
-    <td class="num">{% if f.yield is none %}–{% else %}{{ "%.1f" | format(f.yield * 100) }}%{% endif %}</td>
-    <td class="num">{{ f.clicks }}</td><td class="num">{{ f.likes }}</td>
-    <td class="num">{% if f.per_article is none %}–{% else %}{{ "%.1f" | format(f.per_article) }}{% endif %}</td>
-  </tr>
-  {% else %}
-  <tr><td colspan="7" class="muted">No articles fetched in this period.</td></tr>
-  {% endfor %}
-</table></div>
-{% if more_feeds %}<p class="small"><a href="/feeds?days={{ days }}&sort=clicks">{{ more_feeds }} more feeds on the Feeds page →</a></p>{% endif %}
+<p class="small muted">A topic's visitors and views are of its editions only, so they don't add up to the whole site's.
+  Per feed: <a href="/feeds?days={{ days if days != 7 else 28 }}&sort=clicks">the Feeds page</a>.</p>
 
 <p class="small muted">{{ calls }} Claude calls in this period{% if unpriced %}, {{ unpriced }} by a model missing from
   <code>config/prices.md</code> (not in the cost){% endif %}.
-  {% if summary.automated_visitors %}{{ summary.automated_visitors }} automatic visitors (mail scanners, link checks) left out.{% endif %}</p>
+  {% if summary.automated_visitors %}{{ summary.automated_visitors }} automatic visitors (mail scanners, link checks, one-off page hits without a cookie) left out.{% endif %}</p>
 {% endblock %}
