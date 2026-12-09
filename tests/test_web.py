@@ -707,6 +707,11 @@ def test_telemetry_splits_cost_over_the_office_and_counts_per_day(admin, reader,
     roles = html.split("Cost per office role</h2>")[1].split("</dl>")[0]
     assert re.findall(r'</span>([\w-]+)</dt><dd>(\$[\d.]+) <span class="muted small">(\d+)%', roles) == [
         ("Intern", "$1.00", "33"), ("Editors", "$2.00", "67"), ("Editor-in-chief", "$0.00", "0")]
+    steps = re.findall(r'</span>([\w ]+)</span><span class="num">(\$[\d.]+)</span>', roles)
+    assert steps == [("First look", "$0.00"), ("Summaries", "$1.00"), ("Second look", "$0.00"), ("Plan", "$0.00"),
+                     ("Write", "$2.00"), ("Review of plans", "$0.00"), ("Final check", "$0.00")]
+    bar = html.split('class="split"')[1].split("</div>")[0]
+    assert re.findall(r'<span class="(\w+ s\d)"', bar) == ["intern s1", "editor s1"]  # no segment for a step without cost
     per_day = html.split("Per day</h2>")[1]
     charts = per_day.split('class="bar-chart"')[1:4]
     values = [re.findall(r'<span class="bar-value">(\d+)</span>', c) for c in charts]

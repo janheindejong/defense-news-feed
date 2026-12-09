@@ -574,6 +574,10 @@ SITE_PERIODS = {7: "7 days", 28: "4 weeks", 84: "12 weeks"}
 SITE_PARTS = {"editions": ("Editions", None), "nieuwsbrieven": ("Nieuwsbrieven", "/nieuwsfeeds"),
               "artikelen": ("Artikelen", "/artikelen"), "uitleg": ("Uitleg", "/uitleg")}
 ROLE_NAMES = {"intern": "Intern", "editor": "Editors", "chief": "Editor-in-chief"}
+# Each role's steps (llm_calls.stage), in the order they run, as the Telemetry page splits its cost.
+ROLE_STEPS = {"intern": (("triage", "First look"), ("summarize", "Summaries"), ("rescore", "Second look")),
+              "editor": (("digest_plan", "Plan"), ("digest_write", "Write")),
+              "chief": (("chief_plan", "Review of plans"), ("chief_final", "Final check"))}
 NO_TRAFFIC = {"visitors": 0, "page_views": 0, "views": 0, "clicks": 0, "automated_visitors": 0}
 
 
@@ -612,7 +616,9 @@ def telemetry(request: Request, days: int = 7, conn: sqlite3.Connection = Depend
     total = the_bill.total
     roles = the_bill.office_roles()
     role_split = [{"key": role, "name": ROLE_NAMES[role], "cost": amount,
-                   "share": 100 * amount / total if total else 0} for role, amount in roles.items()]
+                   "share": 100 * amount / total if total else 0,
+                   "steps": [{"name": name, "cost": the_bill.stage(stage)} for stage, name in ROLE_STEPS[role]]}
+                  for role, amount in roles.items()]
 
     def chart(*keys: str) -> dict:
         """Bars of the sum of `keys` per bucket; a bucket without any counts 0. More than 7 bars are

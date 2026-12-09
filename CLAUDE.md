@@ -30,7 +30,8 @@ and an editor-in-chief's call (filed with its `division`, no topic) over the
 division's active topics.
 A new Claude call must file its usage the same way. The admin's **Telemetry**
 page (7 days by default, or 4 or 12 weeks) shows the cost and its split per
-office role, the whole reader site's unique visitors, views and clicks per day
+office role and per step (`ROLE_STEPS` in `web/admin/app.py`: a new stage
+goes there too), the whole reader site's unique visitors, views and clicks per day
 (per week for the longer periods), the views per part of the site (editions,
 Nieuwsbrieven, Artikelen, Uitleg), and cost against reach per topic
 (`app/reach.py`, counting rules in its docstring; per feed is on the Feeds

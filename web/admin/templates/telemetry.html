@@ -18,10 +18,11 @@
 <h2 class="section-label">Cost per office role</h2>
 {% if summary.cost %}
 <div class="split" role="img" aria-label="Cost per office role: {% for r in roles %}{{ r.name }} {{ r.cost | usd }}{% if not loop.last %}, {% endif %}{% endfor %}">
-  {% for r in roles %}{% if r.cost %}<span class="{{ r.key }}" style="flex-grow: {{ '%.4f' | format(r.cost) }}" title="{{ r.name }} {{ r.cost | usd }}"></span>{% endif %}{% endfor %}
+  {% for r in roles %}{% for s in r.steps %}{% if s.cost %}<span class="{{ r.key }} s{{ loop.index0 }}" style="flex-grow: {{ '%.4f' | format(s.cost) }}" title="{{ r.name }}, {{ s.name | lower }}: {{ s.cost | usd }}"></span>{% endif %}{% endfor %}{% endfor %}
 </div>
 <dl class="split-legend">
-  {% for r in roles %}<div><dt><span class="key {{ r.key }}"></span>{{ r.name }}</dt><dd>{{ r.cost | usd }} <span class="muted small">{{ "%.0f" | format(r.share) }}%</span></dd></div>{% endfor %}
+  {% for r in roles %}<div><dt><span class="key {{ r.key }}"></span>{{ r.name }}</dt><dd>{{ r.cost | usd }} <span class="muted small">{{ "%.0f" | format(r.share) }}%</span></dd>
+    <dd class="split-steps">{% for s in r.steps %}<span><span class="key {{ r.key }} s{{ loop.index0 }}"></span>{{ s.name }}</span><span class="num">{{ s.cost | usd }}</span>{% endfor %}</dd></div>{% endfor %}
 </dl>
 {% else %}<p class="muted">Nothing filed in this period yet.</p>{% endif %}
 

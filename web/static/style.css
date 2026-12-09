@@ -683,6 +683,11 @@ svg.trend .bar.s2, .legend .key.s2 { fill: var(--warn); background: var(--warn);
 .split-legend dt { font-size: .8rem; color: var(--muted); }
 .split-legend dd { margin: .1rem 0 0; font-size: 1.15rem; font-weight: 650; font-variant-numeric: tabular-nums; }
 .split-legend .key { display: inline-block; width: .7rem; height: .7rem; border-radius: 2px; margin-right: .35rem; }
+.split .s1, .split-legend .key.s1 { opacity: .7; }   /* a role's later steps: lighter shades of its colour */
+.split .s2, .split-legend .key.s2 { opacity: .45; }
+.split-legend .split-steps { display: grid; grid-template-columns: max-content max-content; gap: .15rem 1.25rem;
+  margin: .45rem 0 0; padding-top: .4rem; border-top: 1px solid var(--line); font-size: .8rem; font-weight: 400; color: var(--muted); }
+.split-legend .split-steps .num { text-align: right; font-variant-numeric: tabular-nums; }
 .trend-labels { display: flex; justify-content: space-between; margin: .3rem 0 1.5rem; }
 tr.total > td { border-top: 1px solid var(--line-strong); }
 .section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
