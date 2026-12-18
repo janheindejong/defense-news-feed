@@ -46,7 +46,7 @@ the page take seconds on the Pi). The admin shows data, not
 config: prompts and context are read in `config/`.
 
 Jobs: `daily` = fetch → triage → extract → summarize → rescore (every 6 h on
-the Pi); `weekly` = summarize → rescore → digest → email (Monday 07:00).
+the Pi); `weekly` = summarize → rescore → digest → email (Friday 07:00).
 
 **The user talks about the pipeline as an office** (see "The pipeline as an
 office" in `ARCHITECTURE.md`); use the same words back. The **secretary** is
@@ -229,7 +229,7 @@ user and the project directory (normally `~/defense-news`), copies them to
 | Timer | Schedule (`Europe/Amsterdam`) | Starts service | Runs |
 |---|---|---|---|
 | `defense-news-collect.timer` | 00:15, 06:15, 12:15, 18:15 (± 5 min random delay) | `defense-news-collect.service` | `run_pipeline.py daily` |
-| `defense-news-weekly.timer` | Monday 07:00 | `defense-news-weekly.service` | `run_pipeline.py weekly` (sends every topic to its subscribers) |
+| `defense-news-weekly.timer` | Friday 07:00 | `defense-news-weekly.service` | `run_pipeline.py weekly` (sends every topic to its subscribers) |
 | `defense-news-backup.timer` | Sunday 03:30 | `defense-news-backup.service` | `deploy/backup.sh` (gzipped copies of `news.db` and `telemetry.db` in `data/backups/`, newest 8 of each kept) |
 
 Two long-running services (no timer) serve the front-ends:
@@ -252,7 +252,8 @@ How the services are set up:
   permanently.
 - All timers have `Persistent=true`: a run missed while the Pi was off happens
   at the next boot. The weekly digest is still sent only once per week, because
-  the digest stage skips a week that was already sent.
+  the digest stage skips a week (from Friday 00:00, `digest.WEEK_START_DAY`)
+  that was already sent.
 - The two pipeline services wrap the command in
   `flock data/.pipeline.lock`, so collect and weekly never run at the same time
   (for example when both catch up after a boot); the second one waits.

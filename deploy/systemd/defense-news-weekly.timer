@@ -1,11 +1,12 @@
 [Unit]
-Description=Defense news: weekly digest on Monday morning
+Description=Defense news: weekly digest on Friday morning
 
 [Timer]
 # After the 06:15 collection run (flock makes it wait if that is still busy).
-OnCalendar=Mon *-*-* 07:00:00 Europe/Amsterdam
-# If the Pi was off on Monday morning, send the digest when it comes back.
-# The digest stage won't create a second digest for the same week.
+OnCalendar=Fri *-*-* 07:00:00 Europe/Amsterdam
+# If the Pi was off on Friday morning, send the digest when it comes back.
+# The digest stage won't create a second digest for the same week (from Friday
+# 00:00, digest.WEEK_START_DAY).
 Persistent=true
 
 [Install]

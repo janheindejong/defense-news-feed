@@ -29,7 +29,7 @@ Safeguards, since nobody approves the digest before it's sent:
   only link to input articles as (article:ID). Links are then replaced with the
   real URLs, so the digest can't contain invented links. A top story may only
   link its own sources and context article, and only those the model read.
-- Re-running in the same calendar week (from Monday 00:00, Amsterdam time)
+- Re-running in the same edition week (from Friday 00:00, Amsterdam time)
   replaces an unsent digest, but never one that has (partly) been sent.
 - Articles whose URL contains a date before the period are left out: Google
   News sometimes reports an old article with a recent publication date.
@@ -63,8 +63,10 @@ MAX_SOURCES = 4
 MAX_TOP = 3
 MAX_SHORT = 6
 MIN_ARTICLES = 3
-# A digest created since Monday 00:00 in this time zone (the timers' zone) is this week's digest.
+# A digest created since Friday 00:00 in this time zone (the timers' zone) is this week's digest.
+# Keep it on the weekly timer's day (deploy/systemd/defense-news-weekly.timer).
 WEEK_ZONE = ZoneInfo("Europe/Amsterdam")
+WEEK_START_DAY = 4  # Friday (Monday = 0)
 MIN_BODY_CHARS = 400
 # The articles of the feed's (sent) editions of this many past days are listed
 # in the request, so the model doesn't report the same story twice.
@@ -328,11 +330,12 @@ def store(conn: sqlite3.Connection, draft: Draft) -> dict:
 
 
 def week_start(now: datetime) -> datetime:
-    """Monday 00:00 (Amsterdam time) of now's week, in UTC. A calendar week rather than "the last few
-    days", so last week's edition never counts as this week's, even when it was made a day late."""
+    """The latest Friday 00:00 (Amsterdam time) at or before now, in UTC: the start of the edition week.
+    A fixed week rather than "the last few days", so last week's edition never counts as this week's,
+    even when it was made a day late."""
     local = now.astimezone(WEEK_ZONE)
-    monday = (local - timedelta(days=local.weekday())).date()
-    return datetime(monday.year, monday.month, monday.day, tzinfo=WEEK_ZONE).astimezone(timezone.utc)
+    start = (local - timedelta(days=(local.weekday() - WEEK_START_DAY) % 7)).date()
+    return datetime(start.year, start.month, start.day, tzinfo=WEEK_ZONE).astimezone(timezone.utc)
 
 
 def already_sent_this_week(conn: sqlite3.Connection, topic_id: int, now: datetime) -> bool:

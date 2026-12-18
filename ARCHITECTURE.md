@@ -55,7 +55,7 @@ division: the only one who sees all of a division's topics together.
    new score: a topic can drop an article or pick it up. A repeat stays
    rejected.
 
-**Monday morning (weekly), per topic and per division**
+**Friday morning (weekly), per topic and per division**
 
 6. The **editor** plans the edition. On the desk: what this newsletter ran in
    the past 4 weeks, and every article the topic selected this week, each with

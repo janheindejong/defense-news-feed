@@ -1,6 +1,6 @@
 """The editor-in-chief (Opus): one per division, between the editors' steps in the digest stage.
 
-The editors (app/digest.py) each see only their own topic. On Monday the
+The editors (app/digest.py) each see only their own topic. On Friday the
 editor-in-chief sees all of a division's topics together, twice:
 
 1. review_plans (config/prompts/chief_plan.md): after every editor planned, it

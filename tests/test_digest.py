@@ -116,24 +116,32 @@ def test_url_date(url, expected):
 @pytest.mark.parametrize(
     "now, expected",
     [
-        (datetime(2026, 11, 30, 6, 0, tzinfo=timezone.utc), datetime(2026, 11, 29, 23, 0, tzinfo=timezone.utc)),
-        (datetime(2026, 11, 29, 22, 59, tzinfo=timezone.utc), datetime(2026, 11, 22, 23, 0, tzinfo=timezone.utc)),
-        (datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc), datetime(2026, 11, 29, 23, 0, tzinfo=timezone.utc)),
-        (datetime(2026, 7, 6, 5, 0, tzinfo=timezone.utc), datetime(2026, 7, 5, 22, 0, tzinfo=timezone.utc)),  # summer time
+        (datetime(2026, 12, 18, 6, 0, tzinfo=timezone.utc), datetime(2026, 12, 17, 23, 0, tzinfo=timezone.utc)),  # Friday
+        (datetime(2026, 12, 17, 22, 59, tzinfo=timezone.utc), datetime(2026, 12, 10, 23, 0, tzinfo=timezone.utc)),
+        (datetime(2026, 12, 21, 12, 0, tzinfo=timezone.utc), datetime(2026, 12, 17, 23, 0, tzinfo=timezone.utc)),  # Monday
+        (datetime(2026, 7, 10, 5, 0, tzinfo=timezone.utc), datetime(2026, 7, 9, 22, 0, tzinfo=timezone.utc)),  # summer time
     ],
 )
-def test_week_start_is_monday_midnight_in_amsterdam(now, expected):
+def test_week_start_is_friday_midnight_in_amsterdam(now, expected):
     assert digest.week_start(now) == expected
 
 
 def test_last_weeks_late_edition_is_not_this_weeks(conn):
-    """Last week's edition, made on Tuesday evening, doesn't stop this Monday's."""
+    """Last week's edition, made on Saturday evening, doesn't stop this Friday's."""
     digest_id = add_digest(conn, status="sent")
-    conn.execute("UPDATE digests SET created_at = '2026-11-24T19:45:26Z' WHERE id = ?", (digest_id,))
+    conn.execute("UPDATE digests SET created_at = '2026-12-12T19:45:26Z' WHERE id = ?", (digest_id,))
     conn.commit()
-    monday = datetime(2026, 11, 30, 6, 0, tzinfo=timezone.utc)
-    assert digest.already_sent_this_week(conn, 1, monday) is False
-    assert digest.already_sent_this_week(conn, 1, datetime(2026, 11, 29, 20, 0, tzinfo=timezone.utc)) is True
+    friday = datetime(2026, 12, 18, 6, 0, tzinfo=timezone.utc)
+    assert digest.already_sent_this_week(conn, 1, friday) is False
+    assert digest.already_sent_this_week(conn, 1, datetime(2026, 12, 17, 20, 0, tzinfo=timezone.utc)) is True
+
+
+def test_monday_edition_does_not_stop_the_first_friday(conn):
+    """The switch from Monday to Friday: the edition of Monday 14 Dec doesn't stop Friday 18 Dec's."""
+    digest_id = add_digest(conn, status="sent")
+    conn.execute("UPDATE digests SET created_at = '2026-12-14T06:05:00Z' WHERE id = ?", (digest_id,))
+    conn.commit()
+    assert digest.already_sent_this_week(conn, 1, datetime(2026, 12, 18, 6, 0, tzinfo=timezone.utc)) is False
 
 
 def test_already_sent_is_per_topic(conn):

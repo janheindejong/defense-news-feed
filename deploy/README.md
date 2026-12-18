@@ -6,7 +6,7 @@ services:
 | Timer | When (Amsterdam time) | Runs |
 |---|---|---|
 | `defense-news-collect` | 00:15, 06:15, 12:15, 18:15 | `run_pipeline.py daily`: fetch → triage → extract → summarize |
-| `defense-news-weekly` | Monday 07:00 | `run_pipeline.py weekly`: summarize → digest → email |
+| `defense-news-weekly` | Friday 07:00 | `run_pipeline.py weekly`: summarize → digest → email |
 | `defense-news-backup` | Sunday 03:30 | `deploy/backup.sh`: backup of `news.db` and `telemetry.db`, keeps the newest 8 of each |
 
 | Service | Port | Site |
